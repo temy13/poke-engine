@@ -22965,7 +22965,7 @@ fn test_shedskin_end_of_turn() {
 
     let expected_instructions = vec![
         StateInstructions {
-            percentage: 33.0,
+            percentage: 100.0 * SHED_SKIN,
             instruction_list: vec![Instruction::ChangeStatus(ChangeStatusInstruction {
                 side_ref: SideReference::SideTwo,
                 pokemon_index: PokemonIndex::P0,
@@ -22974,7 +22974,7 @@ fn test_shedskin_end_of_turn() {
             })],
         },
         StateInstructions {
-            percentage: 100.0 * (1.0 - 0.33),
+            percentage: 100.0 * (1.0 - SHED_SKIN),
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 12,
@@ -23108,10 +23108,10 @@ fn test_using_rest_with_existing_status_condition_and_shedskin() {
         ],
     }];
     let mut rested = expected_instructions[0].clone();
-    rested.percentage = 100.0 * (1.0 - 0.33);
+    rested.percentage = 100.0 * (1.0 - SHED_SKIN);
     rested.instruction_list.truncate(3);
     let mut expected_instructions = expected_instructions;
-    expected_instructions[0].percentage = 33.0;
+    expected_instructions[0].percentage = 100.0 * SHED_SKIN;
     expected_instructions.push(rested);
     assert_eq!(expected_instructions, vec_of_instructions);
 }
@@ -27615,6 +27615,7 @@ fn test_spicy_spray_does_not_burn_a_pokemon_using_a_status_move_on_it() {
 }
 
 #[test]
+#[cfg(not(any(feature = "gen4", feature = "gen5")))]
 fn test_effect_spore_does_not_reach_a_grass_type() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::EFFECTSPORE;
@@ -27715,9 +27716,12 @@ fn test_shed_skin_cures_a_third_of_the_time_before_poison_damage() {
         })
         .collect();
     assert_eq!(1, cured.len());
-    assert!((cured[0].percentage - 33.0).abs() < 0.01);
+    assert!((cured[0].percentage - 100.0 * SHED_SKIN).abs() < 0.01);
     let mut after = state.clone();
     after.apply_instructions(&cured[0].instruction_list);
     let pkmn = after.side_one.get_active();
     assert_eq!(pkmn.maxhp, pkmn.hp);
 }
+
+/// Shed Skin's chance to cure at the end of the turn
+const SHED_SKIN: f32 = if cfg!(feature = "gen4") { 0.3 } else { 0.33 };
