@@ -25897,3 +25897,51 @@ fn test_a_contact_move_into_beak_blast_burns_the_attacker() {
             new_status: PokemonStatus::BURN,
         })));
 }
+
+#[test]
+#[cfg(any(
+    feature = "gen7",
+    feature = "gen8",
+    feature = "gen9",
+    feature = "champions"
+))]
+fn test_white_herb_answers_a_mega_intimidate_before_any_move() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::WHITEHERB;
+    state.side_one.get_active().speed = 200;
+    state.side_two.get_active().id = PokemonName::MANECTRIC;
+    state.side_two.get_active().item = Items::MANECTITE;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::GROWL);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::MoveMega(PokemonMoveIndex::M0),
+        false,
+    );
+    // the herb is used on Intimidate, so Growl's drop stays
+    let attack_change: i8 = vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Boost(b)
+                if b.side_ref == SideReference::SideOne
+                    && b.stat == PokemonBoostableStat::Attack =>
+            {
+                Some(b.amount)
+            }
+            _ => None,
+        })
+        .sum();
+    assert_eq!(
+        -1, attack_change,
+        "{:?}",
+        vec_of_instructions[0].instruction_list
+    );
+}

@@ -4604,27 +4604,33 @@ fn eat_sitrus_berry_at_half_hp(
     }
 }
 
+/// A White Herb is used as soon as its holder has a lowered stat, and resets the lowered ones
+fn use_white_herb(
+    state: &mut State,
+    side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let side = state.get_side(side_ref);
+    if side.get_active_immutable().item != Items::WHITEHERB {
+        return;
+    }
+    if side.reset_negative_boosts(*side_ref, instructions) {
+        side.get_active().item = Items::NONE;
+        instructions
+            .instruction_list
+            .push(Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: *side_ref,
+                item_change: Items::NONE as i16 - Items::WHITEHERB as i16,
+            }));
+    }
+}
+
 fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstructions>) {
     for state_instructions in final_instructions.iter_mut() {
         state.apply_instructions(&state_instructions.instruction_list);
 
-        // check if anybody has negative boosts and a whiteherb
-        // if so, consume the item and set the boosts to 0
         for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
-            let side = state.get_side(&side_ref);
-            let active_has_whiteherb = side.get_active_immutable().item == Items::WHITEHERB;
-            if active_has_whiteherb {
-                if side.reset_negative_boosts(side_ref, state_instructions) {
-                    let active = side.get_active();
-                    active.item = Items::NONE;
-                    state_instructions
-                        .instruction_list
-                        .push(Instruction::ChangeItem(ChangeItemInstruction {
-                            side_ref,
-                            item_change: Items::NONE as i16 - Items::WHITEHERB as i16,
-                        }));
-                }
-            }
+            use_white_herb(state, &side_ref, state_instructions);
 
             // a Sitrus Berry is eaten as soon as its holder is at half HP or below, not at the end
             // of the turn, so it can save the holder from the next hit
@@ -5036,6 +5042,9 @@ pub fn generate_instructions_from_move_pair(
     }
 
     run_mega_evolutions(state, s1_mega, s2_mega, &mut incoming_instructions);
+    // an Intimidate on switching in or mega evolving meets a White Herb before any move
+    use_white_herb(state, &SideReference::SideOne, &mut incoming_instructions);
+    use_white_herb(state, &SideReference::SideTwo, &mut incoming_instructions);
 
     modify_choice_priority(&state, &SideReference::SideOne, &mut side_one_choice);
     modify_choice_priority(&state, &SideReference::SideTwo, &mut side_two_choice);
