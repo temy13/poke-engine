@@ -27632,3 +27632,17 @@ fn test_each_hit_of_a_multi_hit_move_does_less_against_stamina() {
     assert_eq!(2, damages.len());
     assert!(damages[1] < damages[0], "{:?}", damages);
 }
+
+#[test]
+fn test_a_drain_move_at_full_hp_heals_nothing_back_from_rough_skin() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::ROUGHSKIN;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DRAINPUNCH,
+        Choices::SPLASH,
+    );
+    let mut after = state.clone();
+    after.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert!(after.side_one.get_active().hp < after.side_one.get_active().maxhp);
+}

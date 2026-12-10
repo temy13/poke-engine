@@ -1720,6 +1720,7 @@ fn generate_instructions_from_damage(
             - dig/dive/bounce/fly volatilestatus
     */
     let mut hit_sub = false;
+    let mut hit_the_pokemon = false;
     count_hit_for_rage_fist(
         state,
         &attacking_side_ref.get_other_side(),
@@ -1868,13 +1869,7 @@ fn generate_instructions_from_damage(
                     );
                 }
 
-                ability_after_damage_hit(
-                    &mut state,
-                    choice,
-                    attacking_side_ref,
-                    damage_dealt,
-                    &mut incoming_instructions,
-                );
+                hit_the_pokemon = true;
             }
         }
 
@@ -1900,6 +1895,17 @@ fn generate_instructions_from_damage(
                     .instruction_list
                     .push(drain_instruction);
             }
+        }
+
+        // the hit drains before Rough Skin, Rocky Helmet and the like answer it
+        if hit_the_pokemon {
+            ability_after_damage_hit(
+                &mut state,
+                choice,
+                attacking_side_ref,
+                damage_dealt,
+                &mut incoming_instructions,
+            );
         }
 
         let attacking_pokemon = state.get_side(attacking_side_ref).get_active();
