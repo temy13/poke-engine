@@ -949,17 +949,26 @@ fn get_instructions_from_status_effects(
         return;
     }
 
+    let berry_blocked = unnerves(
+        state
+            .get_side_immutable(&target_side_ref.get_other_side())
+            .get_active_immutable()
+            .ability,
+    );
     let target_side = state.get_side(&target_side_ref);
     let target_side_active = target_side.active_index;
     let target_pkmn = target_side.get_active();
 
-    let instruction = if target_pkmn.item == Items::LUMBERRY {
+    let instruction = if target_pkmn.item == Items::LUMBERRY && !berry_blocked {
         target_pkmn.item = Items::NONE;
         Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: target_side_ref,
             item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
         })
-    } else if target_pkmn.item == Items::CHESTOBERRY && status.status == PokemonStatus::SLEEP {
+    } else if target_pkmn.item == Items::CHESTOBERRY
+        && status.status == PokemonStatus::SLEEP
+        && !berry_blocked
+    {
         target_pkmn.item = Items::NONE;
         Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: target_side_ref,
@@ -976,6 +985,37 @@ fn get_instructions_from_status_effects(
         })
     };
     incoming_instructions.instruction_list.push(instruction);
+
+    let synchronizes = target_side_ref != *attacking_side_reference
+        && state
+            .get_side_immutable(&target_side_ref)
+            .get_active_immutable()
+            .status
+            == status.status
+        && state
+            .get_side_immutable(&target_side_ref)
+            .get_active_immutable()
+            .ability
+            == Abilities::SYNCHRONIZE
+        && matches!(
+            status.status,
+            PokemonStatus::BURN
+                | PokemonStatus::PARALYZE
+                | PokemonStatus::POISON
+                | PokemonStatus::TOXIC
+        );
+    if synchronizes {
+        get_instructions_from_status_effects(
+            state,
+            &Status {
+                target: MoveTarget::Opponent,
+                status: status.status,
+            },
+            &target_side_ref,
+            incoming_instructions,
+            false,
+        );
+    }
 }
 
 pub fn get_boost_amount(side: &Side, boost: &PokemonBoostableStat, amount: i8) -> i8 {

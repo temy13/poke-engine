@@ -24977,3 +24977,35 @@ fn test_unnerve_keeps_the_opponent_from_eating_its_sitrus_berry() {
     });
     assert!(!ate_berry);
 }
+
+#[test]
+fn test_synchronize_passes_paralysis_back_to_the_attacker() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::SYNCHRONIZE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::THUNDERWAVE,
+        Choices::SPLASH,
+    );
+    let hit = vec_of_instructions
+        .iter()
+        .find(|branch| !branch.instruction_list.is_empty())
+        .unwrap();
+    assert_eq!(
+        vec![
+            Instruction::ChangeStatus(ChangeStatusInstruction {
+                side_ref: SideReference::SideTwo,
+                pokemon_index: PokemonIndex::P0,
+                old_status: PokemonStatus::NONE,
+                new_status: PokemonStatus::PARALYZE,
+            }),
+            Instruction::ChangeStatus(ChangeStatusInstruction {
+                side_ref: SideReference::SideOne,
+                pokemon_index: PokemonIndex::P0,
+                old_status: PokemonStatus::NONE,
+                new_status: PokemonStatus::PARALYZE,
+            }),
+        ],
+        hit.instruction_list
+    );
+}
