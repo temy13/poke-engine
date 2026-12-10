@@ -2,7 +2,7 @@
 use super::abilities::Abilities;
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{apply_boost_instruction, immune_to_status};
-use super::state::Terrain;
+use super::state::{Terrain, Weather};
 use crate::choices::{Choice, Choices, Effect, MoveCategory, MoveTarget, Secondary, StatBoosts};
 use crate::define_enum_with_from_str;
 use crate::engine::generate_instructions::add_remove_status_instructions;
@@ -18,6 +18,23 @@ use std::cmp;
 
 #[cfg(feature = "gen4")]
 use super::state::PokemonVolatileStatus;
+
+/// How long a weather set by a Pokémon holding `item` lasts: 8 turns with the matching rock.
+/// A weather that never ends (negative `turns`) stays so.
+pub fn weather_turns(item: Items, weather: Weather, turns: i8) -> i8 {
+    let rock = match weather {
+        Weather::SUN => Items::HEATROCK,
+        Weather::RAIN => Items::DAMPROCK,
+        Weather::SAND => Items::SMOOTHROCK,
+        Weather::HAIL | Weather::SNOW => Items::ICYROCK,
+        _ => return turns,
+    };
+    if turns > 0 && item == rock {
+        8
+    } else {
+        turns
+    }
+}
 
 define_enum_with_from_str! {
     #[repr(i16)]

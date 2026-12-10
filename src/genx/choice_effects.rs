@@ -1,7 +1,7 @@
 use super::abilities::{ignores_target_ability, Abilities};
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
-use super::items::{get_choice_move_disable_instructions, Items};
+use super::items::{get_choice_move_disable_instructions, weather_turns, Items};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
@@ -1602,6 +1602,14 @@ pub fn choice_special_effect(
                 .push(change_defender_item_instruction);
         }
         Choices::SUNNYDAY => {
+            let turns = weather_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+                Weather::SUN,
+                5,
+            );
             if state.weather.weather_type != Weather::SUN
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1609,15 +1617,23 @@ pub fn choice_special_effect(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::SUN,
-                        new_weather_turns_remaining: 5,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::SUN;
-                state.weather.turns_remaining = 5;
+                state.weather.turns_remaining = turns;
             }
         }
         Choices::RAINDANCE => {
+            let turns = weather_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+                Weather::RAIN,
+                5,
+            );
             if state.weather.weather_type != Weather::RAIN
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1625,15 +1641,23 @@ pub fn choice_special_effect(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::RAIN,
-                        new_weather_turns_remaining: 5,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::RAIN;
-                state.weather.turns_remaining = 5;
+                state.weather.turns_remaining = turns;
             }
         }
         Choices::SANDSTORM => {
+            let turns = weather_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+                Weather::SAND,
+                5,
+            );
             if state.weather.weather_type != Weather::SAND
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1641,15 +1665,23 @@ pub fn choice_special_effect(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::SAND,
-                        new_weather_turns_remaining: 5,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::SAND;
-                state.weather.turns_remaining = 5;
+                state.weather.turns_remaining = turns;
             }
         }
         Choices::HAIL => {
+            let turns = weather_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+                Weather::HAIL,
+                5,
+            );
             if state.weather.weather_type != Weather::HAIL
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1657,15 +1689,23 @@ pub fn choice_special_effect(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::HAIL,
-                        new_weather_turns_remaining: 5,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::HAIL;
-                state.weather.turns_remaining = 5;
+                state.weather.turns_remaining = turns;
             }
         }
         Choices::SNOWSCAPE | Choices::CHILLYRECEPTION => {
+            let turns = weather_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+                Weather::SNOW,
+                5,
+            );
             if state.weather.weather_type != Weather::SNOW
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1673,12 +1713,12 @@ pub fn choice_special_effect(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::SNOW,
-                        new_weather_turns_remaining: 5,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::SNOW;
-                state.weather.turns_remaining = 5;
+                state.weather.turns_remaining = turns;
             }
         }
         Choices::ELECTRICTERRAIN => {

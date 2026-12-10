@@ -1,7 +1,7 @@
 #![allow(unused_variables)]
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
-use super::items::{get_choice_move_disable_instructions, Items};
+use super::items::{get_choice_move_disable_instructions, weather_turns, Items};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
@@ -902,6 +902,8 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::SANDSPIT => {
+            let holder = state.get_side_immutable(side_ref).get_active_immutable();
+            let turns = weather_turns(holder.item, Weather::SAND, WEATHER_ABILITY_TURNS);
             if damage_dealt > 0
                 && state.weather.weather_type != Weather::SAND
                 && !state.weather.strong_winds_block_weather()
@@ -910,12 +912,12 @@ pub fn ability_after_damage_hit(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::SAND,
-                        new_weather_turns_remaining: WEATHER_ABILITY_TURNS,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::SAND;
-                state.weather.turns_remaining = WEATHER_ABILITY_TURNS;
+                state.weather.turns_remaining = turns;
             }
         }
         Abilities::SEEDSOWER => {
@@ -1534,6 +1536,7 @@ pub fn ability_on_switch_in(
             attacking_side.volatile_status_durations.slowstart = 6;
         }
         Abilities::DROUGHT | Abilities::ORICHALCUMPULSE => {
+            let turns = weather_turns(active_pkmn.item, Weather::SUN, WEATHER_ABILITY_TURNS);
             if state.weather.weather_type != Weather::SUN
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1541,12 +1544,12 @@ pub fn ability_on_switch_in(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::SUN,
-                        new_weather_turns_remaining: WEATHER_ABILITY_TURNS,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::SUN;
-                state.weather.turns_remaining = WEATHER_ABILITY_TURNS;
+                state.weather.turns_remaining = turns;
             }
         }
         Abilities::DELTASTREAM => {
@@ -1592,6 +1595,7 @@ pub fn ability_on_switch_in(
             }
         }
         Abilities::SANDSTREAM => {
+            let turns = weather_turns(active_pkmn.item, Weather::SAND, WEATHER_ABILITY_TURNS);
             if state.weather.weather_type != Weather::SAND
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1599,12 +1603,12 @@ pub fn ability_on_switch_in(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::SAND,
-                        new_weather_turns_remaining: WEATHER_ABILITY_TURNS,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::SAND;
-                state.weather.turns_remaining = WEATHER_ABILITY_TURNS;
+                state.weather.turns_remaining = turns;
             }
         }
         Abilities::INTIMIDATE => {
@@ -1805,6 +1809,7 @@ pub fn ability_on_switch_in(
             #[cfg(not(any(feature = "gen9", feature = "champions")))]
             let weather_type = Weather::HAIL;
 
+            let turns = weather_turns(active_pkmn.item, weather_type, WEATHER_ABILITY_TURNS);
             if state.weather.weather_type != weather_type
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1812,12 +1817,12 @@ pub fn ability_on_switch_in(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: weather_type,
-                        new_weather_turns_remaining: WEATHER_ABILITY_TURNS,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = weather_type;
-                state.weather.turns_remaining = WEATHER_ABILITY_TURNS;
+                state.weather.turns_remaining = turns;
             }
         }
         Abilities::PSYCHICSURGE => {
@@ -1835,6 +1840,7 @@ pub fn ability_on_switch_in(
             }
         }
         Abilities::DRIZZLE => {
+            let turns = weather_turns(active_pkmn.item, Weather::RAIN, WEATHER_ABILITY_TURNS);
             if state.weather.weather_type != Weather::RAIN
                 && !state.weather.strong_winds_block_weather()
             {
@@ -1842,12 +1848,12 @@ pub fn ability_on_switch_in(
                     .instruction_list
                     .push(Instruction::ChangeWeather(ChangeWeather {
                         new_weather: Weather::RAIN,
-                        new_weather_turns_remaining: WEATHER_ABILITY_TURNS,
+                        new_weather_turns_remaining: turns,
                         previous_weather: state.weather.weather_type,
                         previous_weather_turns_remaining: state.weather.turns_remaining,
                     }));
                 state.weather.weather_type = Weather::RAIN;
-                state.weather.turns_remaining = WEATHER_ABILITY_TURNS;
+                state.weather.turns_remaining = turns;
             }
         }
         _ => {}
