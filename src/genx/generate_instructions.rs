@@ -2492,7 +2492,9 @@ pub fn generate_instructions_from_move(
         choice.move_id.fixed_damage(attacker, defender)
     };
     let damage = if let Some(fixed_damage) = fixed_damage {
-        if type_effectiveness_modifier(&choice.move_type, defender) == 0.0 {
+        if type_effectiveness_modifier(&choice.move_type, defender) == 0.0
+            || (choice.move_id.is_ohko() && choice.base_power == 0.0)
+        {
             Some((0, 0))
         } else {
             Some((fixed_damage, fixed_damage))

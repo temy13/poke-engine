@@ -5589,6 +5589,9 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
         Choices::FISSURE,
         Choice {
             move_id: Choices::FISSURE,
+            // a placeholder: the damage is the target's max HP, and an immunity that zeroes
+            // base power (Levitate, Air Balloon) then shows
+            base_power: 1.0,
             accuracy: 30.0,
             category: MoveCategory::Physical,
             move_type: PokemonType::GROUND,
@@ -7008,6 +7011,9 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
         Choices::GUILLOTINE,
         Choice {
             move_id: Choices::GUILLOTINE,
+            // a placeholder: the damage is the target's max HP, and an immunity that zeroes
+            // base power (Levitate, Air Balloon) then shows
+            base_power: 1.0,
             accuracy: 30.0,
             category: MoveCategory::Physical,
             move_type: PokemonType::NORMAL,
@@ -8142,6 +8148,9 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
         Choices::HORNDRILL,
         Choice {
             move_id: Choices::HORNDRILL,
+            // a placeholder: the damage is the target's max HP, and an immunity that zeroes
+            // base power (Levitate, Air Balloon) then shows
+            base_power: 1.0,
             accuracy: 30.0,
             category: MoveCategory::Physical,
             move_type: PokemonType::NORMAL,
@@ -14722,6 +14731,9 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
         Choices::SHEERCOLD,
         Choice {
             move_id: Choices::SHEERCOLD,
+            // a placeholder: the damage is the target's max HP, and an immunity that zeroes
+            // base power (Levitate, Air Balloon) then shows
+            base_power: 1.0,
             accuracy: 30.0,
             category: MoveCategory::Special,
             move_type: PokemonType::ICE,

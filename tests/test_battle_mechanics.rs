@@ -24553,3 +24553,27 @@ fn test_a_flung_sitrus_berry_heals_the_target() {
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
 }
+
+#[test]
+fn test_ohko_ground_move_fails_against_levitate_and_air_balloon() {
+    for (ability, item) in [
+        (Abilities::LEVITATE, Items::NONE),
+        (Abilities::NONE, Items::AIRBALLOON),
+    ] {
+        let mut state = State::default();
+        state.side_two.get_active().ability = ability;
+        state.side_two.get_active().item = item;
+
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::FISSURE,
+            Choices::SPLASH,
+        );
+
+        let expected_instructions = vec![StateInstructions {
+            percentage: 100.0,
+            instruction_list: vec![],
+        }];
+        assert_eq!(expected_instructions, vec_of_instructions);
+    }
+}
