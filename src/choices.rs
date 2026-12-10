@@ -308,6 +308,8 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 move_type: PokemonType::FLYING,
                 flags: Flags {
                     protect: true,
+                    slicing: true,
+                    wind: true,
                     ..Default::default()
                 },
                 ..Default::default()
@@ -1492,6 +1494,7 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 move_type: PokemonType::ICE,
                 flags: Flags {
                     protect: true,
+                    wind: true,
                     ..Default::default()
                 },
                 secondaries: Some(vec![Secondary {
