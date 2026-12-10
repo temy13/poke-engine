@@ -26516,3 +26516,38 @@ fn test_eating_a_berry_keeps_it_for_harvest() {
         state.side_one.get_active_immutable().eaten_berry
     );
 }
+
+#[test]
+fn test_anger_point_maximises_attack_after_a_critical_hit() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::ANGERPOINT;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    // crits get a branch of their own only when branching on damage
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::None,
+        true,
+    );
+    let maximised = Instruction::Boost(BoostInstruction {
+        side_ref: SideReference::SideTwo,
+        stat: PokemonBoostableStat::Attack,
+        amount: 6,
+    });
+    let chance: f32 = vec_of_instructions
+        .iter()
+        .filter(|i| i.instruction_list.contains(&maximised))
+        .map(|i| i.percentage)
+        .sum();
+    let crit_chance = if cfg!(any(feature = "gen4", feature = "gen5")) {
+        100.0 / 16.0
+    } else {
+        100.0 / 24.0
+    };
+    assert!((chance - crit_chance).abs() < 0.01, "{}", chance);
+}

@@ -2974,8 +2974,8 @@ fn hit_with_damage_times(
     branch_on_damage: bool,
     hit_count: i8,
 ) {
-    let (attacker_side, defender_side) = state.get_both_sides(&attacking_side);
-    let defender_active = defender_side.get_active();
+    let (attacker_side, defender_side) = state.get_both_sides_immutable(&attacking_side);
+    let defender_active = defender_side.get_active_immutable();
     let mut does_damage = false;
     let mut regular_damage = 0;
     // other outcomes of the hit, each with its own damage: a knock-out roll, a crit, or the rolls
@@ -3009,9 +3009,17 @@ fn hit_with_damage_times(
             regular_damage = average_non_kill_damage;
         } else if branch_on_damage && max_damage_dealt < kill_damage_per_hit {
             let crit_rate = crit_chance(attacker_side, defender_active, choice);
+            let crit_damage = (max_crit_damage as f32 * 0.925) as i16;
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(crit_rate);
-            branches.push((branch_ins, (max_crit_damage as f32 * 0.925) as i16));
+            anger_point(
+                defender_side,
+                &attacking_side.get_other_side(),
+                crit_damage,
+                hit_count,
+                &mut branch_ins,
+            );
+            branches.push((branch_ins, crit_damage));
             incoming_instructions.update_percentage(1.0 - crit_rate);
             regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
 
@@ -3041,6 +3049,13 @@ fn hit_with_damage_times(
             && defender_active.ability != Abilities::SHELLARMOR
         {
             regular_damage = (max_crit_damage as f32 * 0.925) as i16;
+            anger_point(
+                defender_side,
+                &attacking_side.get_other_side(),
+                regular_damage,
+                hit_count,
+                &mut incoming_instructions,
+            );
         } else {
             regular_damage = avg_damage_dealt;
         }
@@ -3079,6 +3094,35 @@ fn hit_with_damage_times(
                 final_instructions,
             );
         }
+    }
+}
+
+/// Anger Point maximises its holder's Attack when a critical hit leaves it standing
+fn anger_point(
+    defender_side: &Side,
+    defender_side_ref: &SideReference,
+    crit_damage: i16,
+    hit_count: i8,
+    instructions: &mut StateInstructions,
+) {
+    let defender = defender_side.get_active_immutable();
+    if defender.ability != Abilities::ANGERPOINT
+        || crit_damage as i32 * hit_count as i32 >= defender.hp as i32
+        || defender_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SUBSTITUTE)
+    {
+        return;
+    }
+    let amount = 6 - defender_side.attack_boost;
+    if amount > 0 {
+        instructions
+            .instruction_list
+            .push(Instruction::Boost(BoostInstruction {
+                side_ref: *defender_side_ref,
+                stat: PokemonBoostableStat::Attack,
+                amount,
+            }));
     }
 }
 
