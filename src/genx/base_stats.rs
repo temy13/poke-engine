@@ -457,12 +457,14 @@ impl PokemonName {
                 ability: Abilities::LEVITATE,
                 base_stats: (75, 69, 72, 159, 125, 134),
             }),
-            (PokemonName::GRENINJA, Items::GRENINJITE) => Some(MegaEvolveData {
-                id: PokemonName::GRENINJAMEGA,
-                types: (PokemonType::WATER, PokemonType::DARK),
-                ability: Abilities::PROTEAN,
-                base_stats: (72, 125, 77, 133, 81, 142),
-            }),
+            (PokemonName::GRENINJA | PokemonName::GRENINJABOND, Items::GRENINJITE) => {
+                Some(MegaEvolveData {
+                    id: PokemonName::GRENINJAMEGA,
+                    types: (PokemonType::WATER, PokemonType::DARK),
+                    ability: Abilities::PROTEAN,
+                    base_stats: (72, 125, 77, 133, 81, 142),
+                })
+            }
             (PokemonName::CRABOMINABLE, Items::CRABOMINITE) => Some(MegaEvolveData {
                 id: PokemonName::CRABOMINABLEMEGA,
                 types: (PokemonType::FIGHTING, PokemonType::ICE),
