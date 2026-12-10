@@ -2932,6 +2932,48 @@ fn moves_first(
     }
 }
 
+/// The chance a Pokemon's Quick Claw or Quick Draw lets it move before others in its priority
+/// bracket this turn
+fn quick_move_chance(pkmn: &Pokemon, choice: &Choice) -> f32 {
+    if pkmn.item == Items::QUICKCLAW {
+        0.2
+    } else if pkmn.ability == Abilities::QUICKDRAW && choice.category != MoveCategory::Status {
+        0.3
+    } else {
+        0.0
+    }
+}
+
+/// The chance side one moves first, given the order by priority and Speed alone
+fn chance_side_one_moves_first(
+    state: &State,
+    side_one_choice: &Choice,
+    side_two_choice: &Choice,
+    side_moves_first: &SideMovesFirst,
+) -> f32 {
+    let by_speed = match side_moves_first {
+        SideMovesFirst::SideOne => 1.0,
+        SideMovesFirst::SideTwo => 0.0,
+        SideMovesFirst::SpeedTie => 0.5,
+    };
+    let side_one_active = state.side_one.get_active_immutable();
+    let side_two_active = state.side_two.get_active_immutable();
+    let custap_ready = |pkmn: &Pokemon| pkmn.item == Items::CUSTAPBERRY && pkmn.hp < pkmn.maxhp / 4;
+    if side_one_choice.category == MoveCategory::Switch
+        || side_two_choice.category == MoveCategory::Switch
+        || side_one_choice.priority != side_two_choice.priority
+        || custap_ready(side_one_active)
+        || custap_ready(side_two_active)
+    {
+        return by_speed;
+    }
+    let one = quick_move_chance(side_one_active, side_one_choice);
+    let two = quick_move_chance(side_two_active, side_two_choice);
+    let only_one = one * (1.0 - two);
+    let only_two = two * (1.0 - one);
+    only_one + (1.0 - only_one - only_two) * by_speed
+}
+
 fn get_active_protosynthesis(side: &Side) -> Option<PokemonVolatileStatus> {
     if side
         .volatile_statuses
@@ -4643,6 +4685,19 @@ pub fn generate_instructions_from_move_pair(
         )
     };
 
+    let side_one_first_chance = chance_side_one_moves_first(
+        &state,
+        &side_one_choice,
+        &side_two_choice,
+        &side_moves_first,
+    );
+    let side_moves_first = if side_one_first_chance == 1.0 {
+        SideMovesFirst::SideOne
+    } else if side_one_first_chance == 0.0 {
+        SideMovesFirst::SideTwo
+    } else {
+        SideMovesFirst::SpeedTie
+    };
     match side_moves_first {
         SideMovesFirst::SideOne => {
             handle_both_moves(
@@ -4689,10 +4744,11 @@ pub fn generate_instructions_from_move_pair(
                 state.reverse_instructions(&state_instruction.instruction_list);
             }
         }
+        // a speed tie, or a Quick Claw that may or may not activate
         SideMovesFirst::SpeedTie => {
             let mut side_one_moves_first_instruction = incoming_instructions.clone();
-            incoming_instructions.update_percentage(0.5);
-            side_one_moves_first_instruction.update_percentage(0.5);
+            incoming_instructions.update_percentage(1.0 - side_one_first_chance);
+            side_one_moves_first_instruction.update_percentage(side_one_first_chance);
 
             // side_one moves first
             handle_both_moves(
