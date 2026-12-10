@@ -632,19 +632,19 @@ impl PokemonName {
             (PokemonName::GOLISOPOD, Items::GOLISOPITE) => Some(MegaEvolveData {
                 id: PokemonName::GOLISOPODMEGA,
                 types: (PokemonType::BUG, PokemonType::STEEL),
-                ability: Abilities::EMERGENCYEXIT,
+                ability: Abilities::TOUGHCLAWS,
                 base_stats: (75, 150, 175, 70, 120, 40),
             }),
             (PokemonName::HEATRAN, Items::HEATRANITE) => Some(MegaEvolveData {
                 id: PokemonName::HEATRANMEGA,
                 types: (PokemonType::FIRE, PokemonType::STEEL),
-                ability: Abilities::FLASHFIRE,
+                ability: Abilities::WATERCOMPACTION,
                 base_stats: (91, 120, 106, 175, 141, 67),
             }),
             (PokemonName::ABSOL, Items::ABSOLITEZ) => Some(MegaEvolveData {
                 id: PokemonName::ABSOLMEGAZ,
                 types: (PokemonType::DARK, PokemonType::GHOST),
-                ability: Abilities::MAGICBOUNCE,
+                ability: Abilities::SHARPNESS,
                 base_stats: (65, 154, 60, 75, 60, 151),
             }),
             (PokemonName::BAXCALIBUR, Items::BAXCALIBRITE) => Some(MegaEvolveData {
@@ -656,7 +656,7 @@ impl PokemonName {
             (PokemonName::GARCHOMP, Items::GARCHOMPITEZ) => Some(MegaEvolveData {
                 id: PokemonName::GARCHOMPMEGAZ,
                 types: (PokemonType::DRAGON, PokemonType::TYPELESS),
-                ability: Abilities::SANDFORCE,
+                ability: Abilities::LEVITATE,
                 base_stats: (108, 130, 85, 141, 85, 151),
             }),
             (PokemonName::LUCARIO, Items::LUCARIONITEZ) => Some(MegaEvolveData {
