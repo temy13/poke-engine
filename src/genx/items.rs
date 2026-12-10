@@ -426,7 +426,7 @@ fn lum_berry(
     active_pkmn.item = Items::NONE;
 }
 
-fn sitrus_berry(
+pub fn sitrus_berry(
     side_ref: &SideReference,
     attacking_side: &mut Side,
     instructions: &mut StateInstructions,

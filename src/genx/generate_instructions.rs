@@ -29,7 +29,7 @@ use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
 use super::items::{
     item_before_move, item_end_of_turn, item_modify_attack_against, item_modify_attack_being_used,
-    item_on_switch_in, Items,
+    item_on_switch_in, sitrus_berry, Items,
 };
 use super::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
@@ -4003,6 +4003,13 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
                             item_change: Items::NONE as i16 - Items::WHITEHERB as i16,
                         }));
                 }
+            }
+
+            // a Sitrus Berry is eaten as soon as its holder is at half HP or below, not at the end
+            // of the turn, so it can save the holder from the next hit
+            let active = side.get_active_immutable();
+            if active.item == Items::SITRUSBERRY && active.hp > 0 && active.hp <= active.maxhp / 2 {
+                sitrus_berry(&side_ref, side, state_instructions);
             }
         }
         state.reverse_instructions(&state_instructions.instruction_list);
