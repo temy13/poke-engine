@@ -4269,14 +4269,19 @@ fn run_move(
         } else {
             damage_amount
         };
-        if does_damage && !disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
-            hit_sub = generate_instructions_from_damage(
-                state,
-                choice,
-                hit_damage,
-                &attacking_side,
-                &mut instructions,
-            );
+        if does_damage {
+            if disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
+                // the move still hit: Knock Off takes the item, a recharge move must recharge
+                choice_after_damage_hit(state, choice, &attacking_side, &mut instructions, false);
+            } else {
+                hit_sub = generate_instructions_from_damage(
+                    state,
+                    choice,
+                    hit_damage,
+                    &attacking_side,
+                    &mut instructions,
+                );
+            }
         }
         if let Some(side_condition) = &choice.side_condition {
             generate_instructions_from_side_conditions(

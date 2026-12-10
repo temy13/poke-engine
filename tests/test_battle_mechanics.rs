@@ -25858,3 +25858,22 @@ fn test_rocky_helmet_hurts_a_dragon_tail_user_before_the_drag() {
         )));
     }
 }
+
+#[test]
+fn test_knock_off_into_disguise_still_removes_the_item() {
+    let mut state = State::default();
+    state.side_two.get_active().id = PokemonName::MIMIKYU;
+    state.side_two.get_active().ability = Abilities::DISGUISE;
+    state.side_two.get_active().item = Items::LIFEORB;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::KNOCKOFF,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: SideReference::SideTwo,
+            item_change: Items::NONE as i16 - Items::LIFEORB as i16,
+        })));
+}
