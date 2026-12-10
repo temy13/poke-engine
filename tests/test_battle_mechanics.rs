@@ -24268,3 +24268,120 @@ fn test_fling_fails_without_an_item() {
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
 }
+
+#[test]
+fn test_ohko_move_knocks_out_at_thirty_percent_ignoring_accuracy_stages() {
+    let mut state = State::default();
+    state.side_one.accuracy_boost = 6;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::FISSURE,
+        Choices::SPLASH,
+    );
+
+    let expected_instructions = vec![
+        StateInstructions {
+            percentage: 70.0,
+            instruction_list: vec![],
+        },
+        StateInstructions {
+            percentage: 30.000002,
+            instruction_list: vec![Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 100,
+            })],
+        },
+    ];
+    assert_eq!(expected_instructions, vec_of_instructions);
+}
+
+#[test]
+fn test_ohko_move_leaves_a_focus_sash_holder_at_one_hp() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::FOCUSSASH;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::FISSURE,
+        Choices::SPLASH,
+    );
+
+    let expected_instructions = vec![
+        StateInstructions {
+            percentage: 70.0,
+            instruction_list: vec![],
+        },
+        StateInstructions {
+            percentage: 30.000002,
+            instruction_list: vec![
+                Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: SideReference::SideTwo,
+                    item_change: Items::NONE as i16 - Items::FOCUSSASH as i16,
+                }),
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideTwo,
+                    damage_amount: 99,
+                }),
+            ],
+        },
+    ];
+    assert_eq!(expected_instructions, vec_of_instructions);
+}
+
+#[test]
+fn test_ohko_move_fails_against_sturdy() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::STURDY;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::FISSURE,
+        Choices::SPLASH,
+    );
+
+    let expected_instructions = vec![StateInstructions {
+        percentage: 100.0,
+        instruction_list: vec![],
+    }];
+    assert_eq!(expected_instructions, vec_of_instructions);
+}
+
+#[test]
+#[cfg(not(any(feature = "gen4", feature = "gen5", feature = "gen6")))]
+fn test_sheer_cold_from_a_non_ice_user_hits_at_twenty_percent_and_fails_on_ice_types() {
+    let mut state = State::default();
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SHEERCOLD,
+        Choices::SPLASH,
+    );
+    let expected_instructions = vec![
+        StateInstructions {
+            percentage: 80.0,
+            instruction_list: vec![],
+        },
+        StateInstructions {
+            percentage: 20.0,
+            instruction_list: vec![Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 100,
+            })],
+        },
+    ];
+    assert_eq!(expected_instructions, vec_of_instructions);
+
+    let mut state = State::default();
+    state.side_two.get_active().types.0 = PokemonType::ICE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SHEERCOLD,
+        Choices::SPLASH,
+    );
+    let expected_instructions = vec![StateInstructions {
+        percentage: 100.0,
+        instruction_list: vec![],
+    }];
+    assert_eq!(expected_instructions, vec_of_instructions);
+}

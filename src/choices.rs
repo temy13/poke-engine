@@ -20519,8 +20519,16 @@ impl Choices {
             Choices::NATURESMADNESS | Choices::RUINATION => Some((defender.hp / 2).max(1)),
             #[cfg(not(feature = "gen2"))]
             Choices::ENDEAVOR => Some((defender.hp - attacker.hp).max(0)),
+            _ if self.is_ohko() => Some(defender.maxhp),
             _ => None,
         }
+    }
+
+    pub fn is_ohko(&self) -> bool {
+        matches!(
+            self,
+            Choices::FISSURE | Choices::GUILLOTINE | Choices::HORNDRILL | Choices::SHEERCOLD
+        )
     }
 }
 

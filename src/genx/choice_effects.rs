@@ -56,6 +56,29 @@ pub fn modify_choice(
 ) {
     let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
     match attacker_choice.move_id {
+        _ if attacker_choice.move_id.is_ohko() => {
+            let attacker = attacking_side.get_active_immutable();
+            let defender = defending_side.get_active_immutable();
+            let sheer_cold_immune = cfg!(not(any(
+                feature = "gen4",
+                feature = "gen5",
+                feature = "gen6"
+            ))) && attacker_choice.move_id == Choices::SHEERCOLD;
+            if defender.level > attacker.level
+                || (sheer_cold_immune && defender.has_type(&PokemonType::ICE))
+                || (defender.ability == Abilities::STURDY
+                    && !ignores_target_ability(attacker, attacker_choice, &defender.ability))
+            {
+                attacker_choice.remove_all_effects();
+                return;
+            }
+            let base_accuracy = if sheer_cold_immune && !attacker.has_type(&PokemonType::ICE) {
+                20.0
+            } else {
+                30.0
+            };
+            attacker_choice.accuracy = base_accuracy + (attacker.level - defender.level) as f32;
+        }
         Choices::ROOST => {
             let attacker = attacking_side.get_active_immutable();
             if attacker.hp == attacker.maxhp {
