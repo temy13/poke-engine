@@ -1,7 +1,7 @@
 use super::abilities::{
     ability_after_damage_hit, ability_before_move, ability_end_of_turn, ability_late_end_of_turn,
     ability_modify_attack_against, ability_modify_attack_being_used, ability_on_switch_in,
-    ability_on_switch_out, disguise_absorbs_hit, ignores_target_ability,
+    ability_on_switch_out, disguise_absorbs_hit, forecast, ignores_target_ability,
     targets_the_opposing_pokemon, Abilities, PARENTAL_BOND_MULTIPLIER,
 };
 use super::choice_effects::{
@@ -630,6 +630,7 @@ fn generate_instructions_from_switch(
 
     ability_on_switch_in(state, &switching_side_ref, incoming_instructions);
     item_on_switch_in(state, &switching_side_ref, incoming_instructions);
+    forecast(state, incoming_instructions);
 }
 
 fn generate_instructions_from_increment_side_condition(
@@ -2805,6 +2806,7 @@ pub fn generate_instructions_from_move(
     if !choice.protected_against {
         choice_special_effect(state, choice, &attacking_side, &mut incoming_instructions);
     }
+    forecast(state, &mut incoming_instructions);
     let (attacker_side, defender_side) = state.get_both_sides_immutable(&attacking_side);
     let attacker = attacker_side.get_active_immutable();
     let defender = defender_side.get_active_immutable();
@@ -3832,6 +3834,7 @@ fn add_end_of_turn_instructions(
                 .instruction_list
                 .push(weather_end_instruction);
             state.weather.weather_type = Weather::NONE;
+            forecast(state, &mut incoming_instructions);
         }
     }
 
@@ -5330,6 +5333,7 @@ fn mega_evolve(state: &mut State, side_ref: SideReference, instructions: &mut St
 
     // ability on switch in
     ability_on_switch_in(state, &side_ref, instructions);
+    forecast(state, instructions);
 }
 
 pub fn generate_instructions_for_bss_team_preview(
@@ -5378,6 +5382,7 @@ pub fn generate_instructions_for_bss_team_preview(
         ability_on_switch_in(state, side_ref, &mut state_instructions);
         item_on_switch_in(state, side_ref, &mut state_instructions);
     }
+    forecast(state, &mut state_instructions);
     state.reverse_instructions(&state_instructions.instruction_list);
 
     // after this point the instructions are reversed,

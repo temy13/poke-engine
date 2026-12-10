@@ -27191,3 +27191,48 @@ fn test_a_later_substitute_fails_on_only_the_rolls_that_leave_too_little_hp() {
         .sum();
     assert!(made > 10.0 && made < 90.0, "{}", made);
 }
+
+#[test]
+fn test_castform_switching_into_sun_becomes_its_fire_type_sunny_forme() {
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SUN;
+    state.weather.turns_remaining = 5;
+    state.side_one.pokemon[PokemonIndex::P1].id = PokemonName::CASTFORM;
+    state.side_one.pokemon[PokemonIndex::P1].ability = Abilities::FORECAST;
+    state.side_one.pokemon[PokemonIndex::P1].types = (PokemonType::NORMAL, PokemonType::TYPELESS);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    let vec_of_instructions = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::ChangeType(ChangeType {
+            side_ref: SideReference::SideOne,
+            new_types: (PokemonType::FIRE, PokemonType::TYPELESS),
+            old_types: (PokemonType::NORMAL, PokemonType::TYPELESS),
+        })));
+}
+
+#[test]
+fn test_sunny_day_turns_an_active_castform_sunny() {
+    let mut state = State::default();
+    state.side_two.get_active().id = PokemonName::CASTFORM;
+    state.side_two.get_active().ability = Abilities::FORECAST;
+    state.side_two.get_active().types = (PokemonType::NORMAL, PokemonType::TYPELESS);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SUNNYDAY,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::FormeChange(FormeChangeInstruction {
+            side_ref: SideReference::SideTwo,
+            name_change: PokemonName::CASTFORMSUNNY as i16 - PokemonName::CASTFORM as i16,
+        })));
+}

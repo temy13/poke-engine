@@ -1519,6 +1519,58 @@ pub fn ability_late_end_of_turn(
     }
 }
 
+/// Forecast turns Castform into the forme, and so the type, of the weather. Call it wherever the
+/// weather or an active Pokemon can have changed.
+pub fn forecast(state: &mut State, instructions: &mut StateInstructions) {
+    let sun = state.weather_is_active(&Weather::SUN) || state.weather_is_active(&Weather::HARSHSUN);
+    let rain =
+        state.weather_is_active(&Weather::RAIN) || state.weather_is_active(&Weather::HEAVYRAIN);
+    let snow = state.weather_is_active(&Weather::SNOW) || state.weather_is_active(&Weather::HAIL);
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let pkmn = state.get_side(&side_ref).get_active();
+        let is_castform = matches!(
+            pkmn.id,
+            PokemonName::CASTFORM
+                | PokemonName::CASTFORMSUNNY
+                | PokemonName::CASTFORMRAINY
+                | PokemonName::CASTFORMSNOWY
+        );
+        if pkmn.ability != Abilities::FORECAST || pkmn.hp == 0 || !is_castform {
+            continue;
+        }
+        let (forme, forme_type) = if sun {
+            (PokemonName::CASTFORMSUNNY, PokemonType::FIRE)
+        } else if rain {
+            (PokemonName::CASTFORMRAINY, PokemonType::WATER)
+        } else if snow {
+            (PokemonName::CASTFORMSNOWY, PokemonType::ICE)
+        } else {
+            (PokemonName::CASTFORM, PokemonType::NORMAL)
+        };
+        if forme == pkmn.id {
+            continue;
+        }
+        instructions
+            .instruction_list
+            .push(Instruction::FormeChange(FormeChangeInstruction {
+                side_ref,
+                name_change: forme as i16 - pkmn.id as i16,
+            }));
+        pkmn.id = forme;
+        let new_types = (forme_type, PokemonType::TYPELESS);
+        if !pkmn.terastallized && pkmn.types != new_types {
+            instructions
+                .instruction_list
+                .push(Instruction::ChangeType(ChangeType {
+                    side_ref,
+                    new_types,
+                    old_types: pkmn.types,
+                }));
+            pkmn.types = new_types;
+        }
+    }
+}
+
 pub fn ability_on_switch_in(
     state: &mut State,
     side_ref: &SideReference,
