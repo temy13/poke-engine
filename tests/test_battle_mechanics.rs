@@ -25969,3 +25969,27 @@ fn test_steel_beam_costs_half_of_max_hp_even_when_it_misses() {
         );
     }
 }
+
+#[test]
+#[cfg(not(feature = "gen5"))]
+fn test_a_weak_hit_still_does_1_damage() {
+    let mut state = State::default();
+    state.side_one.get_active().attack = 5;
+    state.side_two.get_active().defense = 500;
+    state.side_two.get_active().types = (PokemonType::ROCK, PokemonType::STEEL);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    assert!(
+        vec_of_instructions[0]
+            .instruction_list
+            .contains(&Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 1,
+            })),
+        "{:?}",
+        vec_of_instructions[0].instruction_list
+    );
+}

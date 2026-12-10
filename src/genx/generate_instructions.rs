@@ -4269,6 +4269,9 @@ fn run_move(
         } else {
             damage_amount
         };
+        // a hit does at least 1 (the average roll of a weak hit can round to 0)
+        #[cfg(not(feature = "gen5"))]
+        let hit_damage = hit_damage.max(1);
         if does_damage {
             if disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
                 // the move still hit: Knock Off takes the item, a recharge move must recharge
