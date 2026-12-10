@@ -23,7 +23,9 @@ use crate::instruction::{
     ToggleDamageDealtHitSubstituteInstruction, ToggleMegaEvolvedInstruction,
     ToggleShedTailingInstruction, ToggleTrickRoomInstruction,
 };
-use crate::instruction::{ChangeAbilityInstruction, ToggleTerastallizedInstruction};
+use crate::instruction::{
+    ChangeAbilityInstruction, ChangeWeightInstruction, ToggleTerastallizedInstruction,
+};
 use crate::instruction::{DecrementFutureSightInstruction, FormeChangeInstruction};
 use crate::instruction::{DecrementPPInstruction, SetLastUsedMoveInstruction};
 use crate::instruction::{DisableMoveInstruction, EnableMoveInstruction};
@@ -5926,6 +5928,18 @@ fn mega_evolve(state: &mut State, side_ref: SideReference, instructions: &mut St
                 old_types: active_pkmn.types,
             }));
         active_pkmn.types = mega_evolve_data.types;
+    }
+
+    if mega_evolve_data.weight_kg != active_pkmn.weight_kg {
+        let weight_hg = |kg: f32| (kg * 10.0).round() as i16;
+        let change_hg = weight_hg(mega_evolve_data.weight_kg) - weight_hg(active_pkmn.weight_kg);
+        instructions
+            .instruction_list
+            .push(Instruction::ChangeWeight(ChangeWeightInstruction {
+                side_ref,
+                change_hg,
+            }));
+        active_pkmn.weight_kg = weight_hg(mega_evolve_data.weight_kg) as f32 / 10.0;
     }
 
     instructions

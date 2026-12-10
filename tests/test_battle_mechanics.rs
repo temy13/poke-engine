@@ -8430,6 +8430,22 @@ fn test_terastallization_side_one() {
 
 #[test]
 #[cfg(not(feature = "terastallization"))]
+fn test_mega_evolution_changes_weight() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::AGGRON;
+    state.side_one.get_active().item = Items::AGGRONITE;
+    state.side_one.get_active().weight_kg = 360.0;
+    let vec_of_instructions = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::MoveMega(PokemonMoveIndex::M0),
+        &MoveChoice::None,
+    );
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(395.0, state.side_one.get_active_immutable().weight_kg);
+}
+
+#[test]
+#[cfg(not(feature = "terastallization"))]
 fn test_mega_evolve_options_side_one() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::VENUSAUR;
@@ -20105,6 +20121,8 @@ fn test_basic_mega_evolving() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::VENUSAUR;
     state.side_one.get_active().item = Items::VENUSAURITE;
+    // already at the Mega's weight, so Mega Evolving changes no weight
+    state.side_one.get_active().weight_kg = 155.5;
     state.side_one.get_active().ability = Abilities::CHLOROPHYLL;
     state.side_one.get_active().base_ability = Abilities::CHLOROPHYLL;
     state.side_one.get_active().types = (PokemonType::GRASS, PokemonType::POISON);
@@ -20181,6 +20199,8 @@ fn test_mega_evolving_into_alternate_forme_changes_types() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::ABSOL;
     state.side_one.get_active().item = Items::ABSOLITEZ;
+    // already at the Mega's weight, so Mega Evolving changes no weight
+    state.side_one.get_active().weight_kg = 49.0;
     state.side_one.get_active().ability = Abilities::PRESSURE;
     state.side_one.get_active().base_ability = Abilities::PRESSURE;
     state.side_one.get_active().types = (PokemonType::DARK, PokemonType::TYPELESS);
@@ -20244,6 +20264,8 @@ fn test_mega_evolving_using_pursuit_into_switch() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::VENUSAUR;
     state.side_one.get_active().item = Items::VENUSAURITE;
+    // already at the Mega's weight, so Mega Evolving changes no weight
+    state.side_one.get_active().weight_kg = 155.5;
     state.side_one.get_active().ability = Abilities::CHLOROPHYLL;
     state.side_one.get_active().base_ability = Abilities::CHLOROPHYLL;
     state.side_one.get_active().types = (PokemonType::GRASS, PokemonType::POISON);
@@ -20324,6 +20346,8 @@ fn test_mega_evolving_with_ability_activate() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::MANECTRIC;
     state.side_one.get_active().item = Items::MANECTITE;
+    // already at the Mega's weight, so Mega Evolving changes no weight
+    state.side_one.get_active().weight_kg = 44.0;
     state.side_one.get_active().ability = Abilities::LIGHTNINGROD;
     state.side_one.get_active().base_ability = Abilities::LIGHTNINGROD;
     state.side_one.get_active().types = (PokemonType::ELECTRIC, PokemonType::TYPELESS);
