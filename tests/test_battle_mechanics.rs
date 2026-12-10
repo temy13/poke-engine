@@ -22894,18 +22894,12 @@ fn test_shedskin_end_of_turn() {
 
     let expected_instructions = vec![StateInstructions {
         percentage: 100.0,
-        instruction_list: vec![
-            Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideTwo,
-                damage_amount: 12,
-            }),
-            Instruction::ChangeStatus(ChangeStatusInstruction {
-                side_ref: SideReference::SideTwo,
-                pokemon_index: PokemonIndex::P0,
-                old_status: PokemonStatus::POISON,
-                new_status: PokemonStatus::NONE,
-            }),
-        ],
+        instruction_list: vec![Instruction::ChangeStatus(ChangeStatusInstruction {
+            side_ref: SideReference::SideTwo,
+            pokemon_index: PokemonIndex::P0,
+            old_status: PokemonStatus::POISON,
+            new_status: PokemonStatus::NONE,
+        })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
 }
@@ -22925,18 +22919,12 @@ fn test_hydration_end_of_turn() {
 
     let expected_instructions = vec![StateInstructions {
         percentage: 100.0,
-        instruction_list: vec![
-            Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideTwo,
-                damage_amount: 12,
-            }),
-            Instruction::ChangeStatus(ChangeStatusInstruction {
-                side_ref: SideReference::SideTwo,
-                pokemon_index: PokemonIndex::P0,
-                old_status: PokemonStatus::POISON,
-                new_status: PokemonStatus::NONE,
-            }),
-        ],
+        instruction_list: vec![Instruction::ChangeStatus(ChangeStatusInstruction {
+            side_ref: SideReference::SideTwo,
+            pokemon_index: PokemonIndex::P0,
+            old_status: PokemonStatus::POISON,
+            new_status: PokemonStatus::NONE,
+        })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
 }
@@ -24708,5 +24696,21 @@ fn test_armor_cannon_lowers_the_users_defenses() {
                 amount: -1,
             }),
         ],
+    );
+}
+
+#[test]
+fn test_leftovers_heals_before_burn_damage() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::LEFTOVERS;
+    state.side_one.get_active().status = PokemonStatus::BURN;
+    assert_single_outcome(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+        vec![Instruction::Damage(DamageInstruction {
+            side_ref: SideReference::SideOne,
+            damage_amount: (100.0 * BURN_RESIDUAL_DAMAGE_PCT) as i16,
+        })],
     );
 }

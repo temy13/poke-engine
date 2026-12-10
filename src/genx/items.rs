@@ -1232,6 +1232,30 @@ pub fn item_end_of_turn(
                 instructions.instruction_list.push(ins);
             }
         }
+        Items::LEFTOVERS => {
+            let attacker = state.get_side(side_ref).get_active();
+            if attacker.hp < attacker.maxhp {
+                let heal_amount = cmp::min(attacker.maxhp / 16, attacker.maxhp - attacker.hp);
+                let ins = Instruction::Heal(HealInstruction {
+                    side_ref: side_ref.clone(),
+                    heal_amount: heal_amount,
+                });
+                attacker.hp += heal_amount;
+                instructions.instruction_list.push(ins);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn item_late_end_of_turn(
+    state: &mut State,
+    side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let attacking_side = state.get_side(side_ref);
+    let active_pkmn = attacking_side.get_active();
+    match active_pkmn.item {
         Items::FLAMEORB => {
             if !immune_to_status(state, &MoveTarget::User, side_ref, &PokemonStatus::BURN) {
                 let side = state.get_side(side_ref);
@@ -1242,18 +1266,6 @@ pub fn item_end_of_turn(
                     old_status: PokemonStatus::NONE,
                 });
                 side.get_active().status = PokemonStatus::BURN;
-                instructions.instruction_list.push(ins);
-            }
-        }
-        Items::LEFTOVERS => {
-            let attacker = state.get_side(side_ref).get_active();
-            if attacker.hp < attacker.maxhp {
-                let heal_amount = cmp::min(attacker.maxhp / 16, attacker.maxhp - attacker.hp);
-                let ins = Instruction::Heal(HealInstruction {
-                    side_ref: side_ref.clone(),
-                    heal_amount: heal_amount,
-                });
-                attacker.hp += heal_amount;
                 instructions.instruction_list.push(ins);
             }
         }

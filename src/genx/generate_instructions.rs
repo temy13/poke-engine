@@ -1,5 +1,5 @@
 use super::abilities::{
-    ability_after_damage_hit, ability_before_move, ability_end_of_turn,
+    ability_after_damage_hit, ability_before_move, ability_end_of_turn, ability_late_end_of_turn,
     ability_modify_attack_against, ability_modify_attack_being_used, ability_on_switch_in,
     ability_on_switch_out, disguise_absorbs_hit, Abilities,
 };
@@ -28,8 +28,8 @@ use crate::instruction::{DecrementPPInstruction, SetLastUsedMoveInstruction};
 use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
 use super::items::{
-    item_before_move, item_end_of_turn, item_modify_attack_against, item_modify_attack_being_used,
-    item_on_switch_in, sitrus_berry, Items,
+    item_before_move, item_end_of_turn, item_late_end_of_turn, item_modify_attack_against,
+    item_modify_attack_being_used, item_on_switch_in, sitrus_berry, Items,
 };
 use super::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
@@ -3343,6 +3343,54 @@ fn add_end_of_turn_instructions(
         }
     }
 
+    // healing items and abilities (Leftovers, Ice Body...) come before status damage
+    for side_ref in sides {
+        if state.get_side(side_ref).get_active().hp == 0 {
+            continue;
+        }
+        item_end_of_turn(state, side_ref, &mut incoming_instructions);
+        ability_end_of_turn(state, side_ref, &mut incoming_instructions);
+    }
+
+    // leechseed sap
+    for side_ref in sides {
+        let (leechseed_side, other_side) = state.get_both_sides(side_ref);
+        if leechseed_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::LEECHSEED)
+        {
+            let active_pkmn = leechseed_side.get_active();
+            let other_active_pkmn = other_side.get_active();
+            if active_pkmn.hp == 0
+                || other_active_pkmn.hp == 0
+                || active_pkmn.ability == Abilities::MAGICGUARD
+            {
+                continue;
+            }
+
+            let health_sapped = cmp::min((active_pkmn.maxhp as f32 * 0.125) as i16, active_pkmn.hp);
+            let damage_ins = Instruction::Damage(DamageInstruction {
+                side_ref: *side_ref,
+                damage_amount: health_sapped,
+            });
+            active_pkmn.hp -= health_sapped;
+            incoming_instructions.instruction_list.push(damage_ins);
+
+            let health_recovered = cmp::min(
+                health_sapped,
+                other_active_pkmn.maxhp - other_active_pkmn.hp,
+            );
+            if health_recovered > 0 {
+                let heal_ins = Instruction::Heal(HealInstruction {
+                    side_ref: side_ref.get_other_side(),
+                    heal_amount: health_recovered,
+                });
+                other_active_pkmn.hp += health_recovered;
+                incoming_instructions.instruction_list.push(heal_ins);
+            }
+        }
+    }
+
     // status damage
     for side_ref in sides {
         let (side, other_side) = state.get_both_sides(side_ref);
@@ -3427,57 +3475,6 @@ fn add_end_of_turn_instructions(
                     .push(toxic_counter_increment_instruction);
             }
             _ => {}
-        }
-    }
-
-    // ability/item end-of-turn effects
-    for side_ref in sides {
-        let side = state.get_side(side_ref);
-        let active_pkmn = side.get_active();
-        if active_pkmn.hp == 0 {
-            continue;
-        }
-
-        item_end_of_turn(state, side_ref, &mut incoming_instructions);
-        ability_end_of_turn(state, side_ref, &mut incoming_instructions);
-    }
-
-    // leechseed sap
-    for side_ref in sides {
-        let (leechseed_side, other_side) = state.get_both_sides(side_ref);
-        if leechseed_side
-            .volatile_statuses
-            .contains(&PokemonVolatileStatus::LEECHSEED)
-        {
-            let active_pkmn = leechseed_side.get_active();
-            let other_active_pkmn = other_side.get_active();
-            if active_pkmn.hp == 0
-                || other_active_pkmn.hp == 0
-                || active_pkmn.ability == Abilities::MAGICGUARD
-            {
-                continue;
-            }
-
-            let health_sapped = cmp::min((active_pkmn.maxhp as f32 * 0.125) as i16, active_pkmn.hp);
-            let damage_ins = Instruction::Damage(DamageInstruction {
-                side_ref: *side_ref,
-                damage_amount: health_sapped,
-            });
-            active_pkmn.hp -= health_sapped;
-            incoming_instructions.instruction_list.push(damage_ins);
-
-            let health_recovered = cmp::min(
-                health_sapped,
-                other_active_pkmn.maxhp - other_active_pkmn.hp,
-            );
-            if health_recovered > 0 {
-                let heal_ins = Instruction::Heal(HealInstruction {
-                    side_ref: side_ref.get_other_side(),
-                    heal_amount: health_recovered,
-                });
-                other_active_pkmn.hp += health_recovered;
-                incoming_instructions.instruction_list.push(heal_ins);
-            }
         }
     }
 
@@ -3874,6 +3871,15 @@ fn add_end_of_turn_instructions(
             side.side_conditions.protect -= side.side_conditions.protect;
         }
     } // end volatile statuses
+
+    // Speed Boost, Flame Orb and the like come last
+    for side_ref in sides {
+        if state.get_side(side_ref).get_active().hp == 0 {
+            continue;
+        }
+        item_late_end_of_turn(state, side_ref, &mut incoming_instructions);
+        ability_late_end_of_turn(state, side_ref, &mut incoming_instructions);
+    }
 }
 
 /// Emergency Exit and Wimp Out switch their holder out when a move takes it from above half its HP
@@ -10789,14 +10795,14 @@ mod tests {
         let expected_instructions = StateInstructions {
             percentage: 100.0,
             instruction_list: vec![
+                Instruction::Heal(HealInstruction {
+                    side_ref: SideReference::SideOne,
+                    heal_amount: 12,
+                }),
                 Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
                     side_ref: SideReference::SideOne,
                     side_condition: PokemonSideCondition::ToxicCount,
                     amount: 1,
-                }),
-                Instruction::Heal(HealInstruction {
-                    side_ref: SideReference::SideOne,
-                    heal_amount: 12,
                 }),
             ],
         };
