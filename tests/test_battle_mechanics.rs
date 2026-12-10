@@ -15671,6 +15671,44 @@ fn test_parental_bond_adds_a_second_hit_at_a_quarter_power() {
 }
 
 #[test]
+fn test_parental_bond_scales_the_damage_after_the_base_formula() {
+    // with STAB and a 4x weakness, scaling the base power instead would leave the formula's +2
+    // unscaled and add several points
+    let damage = |ability| {
+        let mut state = State::default();
+        state.side_one.get_active().ability = ability;
+        state.side_one.get_active().types = (PokemonType::FIGHTING, PokemonType::TYPELESS);
+        state.side_two.get_active().types = (PokemonType::ROCK, PokemonType::STEEL);
+        state.side_two.get_active().hp = 500;
+        state.side_two.get_active().maxhp = 500;
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::MACHPUNCH,
+            Choices::SPLASH,
+        );
+        vec_of_instructions[0]
+            .instruction_list
+            .iter()
+            .filter_map(|i| match i {
+                Instruction::Damage(DamageInstruction { damage_amount, .. }) => {
+                    Some(*damage_amount)
+                }
+                _ => None,
+            })
+            .sum::<i16>() as f32
+    };
+    let multiplier = if cfg!(feature = "gen6") { 1.5 } else { 1.25 };
+    let both_hits = damage(Abilities::PARENTALBOND);
+    let one_hit = damage(Abilities::NONE);
+    assert!(
+        (both_hits - one_hit * multiplier).abs() <= 2.0,
+        "{} {}",
+        both_hits,
+        one_hit
+    );
+}
+
+#[test]
 fn test_rest_fails_at_full_hp() {
     let mut state = State::default();
     let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(

@@ -1,4 +1,4 @@
-use super::abilities::{ignores_target_ability, Abilities};
+use super::abilities::{ignores_target_ability, Abilities, PARENTAL_BOND_MULTIPLIER};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
 use crate::choices::{Choices, MOVES};
@@ -594,6 +594,10 @@ fn common_pkmn_damage_calc(
     damage_modifier *= burn_modifier(&choice, &attacker);
     damage_modifier *= volatile_status_modifier(&choice, attacking_side, defending_side);
     damage_modifier *= terrain_modifier(terrain, attacker, defender, &choice);
+    // Parental Bond scales the damage after the base formula's +2, not the base power
+    if choice.hits_twice {
+        damage_modifier *= PARENTAL_BOND_MULTIPLIER / 2.0;
+    }
 
     damage = damage * damage_modifier;
     crit_damage = crit_damage * damage_modifier;

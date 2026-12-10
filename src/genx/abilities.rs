@@ -2200,9 +2200,9 @@ pub fn ability_modify_attack_being_used(
             }
         }
         // The two hits (the second at a quarter of the first, half in gen 6) are calculated as two
-        // equal halves of their total; run_move splits them back into the first and second hit.
+        // equal halves of their total (see calculate_damage); run_move splits them back into the
+        // first and second hit.
         Abilities::PARENTALBOND if parental_bond_applies(attacker_choice) => {
-            attacker_choice.base_power *= PARENTAL_BOND_MULTIPLIER / 2.0;
             attacker_choice.hits_twice = true;
         }
         Abilities::TECHNICIAN => {
