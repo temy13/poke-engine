@@ -1,5 +1,5 @@
 use super::abilities::{
-    ability_on_switch_in, ignores_target_ability, Abilities, CANNOT_SKILL_SWAP,
+    ability_on_switch_in, disguise_takes_hit, ignores_target_ability, Abilities, CANNOT_SKILL_SWAP,
 };
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
@@ -1109,6 +1109,7 @@ pub fn choice_hp_cost_on_use(
     attacking_side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) {
+    let disguised = disguise_takes_hit(state, choice, attacking_side_ref);
     let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
     let attacker = attacking_side.get_active();
     let defender = defending_side.get_active_immutable();
@@ -1136,7 +1137,9 @@ pub fn choice_hp_cost_on_use(
                 }));
             attacker.hp -= damage_amount;
         }
-        Choices::STEELBEAM => {
+        // no cost when Disguise takes the hit, as the move then dealt no damage; a miss into
+        // Disguise, which should cost, is not told apart
+        Choices::STEELBEAM if !disguised => {
             let damage_amount = cmp::min((attacker.maxhp + 1) / 2, attacker.hp);
             instructions
                 .instruction_list

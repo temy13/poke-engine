@@ -411,7 +411,36 @@ pub const CANNOT_SKILL_SWAP: [Abilities; 29] = [
     Abilities::ZEROTOHERO,
 ];
 
-// whether the attacker's ability or move ignores the target's ability, e.g. mold breaker or sunsteel strike
+/// Whether the target's Disguise would take this damaging hit in its place
+pub fn disguise_takes_hit(
+    state: &State,
+    choice: &Choice,
+    attacking_side_ref: &SideReference,
+) -> bool {
+    let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
+    let behind_substitute = defending_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::SUBSTITUTE)
+        && !choice.flags.sound;
+    let defending_pkmn = defending_side.get_active_immutable();
+    defending_pkmn.ability == Abilities::DISGUISE
+        && matches!(
+            defending_pkmn.id,
+            PokemonName::MIMIKYU | PokemonName::MIMIKYUTOTEM
+        )
+        && matches!(
+            choice.category,
+            MoveCategory::Physical | MoveCategory::Special
+        )
+        && !behind_substitute
+        && type_effectiveness_modifier(&choice.move_type, defending_pkmn) != 0.0
+        && !ignores_target_ability(
+            attacking_side.get_active_immutable(),
+            choice,
+            &defending_pkmn.ability,
+        )
+}
+
 /// Disguise takes a damaging hit that lands on Mimikyu in its place: the disguise breaks and, from
 /// gen 8, Mimikyu loses 1/8 of its HP. The move's other effects still apply. Returns whether it did.
 pub fn disguise_absorbs_hit(
@@ -420,29 +449,11 @@ pub fn disguise_absorbs_hit(
     attacking_side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) -> bool {
-    let defending_side_ref = attacking_side_ref.get_other_side();
-    let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
-    let attacking_pkmn = attacking_side.get_active_immutable();
-    let behind_substitute = defending_side
-        .volatile_statuses
-        .contains(&PokemonVolatileStatus::SUBSTITUTE)
-        && !choice.flags.sound;
-    let defending_pkmn = defending_side.get_active();
-    if defending_pkmn.ability != Abilities::DISGUISE
-        || !matches!(
-            defending_pkmn.id,
-            PokemonName::MIMIKYU | PokemonName::MIMIKYUTOTEM
-        )
-        || !matches!(
-            choice.category,
-            MoveCategory::Physical | MoveCategory::Special
-        )
-        || behind_substitute
-        || type_effectiveness_modifier(&choice.move_type, defending_pkmn) == 0.0
-        || ignores_target_ability(attacking_pkmn, choice, &defending_pkmn.ability)
-    {
+    if !disguise_takes_hit(state, choice, attacking_side_ref) {
         return false;
     }
+    let defending_side_ref = attacking_side_ref.get_other_side();
+    let defending_pkmn = state.get_side(&defending_side_ref).get_active();
     instructions
         .instruction_list
         .push(Instruction::FormeChange(FormeChangeInstruction {

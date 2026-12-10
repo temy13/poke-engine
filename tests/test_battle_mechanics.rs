@@ -24780,6 +24780,27 @@ fn test_synchronize_passes_on_a_status_magic_bounce_sent_back() {
 }
 
 #[test]
+fn test_steel_beam_into_disguise_costs_nothing() {
+    let mut state = State::default();
+    state.side_two.get_active().id = PokemonName::MIMIKYU;
+    state.side_two.get_active().ability = Abilities::DISGUISE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::STEELBEAM,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )));
+    }
+}
+
+#[test]
 fn test_non_ghost_curse_is_not_blocked_by_good_as_gold() {
     let mut state = State::default();
     state.side_two.get_active().ability = Abilities::GOODASGOLD;
