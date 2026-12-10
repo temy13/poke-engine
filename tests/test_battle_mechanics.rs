@@ -25809,3 +25809,25 @@ fn test_when_both_switch_the_faster_side_switches_first() {
         switched
     );
 }
+
+#[test]
+fn test_rapid_spin_removes_leech_seed_from_its_user() {
+    let mut state = State::default();
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::LEECHSEED);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::RAPIDSPIN,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::RemoveVolatileStatus(
+            RemoveVolatileStatusInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::LEECHSEED,
+            }
+        )));
+}

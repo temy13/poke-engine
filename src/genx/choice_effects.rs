@@ -1398,6 +1398,23 @@ pub fn choice_hazard_clear(
                     ));
                 attacking_side.side_conditions.sticky_web = 0;
             }
+            // the spin also frees its user
+            for volatile_status in [
+                PokemonVolatileStatus::LEECHSEED,
+                PokemonVolatileStatus::PARTIALLYTRAPPED,
+            ] {
+                if attacking_side.volatile_statuses.contains(&volatile_status) {
+                    attacking_side.volatile_statuses.remove(&volatile_status);
+                    instructions
+                        .instruction_list
+                        .push(Instruction::RemoveVolatileStatus(
+                            RemoveVolatileStatusInstruction {
+                                side_ref: *attacking_side_ref,
+                                volatile_status,
+                            },
+                        ));
+                }
+            }
         }
         _ => {}
     }
