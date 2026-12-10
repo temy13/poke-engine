@@ -26249,3 +26249,19 @@ fn test_heavy_slam_does_double_damage_to_a_minimized_target() {
         minimized
     );
 }
+
+#[test]
+fn test_an_unaware_target_ignores_the_attackers_accuracy_stages() {
+    let mut state = State::default();
+    state.side_one.accuracy_boost = 2;
+    state.side_two.get_active().ability = Abilities::UNAWARE;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::FOCUSBLAST,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 70.0).abs() < 0.01, "{}", chance);
+}

@@ -1454,10 +1454,22 @@ fn chance_to_hit(state: &State, choice: &Choice, attacking_side_ref: &SideRefere
     } else {
         defending_side.evasion_boost
     };
+    // an Unaware target ignores the attacker's accuracy stages
+    let ignores_accuracy = defender.ability == Abilities::UNAWARE
+        && !ignores_target_ability(
+            attacking_side.get_active_immutable(),
+            choice,
+            &defender.ability,
+        );
+    let accuracy_boost = if ignores_accuracy {
+        0
+    } else {
+        attacking_side.accuracy_boost
+    };
     let accuracy_boost = if choice.move_id.is_ohko() {
         0
     } else {
-        (attacking_side.accuracy_boost - evasion_boost).clamp(-6, 6)
+        (accuracy_boost - evasion_boost).clamp(-6, 6)
     };
     let mut percent_hit = ((choice.accuracy / 100.0) * boosted_accuracy(accuracy_boost)).min(1.0);
     if defender_has_bright_powder {
