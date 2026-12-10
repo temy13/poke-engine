@@ -1266,6 +1266,27 @@ fn later_self_cost(defender_side: &Side, choice: &Choice, defender_choice: &Choi
     }
 }
 
+/// The 16 damage rolls of a hit, in bands between `thresholds`: each band's average damage and
+/// number of rolls, the empty bands left out
+fn damage_roll_bands(max_damage: i16, thresholds: &mut Vec<i16>) -> Vec<(i16, i16)> {
+    thresholds.sort();
+    let mut bands = vec![(0i32, 0i16); thresholds.len() + 1];
+    let increment = max_damage as f32 * 0.01;
+    let mut damage = max_damage as f32 * 0.85;
+    for _ in 0..16 {
+        let roll = damage as i16;
+        let band = thresholds.iter().filter(|t| roll >= **t).count();
+        bands[band].0 += roll as i32;
+        bands[band].1 += 1;
+        damage += increment;
+    }
+    bands
+        .into_iter()
+        .filter(|(_, num)| *num > 0)
+        .map(|(total, num)| ((total / num as i32) as i16, num))
+        .collect()
+}
+
 fn split_damage_rolls(max_damage: i16, threshold: i16) -> ((i16, i16), (i16, i16)) {
     let increment = max_damage as f32 * 0.01;
     let mut damage = max_damage as f32 * 0.85;
@@ -3381,8 +3402,6 @@ fn hit_with_damage_times(
                 && !defender_side
                     .volatile_statuses
                     .contains(&PokemonVolatileStatus::SUBSTITUTE);
-            let ((uneaten_damage, num_uneaten), (eaten_damage, num_eaten)) =
-                split_damage_rolls(max_damage_dealt, sitrus_threshold);
             // a later Counter, Mirror Coat or Metal Burst knocks out the attacker only on the
             // rolls that return enough
             let returned = match defender_choice.move_id {
@@ -3400,40 +3419,34 @@ fn hit_with_damage_times(
             let attacker = attacker_side.get_active_immutable();
             let attacker_survives_anyway = attacker.hp == attacker.maxhp
                 && (attacker.item == Items::FOCUSSASH || attacker.ability == Abilities::STURDY);
-            let ((made_damage, num_made), (failed_damage, num_failed)) =
-                split_damage_rolls(max_damage_dealt, defender_active.hp - later_self_cost);
-            let splits_on_self_cost =
-                later_self_cost > 0 && hit_count == 1 && num_made > 0 && num_failed > 0;
-            if eats_sitrus && num_uneaten > 0 && num_eaten > 0 {
-                let mut eaten_ins = incoming_instructions.clone();
-                eaten_ins.update_percentage(num_eaten as f32 / 16.0);
-                branches.push((eaten_ins, eaten_damage));
-                incoming_instructions.update_percentage(num_uneaten as f32 / 16.0);
-                regular_damage = uneaten_damage;
-            } else if splits_on_self_cost {
-                // the later Substitute fails, or the Life Orb knocks its holder out, on the rolls
-                // that leave too little HP to pay for it
-                let mut failed_ins = incoming_instructions.clone();
-                failed_ins.update_percentage(num_failed as f32 / 16.0);
-                branches.push((failed_ins, failed_damage));
-                incoming_instructions.update_percentage(num_made as f32 / 16.0);
-                regular_damage = made_damage;
-            } else if let Some((numerator, denominator)) = returned {
-                // the least damage taken that returns the attacker's HP
-                let threshold = (attacker.hp * denominator + numerator - 1) / numerator;
-                let ((short_damage, num_short), (returning_damage, num_returning)) =
-                    split_damage_rolls(max_damage_dealt, threshold);
-                if hit_count == 1
-                    && choice.first_move
-                    && !attacker_survives_anyway
-                    && num_short > 0
-                    && num_returning > 0
-                {
-                    let mut returning_ins = incoming_instructions.clone();
-                    returning_ins.update_percentage(num_returning as f32 / 16.0);
-                    branches.push((returning_ins, returning_damage));
-                    incoming_instructions.update_percentage(num_short as f32 / 16.0);
-                    regular_damage = short_damage;
+            // the rolls split where any of these changes what happens: the Sitrus Berry is
+            // eaten, the later Substitute or Life Orb costs too much, the returned damage knocks
+            // the attacker out
+            let mut thresholds = Vec::with_capacity(3);
+            if eats_sitrus {
+                thresholds.push(sitrus_threshold);
+            }
+            if later_self_cost > 0 && hit_count == 1 {
+                thresholds.push(defender_active.hp - later_self_cost);
+            }
+            if let Some((numerator, denominator)) = returned {
+                if hit_count == 1 && choice.first_move && !attacker_survives_anyway {
+                    // the least damage taken that returns the attacker's HP
+                    thresholds.push((attacker.hp * denominator + numerator - 1) / numerator);
+                }
+            }
+            let bands = damage_roll_bands(max_damage_dealt, &mut thresholds);
+            if bands.len() > 1 {
+                let not_crit = incoming_instructions.clone();
+                for (i, (band_damage, num_rolls)) in bands.iter().enumerate() {
+                    if i == 0 {
+                        incoming_instructions.update_percentage(*num_rolls as f32 / 16.0);
+                        regular_damage = *band_damage;
+                    } else {
+                        let mut band_ins = not_crit.clone();
+                        band_ins.update_percentage(*num_rolls as f32 / 16.0);
+                        branches.push((band_ins, *band_damage));
+                    }
                 }
             }
         } else if choice.move_id.guaranteed_crit()

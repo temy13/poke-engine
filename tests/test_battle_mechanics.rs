@@ -27177,6 +27177,59 @@ fn test_counter_knocks_out_on_only_the_rolls_that_return_enough() {
 }
 
 #[test]
+fn test_counter_splits_its_knock_out_and_the_sitrus_berry_on_the_same_hit() {
+    // Tackle's rolls straddle both 45, which takes the Counter user to half HP, and 48, which returns enough to knock out
+    let mut state = State::default();
+    state.use_damage_dealt = true;
+    state.side_one.get_active().hp = 96;
+    state.side_one.get_active().maxhp = 100;
+    state.side_two.get_active().item = Items::SITRUSBERRY;
+    state.side_two.get_active().hp = 145;
+    state.side_two.get_active().maxhp = 200;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::COUNTER);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let ate = |b: &StateInstructions| {
+        b.instruction_list.iter().any(|i| {
+            matches!(
+                i,
+                Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: SideReference::SideTwo,
+                    ..
+                })
+            )
+        })
+    };
+    let knocked_out = |b: &StateInstructions| {
+        b.instruction_list
+            .contains(&Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                damage_amount: 96,
+            }))
+    };
+    let outcomes: Vec<(bool, bool)> = vec_of_instructions
+        .iter()
+        .map(|b| (ate(b), knocked_out(b)))
+        .collect();
+    assert!(outcomes.contains(&(false, false)), "{:?}", outcomes);
+    assert!(outcomes.contains(&(true, false)), "{:?}", outcomes);
+    assert!(outcomes.contains(&(true, true)), "{:?}", outcomes);
+    let total: f32 = vec_of_instructions.iter().map(|b| b.percentage).sum();
+    assert!((total - 100.0).abs() < 0.01);
+}
+
+#[test]
 fn test_protect_blocks_pain_split() {
     let mut state = State::default();
     state.side_two.get_active().hp = 20;
