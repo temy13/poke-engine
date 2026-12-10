@@ -4314,10 +4314,28 @@ fn run_move(
             get_instructions_from_heal(state, heal, &attacking_side, &mut instructions);
         }
     } // end multi-hit
-      // this is wrong, but I am deciding it is good enough for this engine (for now)
-      // each multi-hit move should trigger a chance for a secondary effect,
-      // but the way this engine was structured makes it difficult to implement
-      // without some performance hits.
+
+    // a Beak Blast user that has not moved yet is heating up, and burns a contact attacker
+    if choice.flags.contact
+        && choice.first_move
+        && !hit_sub
+        && defender_choice.move_id == Choices::BEAKBLAST
+    {
+        get_instructions_from_status_effects(
+            state,
+            &Status {
+                target: MoveTarget::Opponent,
+                status: PokemonStatus::BURN,
+            },
+            &attacking_side.get_other_side(),
+            &mut instructions,
+            false,
+        );
+    }
+    // this is wrong, but I am deciding it is good enough for this engine (for now)
+    // each multi-hit move should trigger a chance for a secondary effect,
+    // but the way this engine was structured makes it difficult to implement
+    // without some performance hits.
 
     if let Some(boost) = &choice.boost {
         get_instructions_from_boosts(state, boost, &attacking_side, &mut instructions);

@@ -25877,3 +25877,23 @@ fn test_knock_off_into_disguise_still_removes_the_item() {
             item_change: Items::NONE as i16 - Items::LIFEORB as i16,
         })));
 }
+
+#[test]
+fn test_a_contact_move_into_beak_blast_burns_the_attacker() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::BEAKBLAST,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::ChangeStatus(ChangeStatusInstruction {
+            side_ref: SideReference::SideOne,
+            pokemon_index: PokemonIndex::P0,
+            old_status: PokemonStatus::NONE,
+            new_status: PokemonStatus::BURN,
+        })));
+}
