@@ -1351,6 +1351,10 @@ fn check_move_hit_or_miss(
     if defender_has_bright_powder {
         percent_hit *= 0.9;
     }
+    // an accuracy of 0 is how an immunity or a failure is written, which still applies
+    if choice.move_id.never_misses() && choice.accuracy > 0.0 {
+        percent_hit = 1.0;
+    }
     if Some((0, 0)) == damage {
         percent_hit = 0.0;
     }

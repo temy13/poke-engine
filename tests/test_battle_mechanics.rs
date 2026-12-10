@@ -25175,3 +25175,24 @@ fn test_greninja_bond_mega_evolves_with_greninjite() {
         .mega_evolve_target(Items::GRENINJITE)
         .is_some());
 }
+
+#[test]
+fn test_a_move_that_never_misses_ignores_lowered_accuracy() {
+    let mut state = State::default();
+    state.side_one.accuracy_boost = -1;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::STEALTHROCK,
+        Choices::SPLASH,
+    );
+    assert_eq!(1, vec_of_instructions.len());
+
+    let mut state = State::default();
+    state.side_one.accuracy_boost = -1;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    assert_eq!(2, vec_of_instructions.len());
+}

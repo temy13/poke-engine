@@ -20549,6 +20549,151 @@ impl Choices {
             Choices::FISSURE | Choices::GUILLOTINE | Choices::HORNDRILL | Choices::SHEERCOLD
         )
     }
+
+    /// A move that never misses: accuracy, evasion and Bright Powder do not apply. Taken from
+    /// Showdown's `accuracy: true` for the Champions-legal moves.
+    pub fn never_misses(&self) -> bool {
+        matches!(
+            self,
+            Choices::ACIDARMOR
+                | Choices::ACUPRESSURE
+                | Choices::AERIALACE
+                | Choices::AFTERYOU
+                | Choices::AGILITY
+                | Choices::ALLYSWITCH
+                | Choices::AMNESIA
+                | Choices::AQUARING
+                | Choices::AROMATICMIST
+                | Choices::AURASPHERE
+                | Choices::AURORAVEIL
+                | Choices::BANEFULBUNKER
+                | Choices::BATONPASS
+                | Choices::BELLYDRUM
+                | Choices::BLOCK
+                | Choices::BULKUP
+                | Choices::CALMMIND
+                | Choices::CHARGE
+                | Choices::CHILLYRECEPTION
+                | Choices::CLANGOROUSSOUL
+                | Choices::CLEARSMOG
+                | Choices::COACHING
+                | Choices::COIL
+                | Choices::CONVERSION
+                | Choices::CONVERSION2
+                | Choices::COPYCAT
+                | Choices::COSMICPOWER
+                | Choices::COTTONGUARD
+                | Choices::CURSE
+                | Choices::DECORATE
+                | Choices::DEFOG
+                | Choices::DESTINYBOND
+                | Choices::DETECT
+                | Choices::DOUBLETEAM
+                | Choices::DRAGONCHEER
+                | Choices::DRAGONDANCE
+                | Choices::ELECTRICTERRAIN
+                | Choices::ELECTRIFY
+                | Choices::ENDURE
+                | Choices::FAIRYLOCK
+                | Choices::FLOWERTRICK
+                | Choices::FOCUSENERGY
+                | Choices::FOLLOWME
+                | Choices::GRASSYTERRAIN
+                | Choices::GRAVITY
+                | Choices::GROWTH
+                | Choices::GUARDSPLIT
+                | Choices::GUARDSWAP
+                | Choices::HAZE
+                | Choices::HEALBELL
+                | Choices::HEALINGWISH
+                | Choices::HEALPULSE
+                | Choices::HELPINGHAND
+                | Choices::HOWL
+                | Choices::IMPRISON
+                | Choices::INGRAIN
+                | Choices::INSTRUCT
+                | Choices::IRONDEFENSE
+                | Choices::KINGSSHIELD
+                | Choices::KOWTOWCLEAVE
+                | Choices::LIFEDEW
+                | Choices::LIGHTSCREEN
+                | Choices::LOCKON
+                | Choices::MAGICROOM
+                | Choices::MAGNETICFLUX
+                | Choices::MAGNETRISE
+                | Choices::MEANLOOK
+                | Choices::MILKDRINK
+                | Choices::MINIMIZE
+                | Choices::MISTYTERRAIN
+                | Choices::MOONLIGHT
+                | Choices::MORNINGSUN
+                | Choices::NASTYPLOT
+                | Choices::NORETREAT
+                | Choices::PAINSPLIT
+                | Choices::PERISHSONG
+                | Choices::POWERSHIFT
+                | Choices::POWERSPLIT
+                | Choices::POWERSWAP
+                | Choices::POWERTRICK
+                | Choices::PROTECT
+                | Choices::PSYCHICTERRAIN
+                | Choices::PSYCHUP
+                | Choices::QUICKGUARD
+                | Choices::QUIVERDANCE
+                | Choices::RAGEPOWDER
+                | Choices::RAINDANCE
+                | Choices::RECOVER
+                | Choices::RECYCLE
+                | Choices::REFLECT
+                | Choices::REFLECTTYPE
+                | Choices::REST
+                | Choices::REVIVALBLESSING
+                | Choices::ROAR
+                | Choices::ROCKPOLISH
+                | Choices::ROLEPLAY
+                | Choices::ROOST
+                | Choices::SAFEGUARD
+                | Choices::SANDSTORM
+                | Choices::SHADOWPUNCH
+                | Choices::SHEDTAIL
+                | Choices::SHELLSMASH
+                | Choices::SHELTER
+                | Choices::SHIFTGEAR
+                | Choices::SKILLSWAP
+                | Choices::SLACKOFF
+                | Choices::SLEEPTALK
+                | Choices::SMARTSTRIKE
+                | Choices::SNOWSCAPE
+                | Choices::SOFTBOILED
+                | Choices::SPEEDSWAP
+                | Choices::SPICYEXTRACT
+                | Choices::SPIKES
+                | Choices::SPIKYSHIELD
+                | Choices::STEALTHROCK
+                | Choices::STICKYWEB
+                | Choices::STOCKPILE
+                | Choices::STRUGGLE
+                | Choices::STUFFCHEEKS
+                | Choices::SUBSTITUTE
+                | Choices::SUNNYDAY
+                | Choices::SWALLOW
+                | Choices::SWORDSDANCE
+                | Choices::SYNTHESIS
+                | Choices::TAILWIND
+                | Choices::TEARFULLOOK
+                | Choices::TEATIME
+                | Choices::TIDYUP
+                | Choices::TOPSYTURVY
+                | Choices::TOXICSPIKES
+                | Choices::TRANSFORM
+                | Choices::TRICKROOM
+                | Choices::WHIRLWIND
+                | Choices::WIDEGUARD
+                | Choices::WISH
+                | Choices::WONDERROOM
+                | Choices::YAWN
+        )
+    }
 }
 
 #[derive(Clone)]
