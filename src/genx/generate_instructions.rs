@@ -3031,7 +3031,12 @@ fn hit_with_damage_times(
         let avg_damage_dealt = (max_damage_dealt as f32 * 0.925) as i16;
         let min_damage_dealt = (max_damage_dealt as f32 * 0.85) as i16;
         // the damage one hit must do for all of them together to knock out
-        let kill_damage_per_hit = (defender_active.hp + hit_count as i16 - 1) / hit_count as i16;
+        let kill_damage_per_hit = kill_damage_per_hit(
+            defender_active.hp,
+            hit_count,
+            choice.hits_twice && fixed_damage.is_none(),
+            weak_armor_defense(state, choice, &attacking_side),
+        );
         if fixed_damage.is_some() {
             regular_damage = max_damage_dealt;
         } else if branch_on_damage
@@ -3150,6 +3155,80 @@ fn hit_with_damage_times(
             );
         }
     }
+}
+
+/// Weak Armor lowers its holder's Defense after each physical hit, so each later hit of a move does
+/// more: its holder's Defense and starting stage, when it applies
+fn weak_armor_defense(
+    state: &State,
+    choice: &Choice,
+    attacking_side: &SideReference,
+) -> Option<(i16, i8)> {
+    let defender_side = state.get_side_immutable(&attacking_side.get_other_side());
+    let defender = defender_side.get_active_immutable();
+    if choice.category != MoveCategory::Physical
+        || defender.ability != Abilities::WEAKARMOR
+        || defender_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SUBSTITUTE)
+    {
+        return None;
+    }
+    Some((defender.defense, defender_side.defense_boost))
+}
+
+/// The damage hit number `hit` (from 0) of a move does, from the per-hit `damage_amount`
+fn damage_of_hit(
+    damage_amount: i16,
+    hit: i8,
+    split_parental_bond: bool,
+    weak_armor: Option<(i16, i8)>,
+) -> i16 {
+    // Parental Bond's damage is two equal halves; its first hit is the full-power one
+    let hit_damage = if split_parental_bond {
+        let first_hit = (2.0 * damage_amount as f32 / PARENTAL_BOND_MULTIPLIER) as i16;
+        if hit == 0 {
+            first_hit
+        } else {
+            2 * damage_amount - first_hit
+        }
+    } else {
+        damage_amount
+    };
+    let hit_damage = match weak_armor {
+        Some((defense, stage)) if hit > 0 => {
+            let lowered = (stage - hit).max(-6);
+            (hit_damage as f32 * multiply_boost(stage, defense) as f32
+                / multiply_boost(lowered, defense) as f32) as i16
+        }
+        _ => hit_damage,
+    };
+    // a hit does at least 1 (the average roll of a weak hit can round to 0)
+    #[cfg(not(feature = "gen5"))]
+    let hit_damage = hit_damage.max(1);
+    hit_damage
+}
+
+/// The least per-hit damage whose `hit_count` hits together take `hp`
+fn kill_damage_per_hit(
+    hp: i16,
+    hit_count: i8,
+    split_parental_bond: bool,
+    weak_armor: Option<(i16, i8)>,
+) -> i16 {
+    let total = |damage: i16| -> i32 {
+        (0..hit_count)
+            .map(|hit| damage_of_hit(damage, hit, split_parental_bond, weak_armor) as i32)
+            .sum()
+    };
+    let mut damage = (hp + hit_count as i16 - 1) / hit_count as i16;
+    while damage > 1 && total(damage - 1) >= hp as i32 {
+        damage -= 1;
+    }
+    while total(damage) < hp as i32 {
+        damage += 1;
+    }
+    damage
 }
 
 /// Whether `side_ref`'s active Pokemon had a stat raised this turn, by `turn` (the instructions so
@@ -4585,45 +4664,10 @@ fn run_move(
         .get_side_immutable(&attacking_side)
         .get_active_immutable()
         .hp;
-    // Weak Armor lowers its holder's Defense after each physical hit, so each later hit does more
-    let defender_side = state.get_side_immutable(&attacking_side.get_other_side());
-    let weak_armor_defense = if choice.category == MoveCategory::Physical
-        && defender_side.get_active_immutable().ability == Abilities::WEAKARMOR
-        && !defender_side
-            .volatile_statuses
-            .contains(&PokemonVolatileStatus::SUBSTITUTE)
-    {
-        Some((
-            defender_side.get_active_immutable().defense,
-            defender_side.defense_boost,
-        ))
-    } else {
-        None
-    };
+    let weak_armor = weak_armor_defense(state, choice, &attacking_side);
     let mut hit_sub = false;
     for hit in 0..hit_count {
-        // Parental Bond's damage is two equal halves; its first hit is the full-power one
-        let hit_damage = if split_parental_bond {
-            let first_hit = (2.0 * damage_amount as f32 / PARENTAL_BOND_MULTIPLIER) as i16;
-            if hit == 0 {
-                first_hit
-            } else {
-                2 * damage_amount - first_hit
-            }
-        } else {
-            damage_amount
-        };
-        let hit_damage = match weak_armor_defense {
-            Some((defense, stage)) if hit > 0 => {
-                let lowered = (stage - hit).max(-6);
-                (hit_damage as f32 * multiply_boost(stage, defense) as f32
-                    / multiply_boost(lowered, defense) as f32) as i16
-            }
-            _ => hit_damage,
-        };
-        // a hit does at least 1 (the average roll of a weak hit can round to 0)
-        #[cfg(not(feature = "gen5"))]
-        let hit_damage = hit_damage.max(1);
+        let hit_damage = damage_of_hit(damage_amount, hit, split_parental_bond, weak_armor);
         if does_damage {
             if disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
                 // the move still hit: Knock Off takes the item, a recharge move must recharge

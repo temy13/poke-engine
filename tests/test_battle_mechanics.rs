@@ -26720,3 +26720,48 @@ fn test_burning_jealousy_burns_only_a_target_whose_stats_rose_this_turn() {
     assert!(burned(Choices::SWORDSDANCE));
     assert!(!burned(Choices::SPLASH));
 }
+
+#[test]
+fn test_a_knock_out_split_against_weak_armor_counts_the_stronger_later_hits() {
+    let mut splits = 0;
+    for hp in 1..400 {
+        let mut state = State::default();
+        state.side_one.get_active().ability = Abilities::PARENTALBOND;
+        state.side_two.get_active().ability = Abilities::WEAKARMOR;
+        state.side_two.get_active().hp = hp;
+        state.side_two.get_active().maxhp = 400;
+        state
+            .side_one
+            .get_active()
+            .replace_move(PokemonMoveIndex::M0, Choices::DOUBLEEDGE);
+        let vec_of_instructions = generate_instructions_from_move_pair(
+            &mut state,
+            &MoveChoice::Move(PokemonMoveIndex::M0),
+            &MoveChoice::None,
+            true,
+        );
+        let knocked_out: Vec<bool> = vec_of_instructions
+            .iter()
+            .map(|branch| {
+                let dealt: i16 = branch
+                    .instruction_list
+                    .iter()
+                    .filter_map(|i| match i {
+                        Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => {
+                            Some(d.damage_amount)
+                        }
+                        _ => None,
+                    })
+                    .sum();
+                dealt >= hp
+            })
+            .collect();
+        // a knock-out split or a crit split: the branch that does not roll high must not knock out
+        let knocking_out = knocked_out.iter().filter(|k| **k).count();
+        if knocked_out.len() == 2 {
+            assert!(knocking_out <= 1, "hp {}", hp);
+            splits += knocking_out;
+        }
+    }
+    assert!(splits > 0);
+}
