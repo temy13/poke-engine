@@ -27911,3 +27911,43 @@ fn test_an_intimidate_wandering_spirit_takes_starts_for_its_new_holder() {
     assert_eq!(Abilities::INTIMIDATE, after.side_two.get_active().ability);
     assert_eq!(-1, after.side_one.attack_boost);
 }
+
+#[test]
+fn test_a_sitrus_berry_eaten_between_two_hits_saves_its_holder() {
+    // each of Double Kick's hits takes 51 or more of 100 HP; the Sitrus Berry eaten after the
+    // first keeps the second from knocking out
+    let mut state = State::default();
+    state.side_one.get_active().attack = 115;
+    state.side_two.get_active().item = Items::SITRUSBERRY;
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut {
+            state
+                .side_one
+                .get_active()
+                .replace_move(PokemonMoveIndex::M0, Choices::DOUBLEKICK);
+            state
+                .side_two
+                .get_active()
+                .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+            state.clone()
+        },
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let knocked_out: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            let mut after = state.clone();
+            after.apply_instructions(&b.instruction_list);
+            after.side_two.get_active().hp == 0
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(
+        knocked_out < 20.0,
+        "{} {:?}",
+        knocked_out,
+        vec_of_instructions
+    );
+}

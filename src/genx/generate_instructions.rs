@@ -3265,11 +3265,13 @@ fn hit_with_damage_times(
         let avg_damage_dealt = (max_damage_dealt as f32 * 0.925) as i16;
         let min_damage_dealt = (max_damage_dealt as f32 * 0.85) as i16;
         // the damage one hit must do for all of them together to knock out
+        let sitrus = sitrus_between_hits(state, &attacking_side, hit_count);
         let kill_damage_per_hit = kill_damage_per_hit(
             defender_active.hp,
             hit_count,
             choice.hits_twice && fixed_damage.is_none(),
             defense_change_per_hit(state, choice, &attacking_side),
+            sitrus,
         );
         if fixed_damage.is_some() {
             regular_damage = max_damage_dealt;
@@ -3292,6 +3294,7 @@ fn hit_with_damage_times(
                     hit_count,
                     choice.hits_twice && fixed_damage.is_none(),
                     defense_change_per_hit(state, choice, &attacking_side),
+                    sitrus,
                 )
             };
 
@@ -3542,8 +3545,12 @@ fn damage_of_hit(
     hit_damage
 }
 
+/// A Sitrus Berry its holder eats between the hits of a move: the HP at or below which it is
+/// eaten, and the HP it heals
+type SitrusBetweenHits = Option<(i16, i16)>;
+
 /// The chance that `hit_count` hits, each with its own crit roll and its own one of the 16 damage
-/// rolls, take `hp` together
+/// rolls, take `hp`, counting a Sitrus Berry eaten between them
 fn independent_kill_chance(
     (max_damage, max_crit_damage): (i16, i16),
     crit_rate: f32,
@@ -3551,6 +3558,7 @@ fn independent_kill_chance(
     hit_count: i8,
     split_parental_bond: bool,
     defense_change: Option<(i16, i8, i8)>,
+    sitrus: SitrusBetweenHits,
 ) -> f32 {
     let rolls_of = |max: i16, chance: f64| {
         (0..16).map(move |i| {
@@ -3561,43 +3569,69 @@ fn independent_kill_chance(
     let rolls: Vec<(i16, f64)> = rolls_of(max_damage, 1.0 - crit_rate as f64)
         .chain(rolls_of(max_crit_damage, crit_rate as f64))
         .collect();
-    let hp = hp.max(0) as usize;
-    // chances of each total so far, a total of `hp` or more kept at `hp`
-    let mut totals = vec![0.0f64; hp + 1];
-    totals[0] = 1.0;
+    let heal = sitrus.map_or(0, |(_, heal)| heal);
+    let size = (hp.max(0) + heal) as usize + 1;
+    // chances of each HP left, with the Sitrus Berry still held and after it was eaten; 0 HP is
+    // knocked out
+    let mut held = vec![0.0f64; size];
+    let mut eaten = vec![0.0f64; size];
+    held[hp.max(0) as usize] = 1.0;
     for hit in 0..hit_count {
-        let mut next = vec![0.0f64; hp + 1];
-        for (total, chance) in totals.iter().enumerate() {
-            if *chance == 0.0 {
+        let mut next_held = vec![0.0f64; size];
+        let mut next_eaten = vec![0.0f64; size];
+        for (hp_left, (held_chance, eaten_chance)) in held.iter().zip(eaten.iter()).enumerate() {
+            if hp_left == 0 || (*held_chance == 0.0 && *eaten_chance == 0.0) {
                 continue;
             }
             for (roll, roll_chance) in rolls.iter() {
                 let dealt = damage_of_hit(*roll, hit, split_parental_bond, defense_change).max(0);
-                next[(total + dealt as usize).min(hp)] += chance * roll_chance;
+                let after = (hp_left as i16 - dealt).max(0) as usize;
+                next_eaten[after] += eaten_chance * roll_chance;
+                match sitrus {
+                    Some((at, heal)) if after > 0 && after as i16 <= at => {
+                        next_eaten[after + heal as usize] += held_chance * roll_chance
+                    }
+                    _ => next_held[after] += held_chance * roll_chance,
+                }
             }
         }
-        totals = next;
+        next_held[0] += held[0];
+        next_eaten[0] += eaten[0];
+        held = next_held;
+        eaten = next_eaten;
     }
-    totals[hp] as f32
+    (held[0] + eaten[0]) as f32
 }
 
-/// The least per-hit damage whose `hit_count` hits together take `hp`
+/// The least per-hit damage whose `hit_count` hits together take `hp`, counting a Sitrus Berry
+/// eaten between them
 fn kill_damage_per_hit(
     hp: i16,
     hit_count: i8,
     split_parental_bond: bool,
     defense_change: Option<(i16, i8, i8)>,
+    sitrus: SitrusBetweenHits,
 ) -> i16 {
-    let total = |damage: i16| -> i32 {
-        (0..hit_count)
-            .map(|hit| damage_of_hit(damage, hit, split_parental_bond, defense_change) as i32)
-            .sum()
+    let knocks_out = |damage: i16| -> bool {
+        let mut hp_left = hp as i32;
+        let mut sitrus = sitrus;
+        for hit in 0..hit_count {
+            hp_left -= damage_of_hit(damage, hit, split_parental_bond, defense_change) as i32;
+            if hp_left <= 0 {
+                return true;
+            }
+            if let Some((_, heal)) = sitrus.filter(|(at, _)| hp_left <= *at as i32) {
+                hp_left += heal as i32;
+                sitrus = None;
+            }
+        }
+        false
     };
     let mut damage = (hp + hit_count as i16 - 1) / hit_count as i16;
-    while damage > 1 && total(damage - 1) >= hp as i32 {
+    while damage > 1 && knocks_out(damage - 1) {
         damage -= 1;
     }
-    while total(damage) < hp as i32 {
+    while !knocks_out(damage) {
         damage += 1;
     }
     damage
@@ -5157,6 +5191,14 @@ fn run_move(
                     &mut instructions,
                 );
             }
+            // a Sitrus Berry is eaten between the hits of a move
+            if hit + 1 < hit_count {
+                eat_sitrus_berry_at_half_hp(
+                    state,
+                    &attacking_side.get_other_side(),
+                    &mut instructions,
+                );
+            }
         }
         if let Some(side_condition) = &choice.side_condition {
             generate_instructions_from_side_conditions(
@@ -5509,6 +5551,30 @@ fn rocky_helmet_after_hit(
             damage_amount,
         }));
     attacker.hp -= damage_amount;
+}
+
+/// The Sitrus Berry the target of a move of several hits can eat between them
+fn sitrus_between_hits(
+    state: &State,
+    attacking_side: &SideReference,
+    hit_count: i8,
+) -> SitrusBetweenHits {
+    let (attacker_side, defender_side) = state.get_both_sides_immutable(attacking_side);
+    let defender = defender_side.get_active_immutable();
+    let can_eat = hit_count > 1
+        && defender.item == Items::SITRUSBERRY
+        && !unnerves(attacker_side.get_active_immutable().ability)
+        && !defender_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::HEALBLOCK)
+        && !defender_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SUBSTITUTE);
+    if can_eat {
+        Some((defender.maxhp / 2, defender.maxhp / 4))
+    } else {
+        None
+    }
 }
 
 /// A Sitrus Berry is eaten the moment its holder is at half HP or below
@@ -6477,7 +6543,7 @@ mod tests {
         // only the top roll on both hits reaches 200
         assert_eq!(
             1.0 / 256.0,
-            independent_kill_chance((100, 150), 0.0, 200, 2, false, None)
+            independent_kill_chance((100, 150), 0.0, 200, 2, false, None, None)
         );
     }
 
