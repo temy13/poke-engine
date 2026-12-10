@@ -27098,3 +27098,40 @@ fn test_a_flinched_move_does_not_use_up_the_targets_resist_berry() {
         )));
     }
 }
+
+#[test]
+fn test_counter_knocks_out_on_only_the_rolls_that_return_enough() {
+    // Tackle's rolls straddle 48, half of the attacker's HP
+    let mut state = State::default();
+    state.use_damage_dealt = true;
+    state.side_one.get_active().hp = 96;
+    state.side_one.get_active().maxhp = 100;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::COUNTER);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let knocked_out: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .contains(&Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    damage_amount: 96,
+                }))
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(knocked_out > 10.0 && knocked_out < 90.0, "{}", knocked_out);
+}

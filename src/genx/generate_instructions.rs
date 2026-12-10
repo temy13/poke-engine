@@ -3161,12 +3161,46 @@ fn hit_with_damage_times(
                     .contains(&PokemonVolatileStatus::SUBSTITUTE);
             let ((uneaten_damage, num_uneaten), (eaten_damage, num_eaten)) =
                 split_damage_rolls(max_damage_dealt, sitrus_threshold);
+            // a later Counter, Mirror Coat or Metal Burst knocks out the attacker only on the
+            // rolls that return enough
+            let returned = match defender_choice.move_id {
+                Choices::COUNTER if choice.category == MoveCategory::Physical => Some((2, 1)),
+                Choices::MIRRORCOAT if choice.category == MoveCategory::Special => Some((2, 1)),
+                Choices::METALBURST | Choices::COMEUPPANCE
+                    if !defender_side
+                        .volatile_statuses
+                        .contains(&PokemonVolatileStatus::SUBSTITUTE) =>
+                {
+                    Some((3, 2))
+                }
+                _ => None,
+            };
+            let attacker = attacker_side.get_active_immutable();
+            let attacker_survives_anyway = attacker.hp == attacker.maxhp
+                && (attacker.item == Items::FOCUSSASH || attacker.ability == Abilities::STURDY);
             if eats_sitrus && num_uneaten > 0 && num_eaten > 0 {
                 let mut eaten_ins = incoming_instructions.clone();
                 eaten_ins.update_percentage(num_eaten as f32 / 16.0);
                 branches.push((eaten_ins, eaten_damage));
                 incoming_instructions.update_percentage(num_uneaten as f32 / 16.0);
                 regular_damage = uneaten_damage;
+            } else if let Some((numerator, denominator)) = returned {
+                // the least damage taken that returns the attacker's HP
+                let threshold = (attacker.hp * denominator + numerator - 1) / numerator;
+                let ((short_damage, num_short), (returning_damage, num_returning)) =
+                    split_damage_rolls(max_damage_dealt, threshold);
+                if hit_count == 1
+                    && choice.first_move
+                    && !attacker_survives_anyway
+                    && num_short > 0
+                    && num_returning > 0
+                {
+                    let mut returning_ins = incoming_instructions.clone();
+                    returning_ins.update_percentage(num_returning as f32 / 16.0);
+                    branches.push((returning_ins, returning_damage));
+                    incoming_instructions.update_percentage(num_short as f32 / 16.0);
+                    regular_damage = short_damage;
+                }
             }
         } else if choice.move_id.guaranteed_crit()
             && defender_active.ability != Abilities::BATTLEARMOR
