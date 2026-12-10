@@ -24910,3 +24910,70 @@ fn test_quick_draw_does_not_activate_for_a_status_move() {
     );
     assert_eq!(1, vec_of_instructions.len());
 }
+
+fn side_one_heal_amount(vec_of_instructions: &[StateInstructions]) -> i16 {
+    vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .find_map(|instruction| match instruction {
+            Instruction::Heal(HealInstruction {
+                side_ref: SideReference::SideOne,
+                heal_amount,
+            }) => Some(*heal_amount),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn test_big_root_boosts_drained_hp() {
+    let mut state = State::default();
+    state.side_one.get_active().hp = 1;
+    let plain = side_one_heal_amount(&set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DRAINPUNCH,
+        Choices::SPLASH,
+    ));
+    let mut state = State::default();
+    state.side_one.get_active().hp = 1;
+    state.side_one.get_active().item = Items::BIGROOT;
+    let rooted = side_one_heal_amount(&set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DRAINPUNCH,
+        Choices::SPLASH,
+    ));
+    assert_eq!((plain as f32 * 1.3) as i16, rooted);
+}
+
+#[test]
+fn test_bright_powder_lowers_the_attackers_accuracy() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::BRIGHTPOWDER;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 90.0).abs() < 0.01, "{}", chance);
+}
+
+#[test]
+fn test_unnerve_keeps_the_opponent_from_eating_its_sitrus_berry() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::UNNERVE;
+    state.side_two.get_active().item = Items::SITRUSBERRY;
+    state.side_two.get_active().hp = 40;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    let ate_berry = vec_of_instructions.iter().any(|branch| {
+        branch
+            .instruction_list
+            .iter()
+            .any(|instruction| matches!(instruction, Instruction::ChangeItem(_)))
+    });
+    assert!(!ate_berry);
+}

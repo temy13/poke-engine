@@ -29,7 +29,8 @@ use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
 use super::items::{
     item_before_move, item_end_of_turn, item_late_end_of_turn, item_modify_attack_against,
-    item_modify_attack_being_used, item_on_switch_in, sitrus_berry, Items,
+    item_modify_attack_being_used, item_on_switch_in, sitrus_berry, unnerves, Items,
+    BIG_ROOT_MULTIPLIER,
 };
 use super::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
@@ -1292,6 +1293,11 @@ fn check_move_hit_or_miss(
 
     Otherwise, update the incoming instructions' percent_hit to reflect the chance of the move hitting
     */
+    let defender_has_bright_powder = state
+        .get_side_immutable(&attacking_side_ref.get_other_side())
+        .get_active_immutable()
+        .item
+        == Items::BRIGHTPOWDER;
     let attacking_side = state.get_side(attacking_side_ref);
     let attacking_pokemon = attacking_side.get_active_immutable();
 
@@ -1302,6 +1308,9 @@ fn check_move_hit_or_miss(
         attacking_side.accuracy_boost
     };
     let mut percent_hit = ((choice.accuracy / 100.0) * boosted_accuracy(accuracy_boost)).min(1.0);
+    if defender_has_bright_powder {
+        percent_hit *= 0.9;
+    }
     if Some((0, 0)) == damage {
         percent_hit = 0.0;
     }
@@ -1631,7 +1640,10 @@ fn generate_instructions_from_damage(
 
         let attacking_pokemon = state.get_side(attacking_side_ref).get_active();
         if let Some(drain_fraction) = choice.drain {
-            let drain_amount = (damage_dealt as f32 * drain_fraction) as i16;
+            let mut drain_amount = (damage_dealt as f32 * drain_fraction) as i16;
+            if attacking_pokemon.item == Items::BIGROOT {
+                drain_amount = (drain_amount as f32 * BIG_ROOT_MULTIPLIER) as i16;
+            }
             let heal_amount =
                 cmp::min(drain_amount, attacking_pokemon.maxhp - attacking_pokemon.hp);
             if heal_amount != 0 {
@@ -2883,6 +2895,7 @@ fn moves_first(
     if side_one_choice.priority == side_two_choice.priority {
         if side_one_active.item == Items::CUSTAPBERRY
             && side_one_active.hp < side_one_active.maxhp / 4
+            && !unnerves(side_two_active.ability)
         {
             incoming_instructions
                 .instruction_list
@@ -2893,6 +2906,7 @@ fn moves_first(
             return SideMovesFirst::SideOne;
         } else if side_two_active.item == Items::CUSTAPBERRY
             && side_two_active.hp < side_two_active.maxhp / 4
+            && !unnerves(side_one_active.ability)
         {
             incoming_instructions
                 .instruction_list
@@ -2958,12 +2972,14 @@ fn chance_side_one_moves_first(
     };
     let side_one_active = state.side_one.get_active_immutable();
     let side_two_active = state.side_two.get_active_immutable();
-    let custap_ready = |pkmn: &Pokemon| pkmn.item == Items::CUSTAPBERRY && pkmn.hp < pkmn.maxhp / 4;
+    let custap_ready = |pkmn: &Pokemon, opponent: &Pokemon| {
+        pkmn.item == Items::CUSTAPBERRY && pkmn.hp < pkmn.maxhp / 4 && !unnerves(opponent.ability)
+    };
     if side_one_choice.category == MoveCategory::Switch
         || side_two_choice.category == MoveCategory::Switch
         || side_one_choice.priority != side_two_choice.priority
-        || custap_ready(side_one_active)
-        || custap_ready(side_two_active)
+        || custap_ready(side_one_active, side_two_active)
+        || custap_ready(side_two_active, side_one_active)
     {
         return by_speed;
     }
@@ -3421,8 +3437,12 @@ fn add_end_of_turn_instructions(
             active_pkmn.hp -= health_sapped;
             incoming_instructions.instruction_list.push(damage_ins);
 
+            let mut health_drained = health_sapped;
+            if other_active_pkmn.item == Items::BIGROOT {
+                health_drained = (health_drained as f32 * BIG_ROOT_MULTIPLIER) as i16;
+            }
             let health_recovered = cmp::min(
-                health_sapped,
+                health_drained,
                 other_active_pkmn.maxhp - other_active_pkmn.hp,
             );
             if health_recovered > 0 {
@@ -4236,6 +4256,10 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
         // check if anybody has negative boosts and a whiteherb
         // if so, consume the item and set the boosts to 0
         for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+            let opponent_ability = state
+                .get_side_immutable(&side_ref.get_other_side())
+                .get_active_immutable()
+                .ability;
             let side = state.get_side(&side_ref);
             let active_has_whiteherb = side.get_active_immutable().item == Items::WHITEHERB;
             if active_has_whiteherb {
@@ -4254,7 +4278,11 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
             // a Sitrus Berry is eaten as soon as its holder is at half HP or below, not at the end
             // of the turn, so it can save the holder from the next hit
             let active = side.get_active_immutable();
-            if active.item == Items::SITRUSBERRY && active.hp > 0 && active.hp <= active.maxhp / 2 {
+            if active.item == Items::SITRUSBERRY
+                && !unnerves(opponent_ability)
+                && active.hp > 0
+                && active.hp <= active.maxhp / 2
+            {
                 sitrus_berry(&side_ref, side, state_instructions);
             }
         }

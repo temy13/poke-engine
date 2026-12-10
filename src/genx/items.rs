@@ -426,6 +426,61 @@ fn lum_berry(
     active_pkmn.item = Items::NONE;
 }
 
+/// Big Root's boost to HP drained by moves and Leech Seed
+pub const BIG_ROOT_MULTIPLIER: f32 = 1.3;
+
+pub fn is_berry(item: Items) -> bool {
+    matches!(
+        item,
+        Items::BABIRIBERRY
+            | Items::CHARTIBERRY
+            | Items::CHILANBERRY
+            | Items::CHOPLEBERRY
+            | Items::COBABERRY
+            | Items::COLBURBERRY
+            | Items::CUSTAPBERRY
+            | Items::HABANBERRY
+            | Items::KASIBBERRY
+            | Items::KEBIABERRY
+            | Items::OCCABERRY
+            | Items::PASSHOBERRY
+            | Items::PAYAPABERRY
+            | Items::RINDOBERRY
+            | Items::ROSELIBERRY
+            | Items::SHUCABERRY
+            | Items::TANGABERRY
+            | Items::WACANBERRY
+            | Items::YACHEBERRY
+            | Items::ASPEARBERRY
+            | Items::CHERIBERRY
+            | Items::CHESTOBERRY
+            | Items::LUMBERRY
+            | Items::PECHABERRY
+            | Items::RAWSTBERRY
+            | Items::SITRUSBERRY
+            | Items::PETAYABERRY
+            | Items::SALACBERRY
+            | Items::LIECHIBERRY
+    )
+}
+
+/// Unnerve (and As One) keeps the opposing Pokemon from eating Berries
+pub fn unnerves(ability: Abilities) -> bool {
+    matches!(
+        ability,
+        Abilities::UNNERVE | Abilities::ASONEGLASTRIER | Abilities::ASONESPECTRIER
+    )
+}
+
+/// The item that takes effect: none for a Berry its holder is unnerved from eating
+fn usable_item(item: Items, opponent_ability: Abilities) -> Items {
+    if is_berry(item) && unnerves(opponent_ability) {
+        Items::NONE
+    } else {
+        item
+    }
+}
+
 /// Fling's base power with this item held; 0 for an item that cannot be flung
 pub fn fling_base_power(item: Items) -> f32 {
     match item {
@@ -749,7 +804,7 @@ pub fn item_before_move(
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
     let active_pkmn = attacking_side.get_active();
     let defending_pkmn = defending_side.get_active();
-    match defending_pkmn.item {
+    match usable_item(defending_pkmn.item, active_pkmn.ability) {
         Items::CHOPLEBERRY => damage_reduction_berry(
             defending_pkmn,
             side_ref,
@@ -901,7 +956,7 @@ pub fn item_before_move(
         ),
         _ => {}
     }
-    match active_pkmn.item {
+    match usable_item(active_pkmn.item, defending_pkmn.ability) {
         Items::NORMALGEM => power_up_gem(
             side_ref,
             active_pkmn,
@@ -1182,9 +1237,10 @@ pub fn item_end_of_turn(
     side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) {
-    let attacking_side = state.get_side(side_ref);
+    let (attacking_side, defending_side) = state.get_both_sides(side_ref);
+    let opponent_ability = defending_side.get_active_immutable().ability;
     let active_pkmn = attacking_side.get_active();
-    match active_pkmn.item {
+    match usable_item(active_pkmn.item, opponent_ability) {
         Items::LUMBERRY if active_pkmn.status != PokemonStatus::NONE => {
             lum_berry(side_ref, attacking_side, instructions)
         }

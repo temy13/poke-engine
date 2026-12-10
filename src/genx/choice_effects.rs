@@ -3,6 +3,7 @@ use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
 use super::items::{
     fling_base_power, get_choice_move_disable_instructions, terrain_turns, weather_turns, Items,
+    BIG_ROOT_MULTIPLIER,
 };
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
@@ -442,9 +443,13 @@ pub fn modify_choice(
                         amount: -1.0 * defender_attack as f32 / attacker_maxhp as f32,
                     });
                 } else {
+                    let mut heal_amount = defender_attack as f32 / attacker_maxhp as f32;
+                    if attacking_side.get_active_immutable().item == Items::BIGROOT {
+                        heal_amount *= BIG_ROOT_MULTIPLIER;
+                    }
                     attacker_choice.heal = Some(Heal {
                         target: MoveTarget::User,
-                        amount: defender_attack as f32 / attacker_maxhp as f32,
+                        amount: heal_amount,
                     });
                 }
             }
