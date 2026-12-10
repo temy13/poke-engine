@@ -923,7 +923,7 @@ pub fn choice_after_damage_hit(
                 defender_active.item = Items::NONE;
             }
         }
-        Choices::THIEF => {
+        Choices::THIEF | Choices::COVET => {
             let attacker_active = attacking_side.get_active();
             let defender_active = defending_side.get_active();
             if defender_active.item_can_be_removed()
@@ -947,6 +947,16 @@ pub fn choice_after_damage_hit(
                 instructions.instruction_list.push(instruction);
                 attacker_active.item = defender_item;
             }
+        }
+        Choices::SPARKLINGARIA
+            if defending_side.get_active_immutable().status == PokemonStatus::BURN && !hit_sub =>
+        {
+            add_remove_status_instructions(
+                instructions,
+                defending_side.active_index,
+                attacking_side_ref.get_other_side(),
+                defending_side,
+            );
         }
         Choices::CLEARSMOG => {
             state.reset_boosts(

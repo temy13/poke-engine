@@ -25009,3 +25009,48 @@ fn test_synchronize_passes_paralysis_back_to_the_attacker() {
         hit.instruction_list
     );
 }
+
+#[test]
+fn test_covet_steals_the_targets_item() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::LEFTOVERS;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::COVET,
+        Choices::SPLASH,
+    );
+    let stole = vec_of_instructions[0].instruction_list.iter().any(|i| {
+        matches!(
+            i,
+            Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )
+    });
+    assert!(stole);
+}
+
+#[test]
+fn test_sparkling_aria_cures_the_targets_burn() {
+    let mut state = State::default();
+    state.side_two.get_active().status = PokemonStatus::BURN;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPARKLINGARIA,
+        Choices::SPLASH,
+    );
+    let cured = vec_of_instructions[0].instruction_list.iter().any(|i| {
+        matches!(
+            i,
+            Instruction::ChangeStatus(ChangeStatusInstruction {
+                side_ref: SideReference::SideTwo,
+                new_status: PokemonStatus::NONE,
+                ..
+            })
+        )
+    });
+    assert!(cured);
+}
