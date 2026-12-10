@@ -5577,6 +5577,20 @@ fn run_move(
             &mut instructions,
         )
     {
+        // the dragged-out attacker pays nothing for its Life Orb
+        if state
+            .get_side_immutable(&attacking_side)
+            .get_active_immutable()
+            .item
+            == Items::LIFEORB
+        {
+            if let Some(secondaries) = &mut choice.secondaries {
+                secondaries.retain(|s| {
+                    !(s.target == MoveTarget::User
+                        && matches!(s.effect, Effect::Heal(h) if h == -0.1))
+                });
+            }
+        }
         // the hit's secondary effects come before Red Card
         secondaries_then_drag(
             state,

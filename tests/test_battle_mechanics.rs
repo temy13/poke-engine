@@ -24800,6 +24800,31 @@ fn test_grassy_terrain_heals_after_the_sandstorm_damage() {
 }
 
 #[test]
+fn test_an_attacker_dragged_out_by_red_card_pays_nothing_for_its_life_orb() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::LIFEORB;
+    state.side_two.get_active().item = Items::REDCARD;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(
+            !branch.instruction_list.iter().any(|i| matches!(
+                i,
+                Instruction::Heal(HealInstruction {
+                    side_ref: SideReference::SideOne,
+                    ..
+                })
+            )),
+            "{:?}",
+            branch
+        );
+    }
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;
