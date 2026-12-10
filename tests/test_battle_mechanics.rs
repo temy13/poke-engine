@@ -26544,7 +26544,7 @@ fn test_anger_point_maximises_attack_after_a_critical_hit() {
         .filter(|i| i.instruction_list.contains(&maximised))
         .map(|i| i.percentage)
         .sum();
-    let crit_chance = if cfg!(any(feature = "gen4", feature = "gen5")) {
+    let crit_chance = if cfg!(any(feature = "gen4", feature = "gen5", feature = "gen6")) {
         100.0 / 16.0
     } else {
         100.0 / 24.0
@@ -26579,7 +26579,7 @@ fn test_each_hit_of_a_multi_hit_move_rolls_its_own_crit() {
         .filter(|i| i.instruction_list.contains(&maximised))
         .map(|i| i.percentage)
         .sum();
-    let hit_crit_chance: f32 = if cfg!(any(feature = "gen4", feature = "gen5")) {
+    let hit_crit_chance: f32 = if cfg!(any(feature = "gen4", feature = "gen5", feature = "gen6")) {
         1.0 / 16.0
     } else {
         1.0 / 24.0
