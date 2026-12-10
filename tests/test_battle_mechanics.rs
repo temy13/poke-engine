@@ -25571,3 +25571,30 @@ fn test_eerie_impulse_works_against_a_ground_type() {
             amount: -2,
         })));
 }
+
+#[test]
+fn test_both_orders_of_a_speed_tie_do_the_same_damage() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 100;
+    state.side_two.get_active().speed = 100;
+    // the defender's Assault Vest is applied to the attacker's choice, which must not carry over
+    // from one order into the other
+    state.side_two.get_active().item = Items::ASSAULTVEST;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::WATERGUN,
+        Choices::SPLASH,
+    );
+    let mut damage: Vec<i16> = vec_of_instructions
+        .iter()
+        .flat_map(|si| si.instruction_list.iter())
+        .filter_map(|i| match i {
+            Instruction::Damage(d) => Some(d.damage_amount),
+            _ => None,
+        })
+        .collect();
+    damage.dedup();
+    assert_eq!(1, damage.len(), "{:?}", damage);
+}
