@@ -4037,6 +4037,8 @@ fn add_end_of_turn_instructions(
         if state.get_side(side_ref).get_active().hp == 0 {
             continue;
         }
+        // end-of-turn damage (poison, Leech Seed, a curse) may have taken it to half HP
+        eat_sitrus_berry_at_half_hp(state, side_ref, &mut incoming_instructions);
         item_late_end_of_turn(state, side_ref, &mut incoming_instructions);
         ability_late_end_of_turn(state, side_ref, &mut incoming_instructions);
     }
@@ -4448,6 +4450,31 @@ fn run_move(
     }
 }
 
+/// A Sitrus Berry is eaten the moment its holder is at half HP or below
+fn eat_sitrus_berry_at_half_hp(
+    state: &mut State,
+    side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let opponent_ability = state
+        .get_side_immutable(&side_ref.get_other_side())
+        .get_active_immutable()
+        .ability;
+    let side = state.get_side(side_ref);
+    let heal_blocked = side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::HEALBLOCK);
+    let active = side.get_active_immutable();
+    if active.item == Items::SITRUSBERRY
+        && !unnerves(opponent_ability)
+        && !heal_blocked
+        && active.hp > 0
+        && active.hp <= active.maxhp / 2
+    {
+        sitrus_berry(side_ref, side, instructions);
+    }
+}
+
 fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstructions>) {
     for state_instructions in final_instructions.iter_mut() {
         state.apply_instructions(&state_instructions.instruction_list);
@@ -4455,10 +4482,6 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
         // check if anybody has negative boosts and a whiteherb
         // if so, consume the item and set the boosts to 0
         for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
-            let opponent_ability = state
-                .get_side_immutable(&side_ref.get_other_side())
-                .get_active_immutable()
-                .ability;
             let side = state.get_side(&side_ref);
             let active_has_whiteherb = side.get_active_immutable().item == Items::WHITEHERB;
             if active_has_whiteherb {
@@ -4476,18 +4499,7 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
 
             // a Sitrus Berry is eaten as soon as its holder is at half HP or below, not at the end
             // of the turn, so it can save the holder from the next hit
-            let heal_blocked = side
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::HEALBLOCK);
-            let active = side.get_active_immutable();
-            if active.item == Items::SITRUSBERRY
-                && !unnerves(opponent_ability)
-                && !heal_blocked
-                && active.hp > 0
-                && active.hp <= active.maxhp / 2
-            {
-                sitrus_berry(&side_ref, side, state_instructions);
-            }
+            eat_sitrus_berry_at_half_hp(state, &side_ref, state_instructions);
         }
         state.reverse_instructions(&state_instructions.instruction_list);
     }

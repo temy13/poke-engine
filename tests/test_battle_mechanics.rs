@@ -25519,3 +25519,22 @@ fn test_shed_tail_costs_half_of_max_hp_rounded_up() {
         }))
     );
 }
+
+#[test]
+fn test_sitrus_berry_is_eaten_after_poison_takes_its_holder_to_half_hp() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::SITRUSBERRY;
+    state.side_one.get_active().status = PokemonStatus::POISON;
+    state.side_one.get_active().hp = 55;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: SideReference::SideOne,
+            item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
+        })));
+}
