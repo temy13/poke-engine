@@ -26627,3 +26627,24 @@ fn test_weak_armor_lowers_defense_on_each_hit_and_the_later_hits_do_more() {
     assert!(damage[1] > unlowered_second, "{:?}", damage);
     assert_eq!(-2, defense_drop);
 }
+
+#[test]
+#[cfg(any(feature = "gen9", feature = "champions"))]
+fn test_population_bomb_lands_all_ten_hits_against_no_guard() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::NOGUARD;
+    state.side_two.get_active().hp = 1000;
+    state.side_two.get_active().maxhp = 1000;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::POPULATIONBOMB,
+        Choices::SPLASH,
+    );
+    assert_eq!(1, vec_of_instructions.len());
+    let hits = vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .filter(|i| matches!(i, Instruction::Damage(d) if d.side_ref == SideReference::SideTwo))
+        .count();
+    assert_eq!(10, hits);
+}

@@ -2962,8 +2962,18 @@ fn hit_counts(state: &State, choice: &Choice, attacking_side: &SideReference) ->
         MultiHitMove::TwoToFiveHits => vec![(2, 0.375), (3, 0.375), (4, 0.125), (5, 0.125)],
         #[cfg(not(feature = "gen4"))]
         MultiHitMove::TwoToFiveHits => vec![(2, 0.35), (3, 0.35), (4, 0.15), (5, 0.15)],
-        // Population Bomb rolls accuracy for each of its 10 hits; branching on all of them costs
-        // too much, so it hits a fixed number of times
+        // Loaded Dice makes it 4 to 10 hits, even with Skill Link or a move that cannot miss
+        MultiHitMove::PopulationBomb if loaded_dice => {
+            (4..=10).map(|hits| (hits, 1.0 / 7.0)).collect()
+        }
+        // Skill Link and a move that cannot miss (No Guard) land all 10 hits
+        MultiHitMove::PopulationBomb
+            if skill_link || chance_to_hit(state, choice, attacking_side) >= 1.0 =>
+        {
+            vec![(10, 1.0)]
+        }
+        // otherwise it rolls accuracy for each of its 10 hits; branching on all of them costs too
+        // much, so it hits a fixed number of times
         MultiHitMove::PopulationBomb if attacker.item == Items::WIDELENS => vec![(9, 1.0)],
         MultiHitMove::PopulationBomb => vec![(6, 1.0)],
         MultiHitMove::TripleAxel if skill_link || loaded_dice => vec![(3, 1.0)],
