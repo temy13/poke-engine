@@ -2981,8 +2981,11 @@ pub fn ability_modify_attack_against(
                 attacker_choice.base_power = 0.0;
             }
         }
+        // two Fairy Auras on the field boost only once
         Abilities::FAIRYAURA => {
-            if attacker_choice.move_type == PokemonType::FAIRY {
+            if attacker_choice.move_type == PokemonType::FAIRY
+                && attacking_pkmn.ability != Abilities::FAIRYAURA
+            {
                 attacker_choice.base_power *= 1.33;
             }
         }

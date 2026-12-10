@@ -24857,6 +24857,24 @@ fn test_population_bomb_splits_where_rocky_helmet_knocks_out_its_user() {
 }
 
 #[test]
+fn test_two_fairy_auras_boost_a_fairy_move_only_once() {
+    let mut one_aura = State::default();
+    one_aura.side_one.get_active().ability = Abilities::FAIRYAURA;
+    let mut two_auras = State::default();
+    two_auras.side_one.get_active().ability = Abilities::FAIRYAURA;
+    two_auras.side_two.get_active().ability = Abilities::FAIRYAURA;
+    let damage = |state: &mut State| {
+        let instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            state,
+            Choices::MOONBLAST,
+            Choices::SPLASH,
+        );
+        instructions[0].instruction_list.clone()
+    };
+    assert_eq!(damage(&mut one_aura), damage(&mut two_auras));
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;
