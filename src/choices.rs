@@ -20715,6 +20715,7 @@ fn apply_champions_modifiers(moves: &mut HashMap<Choices, Choice>) {
     moves.get_mut(&Choices::FIRELASH).unwrap().base_power = 90.0;
     moves.get_mut(&Choices::FIRSTIMPRESSION).unwrap().base_power = 100.0;
     moves.get_mut(&Choices::FISHIOUSREND).unwrap().base_power = 80.0;
+    moves.get_mut(&Choices::FROSTBREATH).unwrap().accuracy = 100.0;
     moves.get_mut(&Choices::GEARGRIND).unwrap().base_power = 60.0;
     moves.get_mut(&Choices::GEARGRIND).unwrap().accuracy = 90.0;
     moves.get_mut(&Choices::GRAVAPPLE).unwrap().base_power = 90.0;
@@ -20737,6 +20738,7 @@ fn apply_champions_modifiers(moves: &mut HashMap<Choices, Choice>) {
             accuracy: 0,
         },
     });
+    moves.get_mut(&Choices::METALSOUND).unwrap().accuracy = 100.0;
     moves.get_mut(&Choices::MOONBLAST).unwrap().secondaries = Some(vec![Secondary {
         chance: 10.0,
         target: MoveTarget::Opponent,
@@ -20753,10 +20755,18 @@ fn apply_champions_modifiers(moves: &mut HashMap<Choices, Choice>) {
     moves.get_mut(&Choices::NIGHTDAZE).unwrap().base_power = 90.0;
     moves.get_mut(&Choices::PSYSHIELDBASH).unwrap().base_power = 90.0;
     moves.get_mut(&Choices::REVELATIONDANCE).unwrap().base_power = 100.0;
+    moves.get_mut(&Choices::ROCKSLIDE).unwrap().accuracy = 95.0;
+    moves.get_mut(&Choices::ROCKSLIDE).unwrap().secondaries = Some(vec![Secondary {
+        chance: 20.0,
+        target: MoveTarget::Opponent,
+        effect: Effect::VolatileStatus(PokemonVolatileStatus::FLINCH),
+    }]);
+    moves.get_mut(&Choices::SCREECH).unwrap().accuracy = 100.0;
     moves.get_mut(&Choices::SHADOWCLAW).unwrap().flags.slicing = true;
     moves.get_mut(&Choices::SNAPTRAP).unwrap().move_type = PokemonType::STEEL;
     moves.get_mut(&Choices::SNIPESHOT).unwrap().base_power = 85.0;
     moves.get_mut(&Choices::SPIRITSHACKLE).unwrap().base_power = 90.0;
+    moves.get_mut(&Choices::STEELWING).unwrap().accuracy = 100.0;
     moves.get_mut(&Choices::SYRUPBOMB).unwrap().accuracy = 90.0;
     moves.get_mut(&Choices::TOXICTHREAD).unwrap().boost = Some(Boost {
         target: MoveTarget::Opponent,
