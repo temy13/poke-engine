@@ -24513,6 +24513,24 @@ fn test_ghost_curse_fails_on_a_target_already_cursed() {
 }
 
 #[test]
+fn test_non_ghost_curse_is_not_blocked_by_good_as_gold() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::GOODASGOLD;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::CURSE,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::Boost(BoostInstruction {
+            side_ref: SideReference::SideOne,
+            stat: PokemonBoostableStat::Attack,
+            amount: 1,
+        })));
+}
+
+#[test]
 fn test_non_ghost_curse_only_changes_stats() {
     let mut state = State::default();
 

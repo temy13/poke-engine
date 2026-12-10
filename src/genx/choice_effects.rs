@@ -98,6 +98,7 @@ pub fn modify_choice(
                     attacker_choice.remove_all_effects();
                     return;
                 }
+                attacker_choice.target = MoveTarget::Opponent;
                 attacker_choice.boost = None;
                 attacker_choice.heal = Some(Heal {
                     target: MoveTarget::User,
