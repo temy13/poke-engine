@@ -24542,6 +24542,22 @@ fn test_ghost_curse_fails_on_a_target_already_cursed() {
 }
 
 #[test]
+fn test_parting_shot_does_not_switch_out_when_clear_body_blocks_its_drops() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::CLEARBODY;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::PARTINGSHOT,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch
+            .instruction_list
+            .contains(&Instruction::ToggleSideOneForceSwitch));
+    }
+}
+
+#[test]
 fn test_non_ghost_curse_is_not_blocked_by_good_as_gold() {
     let mut state = State::default();
     state.side_two.get_active().ability = Abilities::GOODASGOLD;

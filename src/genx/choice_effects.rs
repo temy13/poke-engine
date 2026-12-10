@@ -85,6 +85,25 @@ pub fn modify_choice(
             };
             attacker_choice.accuracy = base_accuracy + (attacker.level - defender.level) as f32;
         }
+        Choices::PARTINGSHOT => {
+            // Parting Shot switches its user out only if it lowers a stat
+            let defender = defending_side.get_active_immutable();
+            let lowers = |stat: PokemonBoostableStat, stage: i8| {
+                stage > -6
+                    && !defender.immune_to_stats_lowered_by_opponent(
+                        &stat,
+                        &defending_side.volatile_statuses,
+                    )
+            };
+            if !lowers(PokemonBoostableStat::Attack, defending_side.attack_boost)
+                && !lowers(
+                    PokemonBoostableStat::SpecialAttack,
+                    defending_side.special_attack_boost,
+                )
+            {
+                attacker_choice.flags.pivot = false;
+            }
+        }
         Choices::CURSE => {
             // a Ghost type's Curse costs half its HP and curses the target instead of boosting
             if attacking_side
