@@ -534,6 +534,26 @@ pub fn modify_choice(
                 attacker_choice.category = MoveCategory::Physical;
             }
         }
+        // Showdown's formula on boosted stats without items or abilities; a tie is a coin flip
+        // there and Special here
+        Choices::SHELLSIDEARM => {
+            let level = attacking_side.get_active_immutable().level as i32;
+            let base = (2 * level / 5 + 2) * 90;
+            let score = |attack: PokemonBoostableStat, defense: PokemonBoostableStat| {
+                base * attacking_side.calculate_boosted_stat(attack) as i32
+                    / defending_side.calculate_boosted_stat(defense).max(1) as i32
+                    / 50
+            };
+            if score(PokemonBoostableStat::Attack, PokemonBoostableStat::Defense)
+                > score(
+                    PokemonBoostableStat::SpecialAttack,
+                    PokemonBoostableStat::SpecialDefense,
+                )
+            {
+                attacker_choice.category = MoveCategory::Physical;
+                attacker_choice.flags.contact = true;
+            }
+        }
         Choices::TERRAINPULSE => match state.terrain.terrain_type {
             Terrain::ELECTRICTERRAIN => {
                 attacker_choice.move_type = PokemonType::ELECTRIC;

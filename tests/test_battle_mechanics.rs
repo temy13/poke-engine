@@ -24898,6 +24898,29 @@ fn test_mold_breaker_flinches_through_inner_focus() {
 }
 
 #[test]
+fn test_shell_side_arm_is_physical_against_the_weaker_defense() {
+    let mut state = State::default();
+    state.side_two.get_active().defense = 50;
+    state.side_two.get_active().special_defense = 200;
+    state.side_two.get_active().item = Items::ROCKYHELMET;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SHELLSIDEARM,
+        Choices::SPLASH,
+    );
+    // a contact hit: Rocky Helmet answers it
+    assert!(vec_of_instructions
+        .iter()
+        .all(|b| b.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        ))));
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;
