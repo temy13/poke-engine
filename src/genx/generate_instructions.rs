@@ -1143,26 +1143,28 @@ fn get_instructions_from_boosts(
     }
 }
 
-fn compare_health_with_damage_multiples(max_damage: i16, health: i16) -> (i16, i16) {
-    let max_damage_f32 = max_damage as f32;
-    let health_f32 = health as f32;
-
-    let mut total_less_than = 0;
-    let mut num_less_than = 0;
-    let mut num_greater_than = 0;
+/// The 16 damage rolls of a hit split at `threshold`: (average, count) of the rolls below it, then
+/// of the rolls at or above it. An average is 0 when its side has no rolls.
+fn split_damage_rolls(max_damage: i16, threshold: i16) -> ((i16, i16), (i16, i16)) {
     let increment = max_damage as f32 * 0.01;
-    let mut damage = max_damage_f32 * 0.85;
+    let mut damage = max_damage as f32 * 0.85;
+    let (mut total_below, mut num_below) = (0, 0);
+    let (mut total_above, mut num_above) = (0, 0);
     for _ in 0..16 {
-        if damage < health_f32 {
-            total_less_than += damage as i16;
-            num_less_than += 1;
-        } else if damage > health_f32 {
-            num_greater_than += 1;
+        if (damage as i16) < threshold {
+            total_below += damage as i16;
+            num_below += 1;
+        } else {
+            total_above += damage as i16;
+            num_above += 1;
         }
         damage += increment;
     }
-
-    (total_less_than / num_less_than, num_greater_than)
+    let average = |total: i16, num: i16| if num == 0 { 0 } else { total / num };
+    (
+        (average(total_below, num_below), num_below),
+        (average(total_above, num_above), num_above),
+    )
 }
 
 fn get_instructions_from_secondaries(
@@ -2735,8 +2737,10 @@ fn hit_with_damage(
     let (attacker_side, defender_side) = state.get_both_sides(&attacking_side);
     let defender_active = defender_side.get_active();
     let mut does_damage = false;
-    let (mut branch_damage, mut regular_damage) = (0, 0);
-    let mut branch_instructions: Option<StateInstructions> = None;
+    let mut regular_damage = 0;
+    // other outcomes of the hit, each with its own damage: a knock-out roll, a crit, or the rolls
+    // that let a Sitrus Berry be eaten
+    let mut branches: Vec<(StateInstructions, i16)> = Vec::new();
     if let Some((max_damage_dealt, max_crit_damage)) = damage {
         does_damage = true;
         let avg_damage_dealt = (max_damage_dealt as f32 * 0.925) as i16;
@@ -2747,8 +2751,8 @@ fn hit_with_damage(
             && max_damage_dealt >= defender_active.hp
             && min_damage_dealt < defender_active.hp
         {
-            let (average_non_kill_damage, num_kill_rolls) =
-                compare_health_with_damage_multiples(max_damage_dealt, defender_active.hp);
+            let ((average_non_kill_damage, _), (_, num_kill_rolls)) =
+                split_damage_rolls(max_damage_dealt, defender_active.hp);
 
             let crit_rate = crit_chance(attacker_side, defender_active, choice);
 
@@ -2757,8 +2761,7 @@ fn hit_with_damage(
 
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(branch_chance);
-            branch_instructions = Some(branch_ins);
-            branch_damage = defender_active.hp;
+            branches.push((branch_ins, defender_active.hp));
 
             incoming_instructions.update_percentage(1.0 - branch_chance);
             regular_damage = average_non_kill_damage;
@@ -2766,10 +2769,31 @@ fn hit_with_damage(
             let crit_rate = crit_chance(attacker_side, defender_active, choice);
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(crit_rate);
-            branch_instructions = Some(branch_ins);
-            branch_damage = (max_crit_damage as f32 * 0.925) as i16;
+            branches.push((branch_ins, (max_crit_damage as f32 * 0.925) as i16));
             incoming_instructions.update_percentage(1.0 - crit_rate);
             regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
+
+            // a Sitrus Berry is eaten only by the rolls that take its holder to half HP
+            let sitrus_threshold = defender_active.hp - defender_active.maxhp / 2;
+            let eats_sitrus = hit_count == 1
+                && defender_active.item == Items::SITRUSBERRY
+                && sitrus_threshold > 0
+                && !unnerves(attacker_side.get_active_immutable().ability)
+                && !defender_side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::HEALBLOCK)
+                && !defender_side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::SUBSTITUTE);
+            let ((uneaten_damage, num_uneaten), (eaten_damage, num_eaten)) =
+                split_damage_rolls(max_damage_dealt, sitrus_threshold);
+            if eats_sitrus && num_uneaten > 0 && num_eaten > 0 {
+                let mut eaten_ins = incoming_instructions.clone();
+                eaten_ins.update_percentage(num_eaten as f32 / 16.0);
+                branches.push((eaten_ins, eaten_damage));
+                incoming_instructions.update_percentage(num_uneaten as f32 / 16.0);
+                regular_damage = uneaten_damage;
+            }
         } else if choice.move_id.guaranteed_crit()
             && defender_active.ability != Abilities::BATTLEARMOR
             && defender_active.ability != Abilities::SHELLARMOR
@@ -2796,8 +2820,7 @@ fn hit_with_damage(
         state.reverse_instructions(&incoming_instructions.instruction_list);
     }
 
-    // A branch representing either a roll that kills the opponent or a crit
-    if let Some(branch_ins) = branch_instructions {
+    for (branch_ins, branch_damage) in branches {
         if branch_ins.percentage != 0.0 {
             state.apply_instructions(&branch_ins.instruction_list);
             run_move(
