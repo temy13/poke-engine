@@ -236,6 +236,12 @@ pub fn modify_choice(
                 attacker_choice.base_power *= 2.0;
             }
         }
+        Choices::CRUSHGRIP | Choices::WRINGOUT => {
+            let defender = defending_side.get_active_immutable();
+            attacker_choice.base_power = (120.0 * defender.hp as f32 / defender.maxhp as f32)
+                .floor()
+                .max(1.0);
+        }
         Choices::HARDPRESS => {
             let defender = defending_side.get_active_immutable();
             attacker_choice.base_power = 100.0 * (defender.hp as f32 / defender.maxhp as f32);
@@ -764,6 +770,16 @@ pub fn choice_after_damage_hit(
             .insert(PokemonVolatileStatus::TRUANT);
     }
     match choice.move_id {
+        Choices::FELLSTINGER if defending_side.get_active_immutable().hp == 0 => {
+            apply_boost_instruction(
+                attacking_side,
+                &PokemonBoostableStat::Attack,
+                &3,
+                attacking_side_ref,
+                attacking_side_ref,
+                instructions,
+            );
+        }
         Choices::FINALGAMBIT => {
             let attacker_active = attacking_side.get_active();
             instructions
@@ -1383,6 +1399,61 @@ pub fn choice_special_effect(
                     item_change: Items::NONE as i16 - attacker.item as i16,
                 }));
             attacker.item = Items::NONE;
+        }
+        Choices::SOAK => {
+            let defender = defending_side.get_active();
+            let water = (PokemonType::WATER, PokemonType::TYPELESS);
+            if defender.types != water {
+                instructions
+                    .instruction_list
+                    .push(Instruction::ChangeType(ChangeType {
+                        side_ref: attacking_side_ref.get_other_side(),
+                        new_types: water,
+                        old_types: defender.types,
+                    }));
+                defender.types = water;
+            }
+        }
+        Choices::TOPSYTURVY => {
+            let target_side_ref = attacking_side_ref.get_other_side();
+            for (boost, stat) in [
+                (
+                    &mut defending_side.attack_boost,
+                    PokemonBoostableStat::Attack,
+                ),
+                (
+                    &mut defending_side.defense_boost,
+                    PokemonBoostableStat::Defense,
+                ),
+                (
+                    &mut defending_side.special_attack_boost,
+                    PokemonBoostableStat::SpecialAttack,
+                ),
+                (
+                    &mut defending_side.special_defense_boost,
+                    PokemonBoostableStat::SpecialDefense,
+                ),
+                (&mut defending_side.speed_boost, PokemonBoostableStat::Speed),
+                (
+                    &mut defending_side.accuracy_boost,
+                    PokemonBoostableStat::Accuracy,
+                ),
+                (
+                    &mut defending_side.evasion_boost,
+                    PokemonBoostableStat::Evasion,
+                ),
+            ] {
+                if *boost != 0 {
+                    instructions
+                        .instruction_list
+                        .push(Instruction::Boost(BoostInstruction {
+                            side_ref: target_side_ref,
+                            stat,
+                            amount: -2 * *boost,
+                        }));
+                    *boost = -*boost;
+                }
+            }
         }
         Choices::BELLYDRUM => {
             let boost_amount = 6 - attacking_side.attack_boost;

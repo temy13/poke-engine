@@ -2477,6 +2477,19 @@ pub fn generate_instructions_from_move(
     }
 
     if move_has_no_effect(state, &choice, &attacking_side) {
+        // a crash move (High Jump Kick, Supercell Slam) crashes into a target it cannot affect
+        if let Some(crash_fraction) = choice.crash {
+            let attacker = state.get_side(&attacking_side).get_active();
+            let damage_amount =
+                cmp::min((attacker.maxhp as f32 * crash_fraction) as i16, attacker.hp);
+            incoming_instructions
+                .instruction_list
+                .push(Instruction::Damage(DamageInstruction {
+                    side_ref: attacking_side,
+                    damage_amount,
+                }));
+            attacker.hp -= damage_amount;
+        }
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
         return;

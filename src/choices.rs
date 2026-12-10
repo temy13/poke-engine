@@ -582,6 +582,17 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 protect: true,
                 ..Default::default()
             },
+            boost: Some(Boost {
+                target: MoveTarget::User,
+                boosts: StatBoosts {
+                    attack: 0,
+                    defense: -1,
+                    special_attack: 0,
+                    special_defense: -1,
+                    speed: 0,
+                    accuracy: 0,
+                },
+            }),
             ..Default::default()
         },
     );

@@ -24577,3 +24577,136 @@ fn test_ohko_ground_move_fails_against_levitate_and_air_balloon() {
         assert_eq!(expected_instructions, vec_of_instructions);
     }
 }
+
+fn assert_single_outcome(
+    state: &mut State,
+    side_one_move: Choices,
+    side_two_move: Choices,
+    instruction_list: Vec<Instruction>,
+) {
+    let vec_of_instructions =
+        set_moves_on_pkmn_and_call_generate_instructions(state, side_one_move, side_two_move);
+    let expected_instructions = vec![StateInstructions {
+        percentage: 100.0,
+        instruction_list,
+    }];
+    assert_eq!(expected_instructions, vec_of_instructions);
+}
+
+#[test]
+fn test_supercell_slam_crashes_into_a_ground_type() {
+    let mut state = State::default();
+    state.side_two.get_active().types.0 = PokemonType::GROUND;
+    assert_single_outcome(
+        &mut state,
+        Choices::SUPERCELLSLAM,
+        Choices::SPLASH,
+        vec![Instruction::Damage(DamageInstruction {
+            side_ref: SideReference::SideOne,
+            damage_amount: 50,
+        })],
+    );
+}
+
+#[test]
+fn test_crush_grip_power_falls_with_the_targets_hp() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 150;
+    state.side_two.get_active().maxhp = 300;
+    assert_single_outcome(
+        &mut state,
+        Choices::CRUSHGRIP,
+        Choices::SPLASH,
+        vec![Instruction::Damage(DamageInstruction {
+            side_ref: SideReference::SideTwo,
+            damage_amount: 72,
+        })],
+    );
+}
+
+#[test]
+fn test_fell_stinger_raises_attack_by_three_on_a_ko() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 1;
+    assert_single_outcome(
+        &mut state,
+        Choices::FELLSTINGER,
+        Choices::SPLASH,
+        vec![
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 1,
+            }),
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideOne,
+                stat: PokemonBoostableStat::Attack,
+                amount: 3,
+            }),
+        ],
+    );
+}
+
+#[test]
+fn test_soak_makes_the_target_pure_water() {
+    let mut state = State::default();
+    assert_single_outcome(
+        &mut state,
+        Choices::SOAK,
+        Choices::SPLASH,
+        vec![Instruction::ChangeType(ChangeType {
+            side_ref: SideReference::SideTwo,
+            new_types: (PokemonType::WATER, PokemonType::TYPELESS),
+            old_types: (PokemonType::NORMAL, PokemonType::TYPELESS),
+        })],
+    );
+}
+
+#[test]
+fn test_topsy_turvy_inverts_the_targets_stat_changes() {
+    let mut state = State::default();
+    state.side_two.attack_boost = 2;
+    state.side_two.speed_boost = -1;
+    assert_single_outcome(
+        &mut state,
+        Choices::TOPSYTURVY,
+        Choices::SPLASH,
+        vec![
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideTwo,
+                stat: PokemonBoostableStat::Attack,
+                amount: -4,
+            }),
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideTwo,
+                stat: PokemonBoostableStat::Speed,
+                amount: 2,
+            }),
+        ],
+    );
+}
+
+#[test]
+fn test_armor_cannon_lowers_the_users_defenses() {
+    let mut state = State::default();
+    assert_single_outcome(
+        &mut state,
+        Choices::ARMORCANNON,
+        Choices::SPLASH,
+        vec![
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 94,
+            }),
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideOne,
+                stat: PokemonBoostableStat::Defense,
+                amount: -1,
+            }),
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideOne,
+                stat: PokemonBoostableStat::SpecialDefense,
+                amount: -1,
+            }),
+        ],
+    );
+}
