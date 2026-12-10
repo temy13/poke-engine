@@ -16105,10 +16105,6 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 protect: true,
                 ..Default::default()
             },
-            heal: Some(Heal {
-                target: MoveTarget::User,
-                amount: -0.5,
-            }),
             ..Default::default()
         },
     );

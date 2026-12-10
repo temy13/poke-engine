@@ -25945,3 +25945,27 @@ fn test_white_herb_answers_a_mega_intimidate_before_any_move() {
         vec_of_instructions[0].instruction_list
     );
 }
+
+#[test]
+fn test_steel_beam_costs_half_of_max_hp_even_when_it_misses() {
+    let mut state = State::default();
+    state.side_one.get_active().maxhp = 101;
+    state.side_one.get_active().hp = 101;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::STEELBEAM,
+        Choices::SPLASH,
+    );
+    for branch in &vec_of_instructions {
+        assert!(
+            branch
+                .instruction_list
+                .contains(&Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    damage_amount: 51,
+                })),
+            "{:?}",
+            branch.instruction_list
+        );
+    }
+}

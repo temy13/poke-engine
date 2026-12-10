@@ -1090,8 +1090,19 @@ pub fn choice_hp_cost_on_use(
                 }));
             attacker.hp = 0;
         }
+        // the cost is paid even when the move misses
         Choices::MINDBLOWN if defender.ability != Abilities::DAMP => {
-            let damage_amount = cmp::min(attacker.maxhp / 2, attacker.hp);
+            let damage_amount = cmp::min((attacker.maxhp + 1) / 2, attacker.hp);
+            instructions
+                .instruction_list
+                .push(Instruction::Damage(DamageInstruction {
+                    side_ref: *attacking_side_ref,
+                    damage_amount,
+                }));
+            attacker.hp -= damage_amount;
+        }
+        Choices::STEELBEAM => {
+            let damage_amount = cmp::min((attacker.maxhp + 1) / 2, attacker.hp);
             instructions
                 .instruction_list
                 .push(Instruction::Damage(DamageInstruction {
