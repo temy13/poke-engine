@@ -1326,26 +1326,13 @@ fn later_recoil(state: &State, attacking_side: &SideReference, later: &(Choice, 
 /// What the target's later contact move costs it from the attacker's Rocky Helmet, Rough Skin or
 /// Iron Barbs
 fn later_contact_cost(state: &State, attacking_side: &SideReference, later: &(Choice, i16)) -> i16 {
-    let attacker = state
+    let holder = state
         .get_side_immutable(attacking_side)
         .get_active_immutable();
-    let defender = state
+    let payer = state
         .get_side_immutable(&attacking_side.get_other_side())
         .get_active_immutable();
-    if !later.0.flags.contact || defender.ability == Abilities::MAGICGUARD {
-        return 0;
-    }
-    let mut cost = 0;
-    if attacker.item == Items::ROCKYHELMET {
-        cost += defender.maxhp / 6;
-    }
-    if matches!(
-        attacker.ability,
-        Abilities::ROUGHSKIN | Abilities::IRONBARBS
-    ) {
-        cost += defender.maxhp / 8;
-    }
-    cost
+    contact_cost_per_hit(payer, holder, &later.0)
 }
 
 /// The 16 damage rolls of a hit, in bands between `thresholds`: each band's average damage and
@@ -3332,9 +3319,16 @@ fn hit_counts(
             } else {
                 i16::MAX
             };
+            // the target's Rocky Helmet or Rough Skin can knock the user out partway
+            let recoil_per_hit = contact_cost_per_hit(attacker, defender, choice);
+            let hits_to_faint = if recoil_per_hit > 0 {
+                (attacker.hp + recoil_per_hit - 1) / recoil_per_hit
+            } else {
+                i16::MAX
+            };
             population_bomb_hit_counts(
                 chance_to_hit(state, choice, attacking_side),
-                hits_to_knock_out,
+                &[hits_to_knock_out, hits_to_faint],
             )
         }
         MultiHitMove::TripleAxel if skill_link || loaded_dice => vec![(3, 1.0)],
@@ -3346,10 +3340,29 @@ fn hit_counts(
     }
 }
 
+/// What one contact hit costs its user from the target's Rocky Helmet, Rough Skin or Iron Barbs
+fn contact_cost_per_hit(attacker: &Pokemon, defender: &Pokemon, choice: &Choice) -> i16 {
+    if !choice.flags.contact || attacker.ability == Abilities::MAGICGUARD {
+        return 0;
+    }
+    let mut cost = 0;
+    if defender.item == Items::ROCKYHELMET {
+        cost += attacker.maxhp / 6;
+    }
+    if matches!(
+        defender.ability,
+        Abilities::ROUGHSKIN | Abilities::IRONBARBS
+    ) {
+        cost += attacker.maxhp / 8;
+    }
+    cost
+}
+
 /// Population Bomb rolls accuracy again for each hit after the first and stops at a miss: it hits
 /// `n` times with chance p^(n-1)(1-p), or all 10 with p^9. Branching on every count costs too much,
-/// so the counts that knock out are one branch and the rest another, each at its average count.
-fn population_bomb_hit_counts(p: f32, hits_to_knock_out: i16) -> Vec<(i8, f32)> {
+/// so the counts are grouped between the `cuts` (the counts at which something changes, such as
+/// the target being knocked out), each group at its average count.
+fn population_bomb_hit_counts(p: f32, cuts: &[i16]) -> Vec<(i8, f32)> {
     let chance_of = |hits: i16| {
         if hits < 10 {
             p.powi(hits as i32 - 1) * (1.0 - p)
@@ -3357,23 +3370,27 @@ fn population_bomb_hit_counts(p: f32, hits_to_knock_out: i16) -> Vec<(i8, f32)> 
             p.powi(9)
         }
     };
+    let mut bounds: Vec<i16> = cuts
+        .iter()
+        .copied()
+        .filter(|c| *c > 1 && *c <= 10)
+        .collect();
+    bounds.push(1);
+    bounds.push(11);
+    bounds.sort();
+    bounds.dedup();
     let mut groups = vec![];
-    for knocks_out in [false, true] {
-        let counts = (1..=10).filter(|hits| (*hits >= hits_to_knock_out) == knocks_out);
-        let (total, weighted) = counts.fold((0.0, 0.0), |(total, weighted), hits| {
+    for band in bounds.windows(2) {
+        let (low, high) = (band[0], band[1]);
+        let (total, weighted) = (low..high).fold((0.0, 0.0), |(total, weighted), hits| {
             (
                 total + chance_of(hits),
                 weighted + chance_of(hits) * hits as f32,
             )
         });
         if total > 0.0 {
-            let average = (weighted / total).round() as i16;
-            // the rounded average of the counts that fall short must still fall short
-            let hits = if knocks_out {
-                average
-            } else {
-                average.min(hits_to_knock_out - 1)
-            };
+            // the rounded average must stay inside its group
+            let hits = ((weighted / total).round() as i16).clamp(low, high - 1);
             groups.push((hits as i8, total));
         }
     }
@@ -6819,7 +6836,7 @@ mod tests {
 
     #[test]
     fn test_population_bomb_knocks_out_when_its_hits_reach_the_count_needed() {
-        let counts = population_bomb_hit_counts(0.9, 5);
+        let counts = population_bomb_hit_counts(0.9, &[5]);
         assert_eq!(2, counts.len());
         assert!(counts[0].0 < 5);
         assert!(counts[1].0 >= 5);

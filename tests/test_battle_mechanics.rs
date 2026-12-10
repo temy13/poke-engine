@@ -24825,6 +24825,38 @@ fn test_an_attacker_dragged_out_by_red_card_pays_nothing_for_its_life_orb() {
 }
 
 #[test]
+fn test_population_bomb_splits_where_rocky_helmet_knocks_out_its_user() {
+    let mut state = State::default();
+    state.side_one.get_active().hp = 30;
+    state.side_two.get_active().item = Items::ROCKYHELMET;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::POPULATIONBOMB,
+        Choices::SPLASH,
+    );
+    let fainted: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .filter_map(|i| match i {
+                    Instruction::Damage(d) if d.side_ref == SideReference::SideOne => {
+                        Some(d.damage_amount)
+                    }
+                    _ => None,
+                })
+                .sum::<i16>()
+                >= 30
+        })
+        .map(|b| b.percentage)
+        .sum();
+    // two hits of 16 knock it out: every count but a single hit
+    assert!((fainted - 0.9 * 0.9 * 100.0).abs() < 1.0, "{}", fainted);
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;
