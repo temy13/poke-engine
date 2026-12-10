@@ -24623,6 +24623,25 @@ fn test_stance_change_does_not_change_a_transformed_pokemon() {
 }
 
 #[test]
+#[cfg(not(any(feature = "gen4", feature = "gen5")))]
+fn test_oblivious_blocks_taunt() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::OBLIVIOUS;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TAUNT,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(
+            branch.instruction_list.is_empty(),
+            "{:?}",
+            branch.instruction_list
+        );
+    }
+}
+
+#[test]
 fn test_non_ghost_curse_is_not_blocked_by_good_as_gold() {
     let mut state = State::default();
     state.side_two.get_active().ability = Abilities::GOODASGOLD;

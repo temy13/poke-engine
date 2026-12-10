@@ -784,6 +784,13 @@ impl Pokemon {
             }
             PokemonVolatileStatus::PROTECT => first_move,
             PokemonVolatileStatus::TAUNT
+                if cfg!(not(any(feature = "gen4", feature = "gen5")))
+                    && self.ability == Abilities::OBLIVIOUS =>
+            {
+                false
+            }
+            PokemonVolatileStatus::ATTRACT if self.ability == Abilities::OBLIVIOUS => false,
+            PokemonVolatileStatus::TAUNT
             | PokemonVolatileStatus::TORMENT
             | PokemonVolatileStatus::ENCORE
             | PokemonVolatileStatus::DISABLE
