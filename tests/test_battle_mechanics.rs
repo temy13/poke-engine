@@ -24979,6 +24979,28 @@ fn test_psychic_terrain_does_not_block_a_priority_hazard() {
 }
 
 #[test]
+fn test_weakness_policy_counts_a_scrappy_fighting_move_against_a_ghost() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::SCRAPPY;
+    state.side_two.get_active().types = (PokemonType::STEEL, PokemonType::GHOST);
+    state.side_two.get_active().item = Items::WEAKNESSPOLICY;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::MACHPUNCH,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions
+        .iter()
+        .all(|b| b.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideTwo,
+                ..
+            })
+        ))));
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;

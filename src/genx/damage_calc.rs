@@ -321,6 +321,20 @@ fn volatile_status_modifier(choice: &Choice, attacking_side: &Side, defending_si
     modifier
 }
 
+/// The move's type effectiveness against the defender, as the damage is calculated (Scrappy,
+/// Roost and the like included)
+pub fn effectiveness_of_hit(
+    defending_side: &Side,
+    defender: &Pokemon,
+    attacker: &Pokemon,
+    choice: &Choice,
+) -> f32 {
+    _type_effectiveness_modifier(
+        &choice.move_type,
+        &get_defending_types(defending_side, defender, attacker, choice),
+    )
+}
+
 fn get_defending_types(
     side: &Side,
     defending_pkmn: &Pokemon,

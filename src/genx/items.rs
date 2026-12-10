@@ -1,6 +1,6 @@
 #![allow(unused_variables)]
 use super::abilities::{sheer_force_applies, Abilities};
-use super::damage_calc::type_effectiveness_modifier;
+use super::damage_calc::{effectiveness_of_hit, type_effectiveness_modifier};
 use super::generate_instructions::{apply_boost_instruction, immune_to_status};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
@@ -1318,9 +1318,11 @@ pub fn item_modify_attack_against(
         }
         Items::WEAKNESSPOLICY => {
             if attacking_choice.category != MoveCategory::Status
-                && type_effectiveness_modifier(
-                    &attacking_choice.move_type,
-                    &defending_side.get_active_immutable(),
+                && effectiveness_of_hit(
+                    defending_side,
+                    defending_side.get_active_immutable(),
+                    attacking_side.get_active_immutable(),
+                    attacking_choice,
                 ) > 1.0
             {
                 attacking_choice.add_or_create_secondaries(Secondary {
