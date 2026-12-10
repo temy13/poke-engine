@@ -3331,6 +3331,11 @@ fn add_end_of_turn_instructions(
 
     // volatile statuses
     for side_ref in sides {
+        let opponent_fainted = state
+            .get_side_immutable(&side_ref.get_other_side())
+            .get_active_immutable()
+            .hp
+            == 0;
         let side = state.get_side(side_ref);
         if side.get_active().hp == 0 {
             continue;
@@ -3590,6 +3595,21 @@ fn add_end_of_turn_instructions(
                 ));
         }
 
+        // a partial trap ends without damage once the Pokemon that set it has fainted
+        if opponent_fainted
+            && side
+                .volatile_statuses
+                .remove_with_check(&PokemonVolatileStatus::PARTIALLYTRAPPED)
+        {
+            incoming_instructions
+                .instruction_list
+                .push(Instruction::RemoveVolatileStatus(
+                    RemoveVolatileStatusInstruction {
+                        side_ref: *side_ref,
+                        volatile_status: PokemonVolatileStatus::PARTIALLYTRAPPED,
+                    },
+                ));
+        }
         if side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::PARTIALLYTRAPPED)
