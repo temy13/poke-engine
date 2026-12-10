@@ -20959,6 +20959,10 @@ pub struct Choice {
     pub hits_twice: bool,
     // the target protected itself from this move
     pub protected_against: bool,
+    // a Gem of the attacker's and a damage-halving Berry of the target's are used up only when the
+    // move hits
+    pub uses_gem: bool,
+    pub uses_target_berry: bool,
 }
 
 impl fmt::Debug for Choice {
@@ -21095,6 +21099,8 @@ impl Default for Choice {
             always_hits: false,
             hits_twice: false,
             protected_against: false,
+            uses_gem: false,
+            uses_target_berry: false,
         }
     }
 }

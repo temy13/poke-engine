@@ -610,8 +610,10 @@ pub fn modify_choice(
             }
         }
 
+        // a Gem is used up before the damage is calculated
         Choices::ACROBATICS => {
-            if attacking_side.get_active_immutable().item == Items::NONE {
+            if attacking_side.get_active_immutable().item == Items::NONE || attacker_choice.uses_gem
+            {
                 attacker_choice.base_power *= 2.0;
             }
         }

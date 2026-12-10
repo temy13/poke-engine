@@ -374,42 +374,21 @@ fn ate_berry(
 
 fn damage_reduction_berry(
     defending_pkmn: &mut Pokemon,
-    attacking_side_ref: &SideReference,
     choice: &mut Choice,
-    berry: Items,
     pkmn_type: &PokemonType,
-    instructions: &mut StateInstructions,
 ) {
     if &choice.move_type == pkmn_type
         && type_effectiveness_modifier(pkmn_type, &defending_pkmn) > 1.0
     {
-        instructions
-            .instruction_list
-            .push(Instruction::ChangeItem(ChangeItemInstruction {
-                side_ref: attacking_side_ref.get_other_side(),
-                item_change: Items::NONE as i16 - berry as i16,
-            }));
-        defending_pkmn.item = Items::NONE;
         choice.base_power /= 2.0;
-        ate_berry(
-            &attacking_side_ref.get_other_side(),
-            defending_pkmn,
-            berry,
-            instructions,
-        );
+        choice.uses_target_berry = true;
     }
 }
 
 /*
 NormalGem, FlyingGem, etc.
 */
-fn power_up_gem(
-    attacking_side_ref: &SideReference,
-    attacking_pkmn: &mut Pokemon,
-    choice: &mut Choice,
-    gem_type: PokemonType,
-    instructions: &mut StateInstructions,
-) {
+fn power_up_gem(choice: &mut Choice, gem_type: PokemonType) {
     if &choice.move_type == &gem_type {
         #[cfg(feature = "gen5")]
         {
@@ -419,14 +398,7 @@ fn power_up_gem(
         {
             choice.base_power *= 1.3;
         }
-
-        instructions
-            .instruction_list
-            .push(Instruction::ChangeItem(ChangeItemInstruction {
-                side_ref: *attacking_side_ref,
-                item_change: Items::NONE as i16 - attacking_pkmn.item as i16,
-            }));
-        attacking_pkmn.item = Items::NONE;
+        choice.uses_gem = true;
     }
 }
 
@@ -946,284 +918,53 @@ pub fn item_before_move(
     let active_pkmn = attacking_side.get_active();
     let defending_pkmn = defending_side.get_active();
     match usable_item(defending_pkmn.item, active_pkmn.ability) {
-        Items::CHOPLEBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::CHOPLEBERRY,
-            &PokemonType::FIGHTING,
-            instructions,
-        ),
-        Items::BABIRIBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::BABIRIBERRY,
-            &PokemonType::STEEL,
-            instructions,
-        ),
-        Items::CHARTIBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::CHARTIBERRY,
-            &PokemonType::ROCK,
-            instructions,
-        ),
+        Items::CHOPLEBERRY => {
+            damage_reduction_berry(defending_pkmn, choice, &PokemonType::FIGHTING)
+        }
+        Items::BABIRIBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::STEEL),
+        Items::CHARTIBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::ROCK),
         Items::CHILANBERRY => {
             // no type effectiveness check for chilan
             if &choice.move_type == &PokemonType::NORMAL {
-                instructions.instruction_list.push(Instruction::ChangeItem(
-                    ChangeItemInstruction {
-                        side_ref: side_ref.get_other_side(),
-                        item_change: Items::NONE as i16 - Items::CHILANBERRY as i16,
-                    },
-                ));
-                defending_pkmn.item = Items::NONE;
                 choice.base_power /= 2.0;
+                choice.uses_target_berry = true;
             }
         }
-        Items::COBABERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::COBABERRY,
-            &PokemonType::FLYING,
-            instructions,
-        ),
-        Items::COLBURBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::COLBURBERRY,
-            &PokemonType::DARK,
-            instructions,
-        ),
-        Items::HABANBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::HABANBERRY,
-            &PokemonType::DRAGON,
-            instructions,
-        ),
-        Items::KASIBBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::KASIBBERRY,
-            &PokemonType::GHOST,
-            instructions,
-        ),
-        Items::KEBIABERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::KEBIABERRY,
-            &PokemonType::POISON,
-            instructions,
-        ),
-        Items::OCCABERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::OCCABERRY,
-            &PokemonType::FIRE,
-            instructions,
-        ),
-        Items::PASSHOBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::PASSHOBERRY,
-            &PokemonType::WATER,
-            instructions,
-        ),
-        Items::PAYAPABERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::PAYAPABERRY,
-            &PokemonType::PSYCHIC,
-            instructions,
-        ),
-        Items::RINDOBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::RINDOBERRY,
-            &PokemonType::GRASS,
-            instructions,
-        ),
-        Items::ROSELIBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::ROSELIBERRY,
-            &PokemonType::FAIRY,
-            instructions,
-        ),
-        Items::SHUCABERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::SHUCABERRY,
-            &PokemonType::GROUND,
-            instructions,
-        ),
-        Items::TANGABERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::TANGABERRY,
-            &PokemonType::BUG,
-            instructions,
-        ),
-        Items::WACANBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::WACANBERRY,
-            &PokemonType::ELECTRIC,
-            instructions,
-        ),
-        Items::YACHEBERRY => damage_reduction_berry(
-            defending_pkmn,
-            side_ref,
-            choice,
-            Items::YACHEBERRY,
-            &PokemonType::ICE,
-            instructions,
-        ),
+        Items::COBABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::FLYING),
+        Items::COLBURBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::DARK),
+        Items::HABANBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::DRAGON),
+        Items::KASIBBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::GHOST),
+        Items::KEBIABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::POISON),
+        Items::OCCABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::FIRE),
+        Items::PASSHOBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::WATER),
+        Items::PAYAPABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::PSYCHIC),
+        Items::RINDOBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::GRASS),
+        Items::ROSELIBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::FAIRY),
+        Items::SHUCABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::GROUND),
+        Items::TANGABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::BUG),
+        Items::WACANBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::ELECTRIC),
+        Items::YACHEBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::ICE),
         _ => {}
     }
     match usable_item(active_pkmn.item, defending_pkmn.ability) {
-        Items::NORMALGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::NORMAL,
-            instructions,
-        ),
-        Items::BUGGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::BUG,
-            instructions,
-        ),
-        Items::ELECTRICGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::ELECTRIC,
-            instructions,
-        ),
-        Items::FIGHTINGGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::FIGHTING,
-            instructions,
-        ),
-        Items::GHOSTGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::GHOST,
-            instructions,
-        ),
-        Items::PSYCHICGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::PSYCHIC,
-            instructions,
-        ),
-        Items::FLYINGGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::FLYING,
-            instructions,
-        ),
-        Items::STEELGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::STEEL,
-            instructions,
-        ),
-        Items::ICEGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::ICE,
-            instructions,
-        ),
-        Items::POISONGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::POISON,
-            instructions,
-        ),
-        Items::FIREGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::FIRE,
-            instructions,
-        ),
-        Items::DRAGONGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::DRAGON,
-            instructions,
-        ),
-        Items::GROUNDGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::GROUND,
-            instructions,
-        ),
-        Items::WATERGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::WATER,
-            instructions,
-        ),
-        Items::DARKGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::DARK,
-            instructions,
-        ),
-        Items::ROCKGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::ROCK,
-            instructions,
-        ),
-        Items::GRASSGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::GRASS,
-            instructions,
-        ),
-        Items::FAIRYGEM => power_up_gem(
-            side_ref,
-            active_pkmn,
-            choice,
-            PokemonType::FAIRY,
-            instructions,
-        ),
+        Items::NORMALGEM => power_up_gem(choice, PokemonType::NORMAL),
+        Items::BUGGEM => power_up_gem(choice, PokemonType::BUG),
+        Items::ELECTRICGEM => power_up_gem(choice, PokemonType::ELECTRIC),
+        Items::FIGHTINGGEM => power_up_gem(choice, PokemonType::FIGHTING),
+        Items::GHOSTGEM => power_up_gem(choice, PokemonType::GHOST),
+        Items::PSYCHICGEM => power_up_gem(choice, PokemonType::PSYCHIC),
+        Items::FLYINGGEM => power_up_gem(choice, PokemonType::FLYING),
+        Items::STEELGEM => power_up_gem(choice, PokemonType::STEEL),
+        Items::ICEGEM => power_up_gem(choice, PokemonType::ICE),
+        Items::POISONGEM => power_up_gem(choice, PokemonType::POISON),
+        Items::FIREGEM => power_up_gem(choice, PokemonType::FIRE),
+        Items::DRAGONGEM => power_up_gem(choice, PokemonType::DRAGON),
+        Items::GROUNDGEM => power_up_gem(choice, PokemonType::GROUND),
+        Items::WATERGEM => power_up_gem(choice, PokemonType::WATER),
+        Items::DARKGEM => power_up_gem(choice, PokemonType::DARK),
+        Items::ROCKGEM => power_up_gem(choice, PokemonType::ROCK),
+        Items::GRASSGEM => power_up_gem(choice, PokemonType::GRASS),
+        Items::FAIRYGEM => power_up_gem(choice, PokemonType::FAIRY),
         Items::LUMBERRY if active_pkmn.status != PokemonStatus::NONE => {
             lum_berry(side_ref, attacking_side, instructions)
         }
@@ -2053,5 +1794,41 @@ pub fn item_modify_attack_being_used(
             }
         }
         _ => {}
+    }
+}
+
+/// Use up the Gem and the damage-halving Berry the move counted on, now that it has hit
+pub fn use_up_hit_items(
+    state: &mut State,
+    choice: &Choice,
+    attacking_side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    if choice.protected_against {
+        return;
+    }
+    let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
+    let attacker = attacking_side.get_active();
+    if choice.uses_gem && attacker.item != Items::NONE {
+        instructions
+            .instruction_list
+            .push(Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: *attacking_side_ref,
+                item_change: Items::NONE as i16 - attacker.item as i16,
+            }));
+        attacker.item = Items::NONE;
+    }
+    let defender = defending_side.get_active();
+    if choice.uses_target_berry && defender.item != Items::NONE {
+        let berry = defender.item;
+        let defending_side_ref = attacking_side_ref.get_other_side();
+        instructions
+            .instruction_list
+            .push(Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: defending_side_ref,
+                item_change: Items::NONE as i16 - berry as i16,
+            }));
+        defender.item = Items::NONE;
+        ate_berry(&defending_side_ref, defender, berry, instructions);
     }
 }

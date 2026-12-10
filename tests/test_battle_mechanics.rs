@@ -27314,3 +27314,53 @@ fn test_belch_needs_a_berry_eaten() {
     let (side_one_options, _) = state.get_all_options();
     assert!(side_one_options.contains(&MoveChoice::Move(PokemonMoveIndex::M0)));
 }
+
+#[test]
+fn test_a_gem_is_kept_when_the_move_is_protected_against() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::NORMALGEM;
+    state.side_one.get_active().speed = 50;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::PROTECT,
+        Choices::TACKLE,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: SideReference::SideTwo,
+                ..
+            })
+        )));
+    }
+}
+
+#[test]
+fn test_a_gem_and_a_resist_berry_are_kept_when_the_move_misses() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::FIGHTINGGEM;
+    state.side_two.get_active().item = Items::CHOPLEBERRY;
+    state.side_two.get_active().hp = 400;
+    state.side_two.get_active().maxhp = 400;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DYNAMICPUNCH,
+        Choices::SPLASH,
+    );
+    let missed: Vec<&StateInstructions> = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            !b.instruction_list
+                .iter()
+                .any(|i| matches!(i, Instruction::Damage(_)))
+        })
+        .collect();
+    assert!(!missed.is_empty());
+    for branch in missed {
+        assert!(!branch
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::ChangeItem(_))));
+    }
+}

@@ -33,7 +33,7 @@ use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRo
 use super::items::{
     eat_berry_again, is_berry, item_before_move, item_end_of_turn, item_late_end_of_turn,
     item_modify_attack_against, item_modify_attack_being_used, item_on_switch_in, sitrus_berry,
-    unnerves, Items, BIG_ROOT_MULTIPLIER,
+    unnerves, use_up_hit_items, Items, BIG_ROOT_MULTIPLIER,
 };
 use super::state::{multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
@@ -2880,6 +2880,7 @@ pub fn generate_instructions_from_move(
         state.reverse_instructions(&incoming_instructions.instruction_list);
         return;
     }
+    use_up_hit_items(state, choice, &attacking_side, &mut incoming_instructions);
 
     if choice.move_id == Choices::FICKLEBEAM && damage.is_some() {
         // 30% of the time Fickle Beam hits at double power
