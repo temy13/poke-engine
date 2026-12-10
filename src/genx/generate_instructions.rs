@@ -2106,6 +2106,8 @@ fn move_has_no_effect(state: &State, choice: &Choice, attacking_side_ref: &SideR
         && defender.is_grounded()
         && choice.target == MoveTarget::Opponent
         && choice.priority > 0
+        // hazards aim at the side, not the Pokemon the terrain protects
+        && choice.side_condition.is_none()
     {
         return true;
     }

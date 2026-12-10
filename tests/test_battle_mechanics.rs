@@ -24921,6 +24921,64 @@ fn test_shell_side_arm_is_physical_against_the_weaker_defense() {
 }
 
 #[test]
+fn test_a_resist_berry_ignores_a_status_move_of_its_type() {
+    let mut state = State::default();
+    state.side_two.get_active().types = (PokemonType::NORMAL, PokemonType::TYPELESS);
+    state.side_two.get_active().item = Items::CHOPLEBERRY;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::BULKUP,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::ChangeItem(_))));
+    }
+}
+
+#[test]
+fn test_a_resist_berry_ignores_mirror_coat() {
+    let mut state = State::default();
+    state.side_one.get_active().types = (PokemonType::FIGHTING, PokemonType::TYPELESS);
+    state.side_one.get_active().item = Items::PAYAPABERRY;
+    state.side_one.get_active().speed = 150;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::WATERGUN,
+        Choices::MIRRORCOAT,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(
+            !branch
+                .instruction_list
+                .iter()
+                .any(|i| matches!(i, Instruction::ChangeItem(_))),
+            "{:?}",
+            branch
+        );
+    }
+}
+
+#[test]
+fn test_psychic_terrain_does_not_block_a_priority_hazard() {
+    let mut state = State::default();
+    state.terrain.terrain_type = Terrain::PSYCHICTERRAIN;
+    state.terrain.turns_remaining = 5;
+    state.side_one.get_active().ability = Abilities::PRANKSTER;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TOXICSPIKES,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .any(|i| matches!(i, Instruction::ChangeSideCondition(_))));
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;

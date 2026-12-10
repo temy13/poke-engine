@@ -372,12 +372,23 @@ fn ate_berry(
     }
 }
 
+/// A resist Berry answers a damaging move whose damage is calculated: not a Status move of its
+/// type, nor a fixed amount like Counter's
+fn resist_berry_can_answer(choice: &Choice) -> bool {
+    choice.category != MoveCategory::Status
+        && !matches!(
+            choice.move_id,
+            Choices::COUNTER | Choices::MIRRORCOAT | Choices::METALBURST | Choices::COMEUPPANCE
+        )
+}
+
 fn damage_reduction_berry(
     defending_pkmn: &mut Pokemon,
     choice: &mut Choice,
     pkmn_type: &PokemonType,
 ) {
-    if &choice.move_type == pkmn_type
+    if resist_berry_can_answer(choice)
+        && &choice.move_type == pkmn_type
         && type_effectiveness_modifier(pkmn_type, &defending_pkmn) > 1.0
     {
         choice.base_power /= 2.0;
@@ -925,7 +936,7 @@ pub fn item_before_move(
         Items::CHARTIBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::ROCK),
         Items::CHILANBERRY => {
             // no type effectiveness check for chilan
-            if &choice.move_type == &PokemonType::NORMAL {
+            if resist_berry_can_answer(choice) && &choice.move_type == &PokemonType::NORMAL {
                 choice.base_power /= 2.0;
                 choice.uses_target_berry = true;
             }
