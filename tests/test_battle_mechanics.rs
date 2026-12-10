@@ -12971,11 +12971,11 @@ fn test_grassyglide_in_grassyterrain_increased_priority() {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 1,
             }),
+            Instruction::DecrementTerrainTurnsRemaining,
             Instruction::Heal(HealInstruction {
                 side_ref: SideReference::SideOne,
                 heal_amount: 6,
             }),
-            Instruction::DecrementTerrainTurnsRemaining,
         ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -24757,6 +24757,46 @@ fn test_a_move_bounced_by_magic_bounce_loses_its_users_compound_eyes() {
         .map(|b| b.percentage)
         .sum();
     assert!((slept - 75.0).abs() < 0.1, "{}", slept);
+}
+
+#[test]
+fn test_grassy_terrain_heals_after_the_sandstorm_damage() {
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SAND;
+    state.weather.turns_remaining = 5;
+    state.terrain.terrain_type = Terrain::GRASSYTERRAIN;
+    state.terrain.turns_remaining = 5;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    let ins = &vec_of_instructions[0].instruction_list;
+    let sand = ins
+        .iter()
+        .position(|i| {
+            matches!(
+                i,
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    ..
+                })
+            )
+        })
+        .unwrap();
+    let heal = ins
+        .iter()
+        .position(|i| {
+            matches!(
+                i,
+                Instruction::Heal(HealInstruction {
+                    side_ref: SideReference::SideOne,
+                    ..
+                })
+            )
+        })
+        .unwrap();
+    assert!(sand < heal, "{:?}", ins);
 }
 
 #[test]

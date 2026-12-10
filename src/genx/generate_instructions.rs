@@ -4382,45 +4382,12 @@ fn add_end_of_turn_instructions(
         }
     }
 
+    // Grassy Terrain still heals after its last turn counts down
+    let grassy_terrain_heals =
+        state.terrain.turns_remaining > 0 && state.terrain.terrain_type == Terrain::GRASSYTERRAIN;
+
     // Terrain decrement / dissipation
     if state.terrain.turns_remaining > 0 && state.terrain.terrain_type != Terrain::NONE {
-        if state.terrain.terrain_type == Terrain::GRASSYTERRAIN {
-            for side_ref in sides {
-                let side = state.get_side(side_ref);
-                // Roost takes away the Flying type until the end of the turn
-                let roosting = side
-                    .volatile_statuses
-                    .contains(&PokemonVolatileStatus::ROOST);
-                let heal_blocked = side
-                    .volatile_statuses
-                    .contains(&PokemonVolatileStatus::HEALBLOCK);
-                let active_pkmn = side.get_active();
-                let grounded = active_pkmn.is_grounded()
-                    || (roosting
-                        && active_pkmn.item != Items::AIRBALLOON
-                        && !matches!(
-                            active_pkmn.ability,
-                            Abilities::LEVITATE | Abilities::EELEVATE
-                        ));
-                if active_pkmn.hp == 0 || !grounded || heal_blocked {
-                    continue;
-                }
-                let heal_amount = cmp::min(
-                    (active_pkmn.maxhp as f32 * 0.0625) as i16,
-                    active_pkmn.maxhp - active_pkmn.hp,
-                );
-                if heal_amount > 0 {
-                    let heal_instruction = Instruction::Heal(HealInstruction {
-                        side_ref: *side_ref,
-                        heal_amount,
-                    });
-                    active_pkmn.hp += heal_amount;
-                    incoming_instructions
-                        .instruction_list
-                        .push(heal_instruction);
-                }
-            }
-        }
         let terrain_dissipate_instruction = Instruction::DecrementTerrainTurnsRemaining;
         incoming_instructions
             .instruction_list
@@ -4600,6 +4567,45 @@ fn add_end_of_turn_instructions(
             incoming_instructions
                 .instruction_list
                 .push(decrement_wish_instruction);
+        }
+    }
+
+    // Grassy Terrain heals after the weather damage and Wish, before Leftovers
+    if grassy_terrain_heals {
+        for side_ref in sides {
+            let side = state.get_side(side_ref);
+            // Roost takes away the Flying type until the end of the turn
+            let roosting = side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::ROOST);
+            let heal_blocked = side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::HEALBLOCK);
+            let active_pkmn = side.get_active();
+            let grounded = active_pkmn.is_grounded()
+                || (roosting
+                    && active_pkmn.item != Items::AIRBALLOON
+                    && !matches!(
+                        active_pkmn.ability,
+                        Abilities::LEVITATE | Abilities::EELEVATE
+                    ));
+            if active_pkmn.hp == 0 || !grounded || heal_blocked {
+                continue;
+            }
+            let heal_amount = cmp::min(
+                (active_pkmn.maxhp as f32 * 0.0625) as i16,
+                active_pkmn.maxhp - active_pkmn.hp,
+            );
+            if heal_amount > 0 {
+                let heal_instruction = Instruction::Heal(HealInstruction {
+                    side_ref: *side_ref,
+                    heal_amount,
+                });
+                active_pkmn.hp += heal_amount;
+                incoming_instructions
+                    .instruction_list
+                    .push(heal_instruction);
+            }
         }
     }
 
