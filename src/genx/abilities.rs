@@ -575,9 +575,11 @@ pub fn ability_before_move(
                 || choice.category == MoveCategory::Special)
                 && (defending_pkmn.id == PokemonName::MIMIKYU
                     || defending_pkmn.id == PokemonName::MIMIKYUTOTEM)
+                && type_effectiveness_modifier(&choice.move_type, defending_pkmn) != 0.0
                 && !ignores_target_ability(active_pkmn, choice, &defending_pkmn.ability) =>
         {
-            choice.base_power = 0.0;
+            // as for Ice Face: a status move deals no damage but keeps the move's other effects
+            choice.category = MoveCategory::Status;
             instructions
                 .instruction_list
                 .push(Instruction::FormeChange(FormeChangeInstruction {
@@ -592,9 +594,11 @@ pub fn ability_before_move(
                 || choice.category == MoveCategory::Special)
                 && (defending_pkmn.id == PokemonName::MIMIKYU
                     || defending_pkmn.id == PokemonName::MIMIKYUTOTEM)
+                && type_effectiveness_modifier(&choice.move_type, defending_pkmn) != 0.0
                 && !ignores_target_ability(active_pkmn, choice, &defending_pkmn.ability) =>
         {
-            choice.base_power = 0.0;
+            // as for Ice Face: a status move deals no damage but keeps the move's other effects
+            choice.category = MoveCategory::Status;
             instructions
                 .instruction_list
                 .push(Instruction::FormeChange(FormeChangeInstruction {

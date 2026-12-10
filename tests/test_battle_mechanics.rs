@@ -14900,6 +14900,60 @@ fn test_mimikyu_with_disguise_formechange_on_damaging_move() {
 }
 
 #[test]
+fn test_mimikyu_disguise_is_not_busted_by_a_move_it_is_immune_to() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::MIMIKYU;
+    state.side_one.get_active().ability = Abilities::DISGUISE;
+    state.side_one.get_active().types = (PokemonType::GHOST, PokemonType::FAIRY);
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::DRAGONPULSE,
+    );
+
+    for state_instructions in vec_of_instructions {
+        assert!(!state_instructions
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::FormeChange(_))));
+    }
+}
+
+#[test]
+fn test_mimikyu_disguise_absorbing_a_hit_keeps_the_moves_other_effects() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::MIMIKYU;
+    state.side_one.get_active().ability = Abilities::DISGUISE;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::LUNGE,
+    );
+
+    let hits: Vec<&StateInstructions> = vec_of_instructions
+        .iter()
+        .filter(|i| {
+            i.instruction_list
+                .iter()
+                .any(|i| matches!(i, Instruction::FormeChange(_)))
+        })
+        .collect();
+    assert!(!hits.is_empty());
+    for hit in hits {
+        assert!(hit.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideOne,
+                stat: PokemonBoostableStat::Attack,
+                amount: -1,
+            })
+        )));
+    }
+}
+
+#[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::MIMIKYU;
