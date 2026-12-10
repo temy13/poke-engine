@@ -27022,3 +27022,37 @@ fn test_wide_lens_raises_accuracy() {
         .sum();
     assert!((hit - 77.0).abs() < 0.01, "{}", hit);
 }
+
+#[test]
+fn test_a_crit_knocks_out_on_only_its_higher_rolls() {
+    // Frost Breath always crits; its crit rolls straddle 75 HP
+    let mut state = State::default();
+    state.side_two.get_active().hp = 75;
+    state.side_two.get_active().maxhp = 75;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::FROSTBREATH);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let knocked_out: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .contains(&Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideTwo,
+                    damage_amount: 75,
+                }))
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(knocked_out > 10.0 && knocked_out < 90.0, "{}", knocked_out);
+}

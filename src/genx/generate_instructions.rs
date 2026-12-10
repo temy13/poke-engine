@@ -3094,16 +3094,35 @@ fn hit_with_damage_times(
                 + (hit_count as f32 - 1.0) * max_damage_dealt as f32)
                 * 0.925
                 / hit_count as f32) as i16;
-            let mut branch_ins = incoming_instructions.clone();
-            branch_ins.update_percentage(crit_rate);
-            anger_point(
-                defender_side,
-                &attacking_side.get_other_side(),
-                crit_damage,
-                hit_count,
-                &mut branch_ins,
-            );
-            branches.push((branch_ins, crit_damage));
+            // a single crit can knock out on only its higher rolls
+            let ((non_kill_crit_damage, num_non_kill_crits), (_, num_kill_crits)) =
+                split_damage_rolls(max_crit_damage, kill_damage_per_hit);
+            if hit_count == 1 && num_non_kill_crits > 0 && num_kill_crits > 0 {
+                let mut kill_ins = incoming_instructions.clone();
+                kill_ins.update_percentage(crit_rate * num_kill_crits as f32 / 16.0);
+                branches.push((kill_ins, kill_damage_per_hit));
+                let mut branch_ins = incoming_instructions.clone();
+                branch_ins.update_percentage(crit_rate * num_non_kill_crits as f32 / 16.0);
+                anger_point(
+                    defender_side,
+                    &attacking_side.get_other_side(),
+                    non_kill_crit_damage,
+                    hit_count,
+                    &mut branch_ins,
+                );
+                branches.push((branch_ins, non_kill_crit_damage));
+            } else {
+                let mut branch_ins = incoming_instructions.clone();
+                branch_ins.update_percentage(crit_rate);
+                anger_point(
+                    defender_side,
+                    &attacking_side.get_other_side(),
+                    crit_damage,
+                    hit_count,
+                    &mut branch_ins,
+                );
+                branches.push((branch_ins, crit_damage));
+            }
             incoming_instructions.update_percentage(1.0 - crit_rate);
             regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
 
