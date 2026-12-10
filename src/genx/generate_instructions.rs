@@ -3463,8 +3463,18 @@ fn hit_with_damage_times(
             }
             if let Some((numerator, denominator)) = returned {
                 if hit_count == 1 && choice.first_move && !attacker_survives_anyway {
-                    // the least damage taken that returns the attacker's HP
-                    thresholds.push((attacker.hp * denominator + numerator - 1) / numerator);
+                    // the least damage that knocks the attacker out: the returned damage and the
+                    // recoil the attacker takes first (Wild Charge's grows with the damage)
+                    let recoil = choice.recoil.unwrap_or(0.0);
+                    let knocks_out = |damage: i16| {
+                        damage * numerator / denominator + (damage as f32 * recoil) as i16
+                            >= attacker.hp
+                    };
+                    thresholds.push(
+                        (1..attacker.hp)
+                            .find(|d| knocks_out(*d))
+                            .unwrap_or(attacker.hp),
+                    );
                 }
             }
             let bands = damage_roll_bands(max_damage_dealt, &mut thresholds);

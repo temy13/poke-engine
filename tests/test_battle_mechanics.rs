@@ -27509,6 +27509,56 @@ fn test_counter_knocks_out_on_only_the_rolls_that_return_enough() {
 }
 
 #[test]
+fn test_counter_knocks_out_on_the_rolls_whose_recoil_and_return_together_are_enough() {
+    // Double-Edge's rolls straddle 69: twice the damage plus a third of it in recoil reaches 159
+    let mut state = State::default();
+    state.use_damage_dealt = true;
+    state.side_one.get_active().hp = 159;
+    state.side_one.get_active().maxhp = 200;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    state.side_two.get_active().defense = 210;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::DOUBLEEDGE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::COUNTER);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let fainted = |b: &StateInstructions| {
+        let lost: i16 = b
+            .instruction_list
+            .iter()
+            .filter_map(|i| match i {
+                Instruction::Damage(d) if d.side_ref == SideReference::SideOne => {
+                    Some(d.damage_amount)
+                }
+                _ => None,
+            })
+            .sum();
+        lost >= 159
+    };
+    let knocked_out: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| fainted(b))
+        .map(|b| b.percentage)
+        .sum();
+    assert!(
+        knocked_out > 10.0 && knocked_out < 90.0,
+        "{} {:?}",
+        knocked_out,
+        vec_of_instructions
+    );
+}
+
+#[test]
 fn test_counter_splits_its_knock_out_and_the_sitrus_berry_on_the_same_hit() {
     // Tackle's rolls straddle both 45, which takes the Counter user to half HP, and 48, which returns enough to knock out
     let mut state = State::default();
