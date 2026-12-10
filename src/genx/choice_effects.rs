@@ -559,7 +559,10 @@ pub fn modify_choice(
             }
         }
         Choices::SOLARBEAM | Choices::SOLARBLADE => {
-            if state.weather_is_active(&Weather::SUN) || state.weather_is_active(&Weather::HARSHSUN)
+            // Mega Sol plays its own moves as if in harsh sunlight
+            if state.weather_is_active(&Weather::SUN)
+                || state.weather_is_active(&Weather::HARSHSUN)
+                || attacking_side.get_active_immutable().ability == Abilities::MEGASOL
             {
                 attacker_choice.flags.charge = false;
             } else if !state.weather_is_active(&Weather::SUN)
