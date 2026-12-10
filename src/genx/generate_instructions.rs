@@ -3471,8 +3471,10 @@ fn hit_with_damage_times(
             regular_damage = average_non_kill_damage;
 
             // of the rolls that do not knock out, those that leave too little HP for the target's
-            // later Substitute, Life Orb, recoil or Rocky Helmet are their own branch
-            let cost = later_self_cost(state, &attacking_side, choice, defender_choice);
+            // later Substitute, Life Orb, recoil or Rocky Helmet, or for the end-of-turn sandstorm,
+            // are their own branch
+            let cost = later_self_cost(state, &attacking_side, choice, defender_choice)
+                + sandstorm_damage_this_turn(state, defender_active);
             let ((paying_damage, num_paying), _) =
                 split_damage_rolls(max_damage_dealt, defender_active.hp - cost);
             let num_short = num_non_kill_rolls - num_paying;

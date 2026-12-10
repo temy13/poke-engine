@@ -28035,6 +28035,54 @@ fn test_the_targets_later_recoil_counts_the_double_damage_after_glaive_rush() {
 }
 
 #[test]
+fn test_rolls_that_do_not_knock_out_split_where_the_sandstorm_finishes_the_target() {
+    // Double-Edge's top rolls knock out; of the rest, only the lower ones leave more than the
+    // sandstorm
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SAND;
+    state.weather.turns_remaining = 5;
+    state.side_one.get_active().ability = Abilities::OVERCOAT;
+    state.side_two.get_active().hp = 145;
+    state.side_two.get_active().maxhp = 160;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::DOUBLEEDGE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let fainted: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .filter_map(|i| match i {
+                    Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => {
+                        Some(d.damage_amount)
+                    }
+                    _ => None,
+                })
+                .sum::<i16>()
+                >= 145
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(
+        fainted > 10.0 && fainted < 90.0,
+        "{} {:?}",
+        fainted,
+        vec_of_instructions
+    );
+}
+
+#[test]
 fn test_damage_rolls_split_where_the_targets_later_recoil_knocks_it_out() {
     let mut state = State::default();
     state.side_one.get_active().speed = 150;
