@@ -24164,6 +24164,35 @@ fn test_charge_is_used_up_by_an_electric_move() {
 }
 
 #[test]
+fn test_charge_is_used_up_by_an_electric_move_a_ground_type_is_immune_to() {
+    let mut state = State::default();
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::CHARGE);
+    state.side_two.get_active().types.0 = PokemonType::GROUND;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::PARABOLICCHARGE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(
+            branch
+                .instruction_list
+                .contains(&Instruction::RemoveVolatileStatus(
+                    RemoveVolatileStatusInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CHARGE,
+                    }
+                )),
+            "{:?}",
+            branch.instruction_list
+        );
+    }
+}
+
+#[test]
 fn test_charge_is_kept_through_a_non_electric_move_from_gen_9() {
     let mut state = State::default();
     state

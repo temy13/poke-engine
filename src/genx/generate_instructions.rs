@@ -2974,7 +2974,13 @@ pub fn generate_instructions_from_move(
                 }));
             attacker.hp -= damage_amount;
         }
+        let charge_lost = aborted_move_loses_charge(
+            state.get_side_immutable(&attacking_side),
+            &attacking_side,
+            choice,
+        );
         state.reverse_instructions(&incoming_instructions.instruction_list);
+        incoming_instructions.instruction_list.extend(charge_lost);
         final_instructions.push(incoming_instructions);
         return;
     }
