@@ -26648,3 +26648,52 @@ fn test_population_bomb_lands_all_ten_hits_against_no_guard() {
         .count();
     assert_eq!(10, hits);
 }
+
+#[test]
+fn test_cud_chew_marks_a_berry_eaten_this_turn() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::CUDCHEW;
+    state.side_one.get_active().item = Items::SITRUSBERRY;
+    state.side_one.get_active().hp = 40;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::ApplyVolatileStatus(
+            ApplyVolatileStatusInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::CUDCHEW,
+            }
+        )));
+}
+
+#[test]
+fn test_cud_chew_eats_the_berry_again_the_next_turn() {
+    let mut state = State::default();
+    let pkmn = state.side_one.get_active();
+    pkmn.ability = Abilities::CUDCHEW;
+    pkmn.item = Items::NONE;
+    pkmn.eaten_berry = Items::SITRUSBERRY;
+    pkmn.hp = 40;
+    let maxhp = pkmn.maxhp;
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::CUDCHEW);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    let pkmn = state.side_one.get_active_immutable();
+    assert_eq!(40 + maxhp / 4, pkmn.hp);
+    assert_eq!(Items::NONE, pkmn.item);
+    assert!(!state
+        .side_one
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::CUDCHEW));
+}

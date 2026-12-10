@@ -889,6 +889,50 @@ pub fn eat_held_berry(
     }
 }
 
+/// Cud Chew eats `berry` a second time: hand it back, then let it do what eating it does (a Lum
+/// Berry with no status to cure does nothing)
+pub fn eat_berry_again(
+    state: &mut State,
+    side_ref: &SideReference,
+    berry: Items,
+    instructions: &mut StateInstructions,
+) {
+    let side = state.get_side(side_ref);
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: *side_ref,
+            item_change: berry as i16 - side.get_active_immutable().item as i16,
+        }));
+    side.get_active().item = berry;
+    let has_status = side.get_active_immutable().status != PokemonStatus::NONE;
+    match berry {
+        Items::SITRUSBERRY => sitrus_berry(side_ref, side, instructions),
+        Items::LUMBERRY if has_status => lum_berry(side_ref, side, instructions),
+        Items::LIECHIBERRY => {
+            boost_berry(side_ref, state, PokemonBoostableStat::Attack, instructions)
+        }
+        Items::PETAYABERRY => boost_berry(
+            side_ref,
+            state,
+            PokemonBoostableStat::SpecialAttack,
+            instructions,
+        ),
+        Items::SALACBERRY => {
+            boost_berry(side_ref, state, PokemonBoostableStat::Speed, instructions)
+        }
+        _ => {
+            instructions
+                .instruction_list
+                .push(Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: *side_ref,
+                    item_change: Items::NONE as i16 - berry as i16,
+                }));
+            side.get_active().item = Items::NONE;
+        }
+    }
+}
+
 pub fn item_before_move(
     state: &mut State,
     choice: &mut Choice,

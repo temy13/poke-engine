@@ -266,6 +266,7 @@ define_enum_with_from_str! {
         YAWN,
         TRAPPED,
         TRANSFORM,
+        CUDCHEW,
     },
     default = NONE
 }

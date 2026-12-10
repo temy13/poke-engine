@@ -31,7 +31,7 @@ use crate::instruction::{DisableMoveInstruction, EnableMoveInstruction};
 use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
 use super::items::{
-    is_berry, item_before_move, item_end_of_turn, item_late_end_of_turn,
+    eat_berry_again, is_berry, item_before_move, item_end_of_turn, item_late_end_of_turn,
     item_modify_attack_against, item_modify_attack_being_used, item_on_switch_in, sitrus_berry,
     unnerves, Items, BIG_ROOT_MULTIPLIER,
 };
@@ -5196,9 +5196,55 @@ pub fn generate_instructions_from_move_pair(
     let mut branches =
         move_pair_instructions(state, side_one_move, side_two_move, branch_on_damage);
     if turn_ends {
+        cud_chew_at_end_of_turn(state, &mut branches);
         harvest_at_end_of_turn(state, &mut branches);
     }
     branches
+}
+
+/// Cud Chew eats a Berry again at the end of the turn after the one it was eaten in. A Berry eaten
+/// this turn marks its holder with the CUDCHEW volatile; a switch-out clears it, as Showdown resets
+/// the ability's state.
+fn cud_chew_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructions>) {
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let marked = Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+            side_ref,
+            volatile_status: PokemonVolatileStatus::CUDCHEW,
+        });
+        for branch in branches.iter_mut() {
+            state.apply_instructions(&branch.instruction_list);
+            let side = state.get_side_immutable(&side_ref);
+            let pkmn = side.get_active_immutable();
+            let mut added = StateInstructions::default();
+            if pkmn.ability == Abilities::CUDCHEW && pkmn.hp > 0 {
+                let has_mark = side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::CUDCHEW);
+                let marked_this_turn = branch.instruction_list.contains(&marked);
+                let ate_this_turn = branch.instruction_list.iter().any(
+                    |i| matches!(i, Instruction::ChangeEatenBerry(c) if c.side_ref == side_ref),
+                );
+                if has_mark && !marked_this_turn {
+                    let berry = pkmn.eaten_berry;
+                    added
+                        .instruction_list
+                        .push(Instruction::RemoveVolatileStatus(
+                            RemoveVolatileStatusInstruction {
+                                side_ref,
+                                volatile_status: PokemonVolatileStatus::CUDCHEW,
+                            },
+                        ));
+                    state.apply_instructions(&added.instruction_list);
+                    eat_berry_again(state, &side_ref, berry, &mut added);
+                    state.reverse_instructions(&added.instruction_list);
+                } else if ate_this_turn && !has_mark {
+                    added.instruction_list.push(marked.clone());
+                }
+            }
+            state.reverse_instructions(&branch.instruction_list);
+            branch.instruction_list.extend(added.instruction_list);
+        }
+    }
 }
 
 /// Harvest comes last in the end of the turn: a holder with no item regrows the Berry it ate, half
