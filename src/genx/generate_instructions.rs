@@ -2536,6 +2536,69 @@ pub fn generate_instructions_from_move(
         return;
     }
 
+    if choice.move_id == Choices::FICKLEBEAM && damage.is_some() {
+        // 30% of the time Fickle Beam hits at double power
+        let mut doubled_instructions = incoming_instructions.clone();
+        doubled_instructions.update_percentage(0.3);
+        incoming_instructions.update_percentage(0.7);
+        hit_with_damage(
+            state,
+            choice,
+            defender_choice,
+            attacking_side,
+            incoming_instructions,
+            final_instructions,
+            damage,
+            fixed_damage,
+            branch_on_damage,
+        );
+        state.apply_instructions(&doubled_instructions.instruction_list);
+        let mut doubled_choice = choice.clone();
+        doubled_choice.base_power *= 2.0;
+        let doubled_damage =
+            calculate_damage(state, &attacking_side, &doubled_choice, DamageRolls::Max);
+        hit_with_damage(
+            state,
+            &mut doubled_choice,
+            defender_choice,
+            attacking_side,
+            doubled_instructions,
+            final_instructions,
+            doubled_damage,
+            fixed_damage,
+            branch_on_damage,
+        );
+    } else {
+        hit_with_damage(
+            state,
+            choice,
+            defender_choice,
+            attacking_side,
+            incoming_instructions,
+            final_instructions,
+            damage,
+            fixed_damage,
+            branch_on_damage,
+        );
+    }
+
+    combine_duplicate_instructions(&mut final_instructions);
+    return;
+}
+
+/// The move has hit: deal `damage` (branching on a KO roll or a crit) and run the rest of the move.
+/// Leaves `state` as it was before `incoming_instructions`.
+fn hit_with_damage(
+    state: &mut State,
+    choice: &mut Choice,
+    defender_choice: &Choice,
+    attacking_side: SideReference,
+    mut incoming_instructions: StateInstructions,
+    final_instructions: &mut Vec<StateInstructions>,
+    damage: Option<(i16, i16)>,
+    fixed_damage: Option<i16>,
+    branch_on_damage: bool,
+) {
     // start multi-hit
     let hit_count;
     match choice.multi_hit() {
@@ -2631,7 +2694,7 @@ pub fn generate_instructions_from_move(
             regular_damage,
             choice,
             defender_choice,
-            &mut final_instructions,
+            final_instructions,
         );
     } else {
         state.reverse_instructions(&incoming_instructions.instruction_list);
@@ -2650,13 +2713,10 @@ pub fn generate_instructions_from_move(
                 branch_damage,
                 choice,
                 defender_choice,
-                &mut final_instructions,
+                final_instructions,
             );
         }
     }
-
-    combine_duplicate_instructions(&mut final_instructions);
-    return;
 }
 
 fn combine_duplicate_instructions(list_of_instructions: &mut Vec<StateInstructions>) {

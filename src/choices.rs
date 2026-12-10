@@ -5254,18 +5254,6 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 protect: true,
                 ..Default::default()
             },
-            secondaries: Some(vec![Secondary {
-                chance: 50.0,
-                target: MoveTarget::User,
-                effect: Effect::Boost(StatBoosts {
-                    attack: 0,
-                    defense: 0,
-                    special_attack: 1,
-                    special_defense: 0,
-                    speed: 0,
-                    accuracy: 0,
-                }),
-            }]),
             ..Default::default()
         },
     );

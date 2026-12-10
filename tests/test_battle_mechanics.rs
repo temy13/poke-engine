@@ -24458,3 +24458,34 @@ fn test_non_ghost_curse_only_changes_stats() {
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
 }
+
+#[test]
+fn test_fickle_beam_hits_at_double_power_thirty_percent_of_the_time() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 300;
+    state.side_two.get_active().maxhp = 300;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::FICKLEBEAM,
+        Choices::SPLASH,
+    );
+
+    let expected_instructions = vec![
+        StateInstructions {
+            percentage: 70.0,
+            instruction_list: vec![Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 63,
+            })],
+        },
+        StateInstructions {
+            percentage: 30.000002,
+            instruction_list: vec![Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 125,
+            })],
+        },
+    ];
+    assert_eq!(expected_instructions, vec_of_instructions);
+}
