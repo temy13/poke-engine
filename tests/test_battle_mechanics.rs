@@ -25054,3 +25054,39 @@ fn test_sparkling_aria_cures_the_targets_burn() {
     });
     assert!(cured);
 }
+
+fn side_two_damage_taken(state: &mut State, move_name: Choices) -> i16 {
+    let vec_of_instructions =
+        set_moves_on_pkmn_and_call_generate_instructions(state, move_name, Choices::SPLASH);
+    vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .find_map(|instruction| match instruction {
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount,
+            }) => Some(*damage_amount),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+#[cfg(any(feature = "gen8", feature = "gen9", feature = "champions"))]
+fn test_rising_voltage_doubles_against_a_grounded_target_on_electric_terrain() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 1000;
+    state.side_two.get_active().maxhp = 1000;
+    let plain = side_two_damage_taken(&mut state, Choices::RISINGVOLTAGE);
+
+    state.terrain.terrain_type = Terrain::ELECTRICTERRAIN;
+    state.terrain.turns_remaining = 5;
+    let mut terrain_state = state.clone();
+    let on_terrain = side_two_damage_taken(&mut terrain_state, Choices::RISINGVOLTAGE);
+    // Electric Terrain also boosts a grounded user's Electric moves
+    assert!(on_terrain as f32 > plain as f32 * 2.0 * 1.25);
+
+    state.side_two.get_active().ability = Abilities::LEVITATE;
+    let airborne = side_two_damage_taken(&mut state, Choices::RISINGVOLTAGE);
+    assert!((airborne as f32) < plain as f32 * 1.6);
+}

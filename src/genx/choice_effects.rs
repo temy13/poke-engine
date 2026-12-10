@@ -403,8 +403,10 @@ pub fn modify_choice(
             }
         }
         Choices::RISINGVOLTAGE => {
-            if state.terrain.terrain_type == Terrain::ELECTRICTERRAIN {
-                attacker_choice.base_power *= 1.5;
+            if state.terrain.terrain_type == Terrain::ELECTRICTERRAIN
+                && defending_side.get_active_immutable().is_grounded()
+            {
+                attacker_choice.base_power *= 2.0;
             }
         }
         Choices::SHOREUP => {
