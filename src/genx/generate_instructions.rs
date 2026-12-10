@@ -3314,19 +3314,26 @@ fn hit_with_damage_times(
             regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
 
             // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
-            // the HP it pays for a Substitute after this hit
-            let later_substitute_cost = if choice.first_move
-                && defender_choice.move_id == Choices::SUBSTITUTE
+            // the HP it pays after this hit for a Substitute or for its Life Orb
+            let later_self_cost = if !choice.first_move {
+                0
+            } else if defender_choice.move_id == Choices::SUBSTITUTE
                 && !defender_side
                     .volatile_statuses
                     .contains(&PokemonVolatileStatus::SUBSTITUTE)
             {
                 defender_active.maxhp / 4
+            } else if defender_active.item == Items::LIFEORB
+                && defender_choice.category != MoveCategory::Status
+                && defender_choice.category != MoveCategory::Switch
+                && defender_active.ability != Abilities::MAGICGUARD
+                && defender_active.ability != Abilities::SHEERFORCE
+            {
+                defender_active.maxhp / 10
             } else {
                 0
             };
-            let sitrus_threshold =
-                defender_active.hp - defender_active.maxhp / 2 - later_substitute_cost;
+            let sitrus_threshold = defender_active.hp - defender_active.maxhp / 2 - later_self_cost;
             let eats_sitrus = hit_count == 1
                 && defender_active.item == Items::SITRUSBERRY
                 && sitrus_threshold > 0
@@ -3357,17 +3364,18 @@ fn hit_with_damage_times(
             let attacker_survives_anyway = attacker.hp == attacker.maxhp
                 && (attacker.item == Items::FOCUSSASH || attacker.ability == Abilities::STURDY);
             let ((made_damage, num_made), (failed_damage, num_failed)) =
-                split_damage_rolls(max_damage_dealt, defender_active.hp - later_substitute_cost);
-            let splits_on_substitute =
-                later_substitute_cost > 0 && hit_count == 1 && num_made > 0 && num_failed > 0;
+                split_damage_rolls(max_damage_dealt, defender_active.hp - later_self_cost);
+            let splits_on_self_cost =
+                later_self_cost > 0 && hit_count == 1 && num_made > 0 && num_failed > 0;
             if eats_sitrus && num_uneaten > 0 && num_eaten > 0 {
                 let mut eaten_ins = incoming_instructions.clone();
                 eaten_ins.update_percentage(num_eaten as f32 / 16.0);
                 branches.push((eaten_ins, eaten_damage));
                 incoming_instructions.update_percentage(num_uneaten as f32 / 16.0);
                 regular_damage = uneaten_damage;
-            } else if splits_on_substitute {
-                // the later Substitute fails on the rolls that leave too little HP to pay for it
+            } else if splits_on_self_cost {
+                // the later Substitute fails, or the Life Orb knocks its holder out, on the rolls
+                // that leave too little HP to pay for it
                 let mut failed_ins = incoming_instructions.clone();
                 failed_ins.update_percentage(num_failed as f32 / 16.0);
                 branches.push((failed_ins, failed_damage));

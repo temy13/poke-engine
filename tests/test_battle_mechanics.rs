@@ -27646,3 +27646,36 @@ fn test_a_drain_move_at_full_hp_heals_nothing_back_from_rough_skin() {
     after.apply_instructions(&vec_of_instructions[0].instruction_list);
     assert!(after.side_one.get_active().hp < after.side_one.get_active().maxhp);
 }
+
+#[test]
+fn test_a_later_life_orb_knocks_out_its_holder_on_only_the_rolls_that_leave_too_little_hp() {
+    // Tackle's rolls straddle 48, which leaves exactly the 10 HP the Life Orb takes
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().hp = 58;
+    state.side_two.get_active().item = Items::LIFEORB;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let survived: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            let mut after = state.clone();
+            after.apply_instructions(&b.instruction_list);
+            after.side_two.get_active().hp > 0
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(survived > 10.0 && survived < 90.0, "{}", survived);
+}
