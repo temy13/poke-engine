@@ -30,7 +30,7 @@ fn stat_points_to_effective_ev(stat_points: u16) -> u16 {
     }
 }
 
-fn multiply_boost(boost_num: i8, stat_value: i16) -> i16 {
+pub fn multiply_boost(boost_num: i8, stat_value: i16) -> i16 {
     match boost_num {
         -6 => stat_value * 2 / 8,
         -5 => stat_value * 2 / 7,

@@ -26587,3 +26587,43 @@ fn test_each_hit_of_a_multi_hit_move_rolls_its_own_crit() {
     let any_crit = 100.0 * (1.0 - (1.0 - hit_crit_chance).powi(2));
     assert!((chance - any_crit).abs() < 0.01, "{} {}", chance, any_crit);
 }
+
+#[test]
+#[cfg(not(any(feature = "gen4", feature = "gen5")))]
+fn test_weak_armor_lowers_defense_on_each_hit_and_the_later_hits_do_more() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PARENTALBOND;
+    state.side_two.get_active().ability = Abilities::WEAKARMOR;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let list = &vec_of_instructions[0].instruction_list;
+    let damage: Vec<i16> = list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => Some(d.damage_amount),
+            _ => None,
+        })
+        .collect();
+    let defense_drop: i8 = list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Boost(b)
+                if b.side_ref == SideReference::SideTwo
+                    && b.stat == PokemonBoostableStat::Defense =>
+            {
+                Some(b.amount)
+            }
+            _ => None,
+        })
+        .sum();
+    assert_eq!(2, damage.len());
+    // the second hit is a quarter of the first, then 1.5 times that against -1 Defense
+    let unlowered_second = damage[0] / 4;
+    assert!(damage[1] > unlowered_second, "{:?}", damage);
+    assert_eq!(-2, defense_drop);
+}

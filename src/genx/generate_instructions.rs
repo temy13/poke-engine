@@ -35,7 +35,7 @@ use super::items::{
     item_modify_attack_against, item_modify_attack_being_used, item_on_switch_in, sitrus_berry,
     unnerves, Items, BIG_ROOT_MULTIPLIER,
 };
-use super::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
+use super::state::{multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
 use crate::instruction::{
     ChangeStatusInstruction, DamageInstruction, Instruction, StateInstructions, SwitchInstruction,
@@ -2907,6 +2907,21 @@ fn hit_with_damage(
         let hit_choice = if hit_count > 1 && choice.secondaries.is_some() {
             per_hit_choice = choice.clone();
             for secondary in per_hit_choice.secondaries.as_mut().unwrap().iter_mut() {
+                // a stat change every hit makes (Weak Armor's) adds up
+                if let (100.0, Effect::Boost(boosts)) = (secondary.chance, &mut secondary.effect) {
+                    for stage in [
+                        &mut boosts.attack,
+                        &mut boosts.defense,
+                        &mut boosts.special_attack,
+                        &mut boosts.special_defense,
+                        &mut boosts.speed,
+                        &mut boosts.accuracy,
+                        &mut boosts.evasion,
+                    ] {
+                        *stage *= hit_count;
+                    }
+                    continue;
+                }
                 let miss_every_hit = (1.0 - secondary.chance / 100.0).powi(hit_count as i32);
                 secondary.chance = 100.0 * (1.0 - miss_every_hit);
             }
@@ -4527,6 +4542,21 @@ fn run_move(
         .get_side_immutable(&attacking_side)
         .get_active_immutable()
         .hp;
+    // Weak Armor lowers its holder's Defense after each physical hit, so each later hit does more
+    let defender_side = state.get_side_immutable(&attacking_side.get_other_side());
+    let weak_armor_defense = if choice.category == MoveCategory::Physical
+        && defender_side.get_active_immutable().ability == Abilities::WEAKARMOR
+        && !defender_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SUBSTITUTE)
+    {
+        Some((
+            defender_side.get_active_immutable().defense,
+            defender_side.defense_boost,
+        ))
+    } else {
+        None
+    };
     let mut hit_sub = false;
     for hit in 0..hit_count {
         // Parental Bond's damage is two equal halves; its first hit is the full-power one
@@ -4539,6 +4569,14 @@ fn run_move(
             }
         } else {
             damage_amount
+        };
+        let hit_damage = match weak_armor_defense {
+            Some((defense, stage)) if hit > 0 => {
+                let lowered = (stage - hit).max(-6);
+                (hit_damage as f32 * multiply_boost(stage, defense) as f32
+                    / multiply_boost(lowered, defense) as f32) as i16
+            }
+            _ => hit_damage,
         };
         // a hit does at least 1 (the average roll of a weak hit can round to 0)
         #[cfg(not(feature = "gen5"))]
