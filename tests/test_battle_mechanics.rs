@@ -8598,6 +8598,41 @@ fn test_tatsugiri_mega_evolving_gets_special_order_and_plus_one_special_attack()
 }
 
 #[test]
+#[cfg(feature = "champions")]
+fn test_tatsugiri_mega_evolving_at_plus_six_special_attack_stays_at_plus_six() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::TATSUGIRI;
+    state.side_one.get_active().item = Items::TATSUGIRINITE;
+    state.side_one.special_attack_boost = 6;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::MoveMega(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        false,
+    );
+
+    assert!(!vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .any(|i| matches!(
+            i,
+            Instruction::Boost(BoostInstruction {
+                stat: PokemonBoostableStat::SpecialAttack,
+                ..
+            })
+        )));
+}
+
+#[test]
 #[cfg(feature = "terastallization")]
 fn test_terastallization_side_two() {
     let mut state = State::default();

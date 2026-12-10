@@ -1744,15 +1744,17 @@ pub fn ability_on_switch_in(
             );
         }
         Abilities::SPECIALORDER => {
-            // no need to check for boost at +6: it takes effect on switching in or mega evolving
-            attacking_side.special_attack_boost += 1;
-            instructions
-                .instruction_list
-                .push(Instruction::Boost(BoostInstruction {
-                    side_ref: *side_ref,
-                    stat: PokemonBoostableStat::SpecialAttack,
-                    amount: 1,
-                }));
+            // a Pokemon that Mega Evolves into it may already be at +6
+            if attacking_side.special_attack_boost < 6 {
+                attacking_side.special_attack_boost += 1;
+                instructions
+                    .instruction_list
+                    .push(Instruction::Boost(BoostInstruction {
+                        side_ref: *side_ref,
+                        stat: PokemonBoostableStat::SpecialAttack,
+                        amount: 1,
+                    }));
+            }
         }
         Abilities::INTREPIDSWORD => {
             // no need to check for boost at +6 because we are switching in
