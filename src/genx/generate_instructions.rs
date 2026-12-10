@@ -1402,11 +1402,11 @@ fn check_move_hit_or_miss(
 
 fn get_instructions_from_drag(
     state: &mut State,
-    attacking_side_reference: &SideReference,
+    dragged_side_reference: &SideReference,
     incoming_instructions: StateInstructions,
     frozen_instructions: &mut Vec<StateInstructions>,
 ) {
-    let defending_side = state.get_side(&attacking_side_reference.get_other_side());
+    let defending_side = state.get_side(dragged_side_reference);
     if defending_side.get_active_immutable().hp == 0 {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         frozen_instructions.push(incoming_instructions);
@@ -1429,7 +1429,7 @@ fn get_instructions_from_drag(
         generate_instructions_from_switch(
             state,
             pkmn_id,
-            attacking_side_reference.get_other_side(),
+            *dragged_side_reference,
             &mut cloned_instructions,
         );
         state.reverse_instructions(&cloned_instructions.instruction_list);
@@ -4127,14 +4127,20 @@ fn run_move(
         get_instructions_from_boosts(state, boost, &attacking_side, &mut instructions);
     }
 
+    // a Roar bounced back by Magic Bounce targets its user
+    let dragged_side = if choice.target == MoveTarget::User {
+        attacking_side
+    } else {
+        attacking_side.get_other_side()
+    };
     if choice.flags.drag
         && state
-            .get_side_immutable(&attacking_side.get_other_side())
+            .get_side_immutable(&dragged_side)
             .get_active_immutable()
             .ability
             != Abilities::GUARDDOG
     {
-        get_instructions_from_drag(state, &attacking_side, instructions, final_instructions);
+        get_instructions_from_drag(state, &dragged_side, instructions, final_instructions);
         return;
     }
 

@@ -25216,3 +25216,23 @@ fn test_weakness_policy_is_kept_by_a_fainted_holder() {
     });
     assert!(!used);
 }
+
+#[test]
+fn test_magic_bounce_sends_roar_back_at_its_user() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::MAGICBOUNCE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::ROAR,
+        Choices::SPLASH,
+    );
+    let switches = |side: SideReference| {
+        vec_of_instructions.iter().all(|branch| {
+            branch.instruction_list.iter().any(|instruction| {
+                matches!(instruction, Instruction::Switch(SwitchInstruction { side_ref, .. }) if *side_ref == side)
+            })
+        })
+    };
+    assert!(switches(SideReference::SideOne));
+    assert!(!switches(SideReference::SideTwo));
+}

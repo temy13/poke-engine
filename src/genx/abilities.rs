@@ -2975,6 +2975,11 @@ pub fn ability_modify_attack_against(
                         volatile_status.target = MoveTarget::User;
                     }
                 }
+                if let Some(boost) = &mut attacker_choice.boost {
+                    if boost.target == MoveTarget::Opponent {
+                        boost.target = MoveTarget::User;
+                    }
+                }
             }
         }
         Abilities::STORMDRAIN => {
