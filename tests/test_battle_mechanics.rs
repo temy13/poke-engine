@@ -26892,3 +26892,99 @@ fn test_a_knock_out_split_against_weak_armor_counts_the_stronger_later_hits() {
     }
     assert!(splits > 0);
 }
+
+#[test]
+fn test_throat_chop_stops_a_later_sound_move_that_turn() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::THROATCHOP,
+        Choices::HYPERVOICE,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )));
+        assert!(branch
+            .instruction_list
+            .contains(&Instruction::ApplyVolatileStatus(
+                ApplyVolatileStatusInstruction {
+                    side_ref: SideReference::SideTwo,
+                    volatile_status: PokemonVolatileStatus::THROATCHOP,
+                }
+            )));
+        // it lasts into the next turn
+        assert!(!branch
+            .instruction_list
+            .contains(&Instruction::RemoveVolatileStatus(
+                RemoveVolatileStatusInstruction {
+                    side_ref: SideReference::SideTwo,
+                    volatile_status: PokemonVolatileStatus::THROATCHOP,
+                }
+            )));
+    }
+}
+
+#[test]
+fn test_throat_chop_takes_sound_moves_out_of_the_options_and_ends_after_the_next_turn() {
+    let mut state = State::default();
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::THROATCHOP);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::HYPERVOICE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M1, Choices::TACKLE);
+    let (_, side_two_options) = state.get_all_options();
+    assert!(!side_two_options.contains(&MoveChoice::Move(PokemonMoveIndex::M0)));
+    assert!(side_two_options.contains(&MoveChoice::Move(PokemonMoveIndex::M1)));
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    assert_eq!(
+        Some(&Instruction::RemoveVolatileStatus(
+            RemoveVolatileStatusInstruction {
+                side_ref: SideReference::SideTwo,
+                volatile_status: PokemonVolatileStatus::THROATCHOP,
+            }
+        )),
+        vec_of_instructions[0].instruction_list.last()
+    );
+}
+
+#[test]
+fn test_throat_chop_does_not_go_through_a_substitute() {
+    let mut state = State::default();
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::SUBSTITUTE);
+    state.side_two.substitute_health = 100;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::THROATCHOP,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+                volatile_status: PokemonVolatileStatus::THROATCHOP,
+                ..
+            })
+        )));
+    }
+}

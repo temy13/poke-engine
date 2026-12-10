@@ -496,6 +496,7 @@ impl Pokemon {
         last_used_move: &LastUsedMove,
         encored: bool,
         taunted: bool,
+        throat_chopped: bool,
         can_tera: bool,
         side_can_mega: bool,
     ) {
@@ -522,6 +523,9 @@ impl Pokemon {
                 if (self.item == Items::ASSAULTVEST || taunted)
                     && self.moves[&iter.pokemon_move_index].choice.category == MoveCategory::Status
                 {
+                    continue;
+                }
+                if throat_chopped && self.moves[&iter.pokemon_move_index].choice.flags.sound {
                     continue;
                 }
                 vec.push(MoveChoice::Move(iter.pokemon_move_index));
@@ -1222,11 +1226,16 @@ impl State {
                 .side_one
                 .volatile_statuses
                 .contains(&PokemonVolatileStatus::TAUNT);
+            let throat_chopped = self
+                .side_one
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::THROATCHOP);
             self.side_one.get_active_immutable().add_available_moves(
                 &mut s1_options,
                 &self.side_one.last_used_move,
                 encored,
                 taunted,
+                throat_chopped,
                 self.side_one.can_use_tera(),
                 self.side_one.can_use_mega(),
             );
@@ -1250,11 +1259,16 @@ impl State {
                 .side_two
                 .volatile_statuses
                 .contains(&PokemonVolatileStatus::TAUNT);
+            let throat_chopped = self
+                .side_two
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::THROATCHOP);
             self.side_two.get_active_immutable().add_available_moves(
                 &mut s2_options,
                 &self.side_two.last_used_move,
                 encored,
                 taunted,
+                throat_chopped,
                 self.side_two.can_use_tera(),
                 self.side_two.can_use_mega(),
             );
@@ -1339,11 +1353,16 @@ impl State {
                 .side_one
                 .volatile_statuses
                 .contains(&PokemonVolatileStatus::TAUNT);
+            let throat_chopped = self
+                .side_one
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::THROATCHOP);
             self.side_one.get_active_immutable().add_available_moves(
                 &mut side_one_options,
                 &self.side_one.last_used_move,
                 encored,
                 taunted,
+                throat_chopped,
                 self.side_one.can_use_tera(),
                 self.side_one.can_use_mega(),
             );
@@ -1369,11 +1388,16 @@ impl State {
                 .side_two
                 .volatile_statuses
                 .contains(&PokemonVolatileStatus::TAUNT);
+            let throat_chopped = self
+                .side_two
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::THROATCHOP);
             self.side_two.get_active_immutable().add_available_moves(
                 &mut side_two_options,
                 &self.side_two.last_used_move,
                 encored,
                 taunted,
+                throat_chopped,
                 self.side_two.can_use_tera(),
                 self.side_two.can_use_mega(),
             );

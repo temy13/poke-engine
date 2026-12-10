@@ -2650,6 +2650,18 @@ pub fn generate_instructions_from_move(
         return;
     }
 
+    // a Throat Chop taken earlier in the turn stops a sound move
+    if choice.flags.sound
+        && state
+            .get_side_immutable(&attacking_side)
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::THROATCHOP)
+    {
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        final_instructions.push(incoming_instructions);
+        return;
+    }
+
     // Alluring Voice confuses and Burning Jealousy burns a target whose stats rose this turn
     if matches!(
         choice.move_id,
@@ -5336,8 +5348,39 @@ pub fn generate_instructions_from_move_pair(
     if turn_ends {
         cud_chew_at_end_of_turn(state, &mut branches);
         harvest_at_end_of_turn(state, &mut branches);
+        throat_chop_at_end_of_turn(state, &mut branches);
     }
     branches
+}
+
+/// Throat Chop lasts the rest of the turn it hits in and all of the next: it ends at the end of a
+/// turn it was not taken in. A second Throat Chop while it lasts does not restart it.
+fn throat_chop_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructions>) {
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let taken = Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+            side_ref,
+            volatile_status: PokemonVolatileStatus::THROATCHOP,
+        });
+        for branch in branches.iter_mut() {
+            state.apply_instructions(&branch.instruction_list);
+            let ends = state
+                .get_side_immutable(&side_ref)
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::THROATCHOP)
+                && !branch.instruction_list.contains(&taken);
+            state.reverse_instructions(&branch.instruction_list);
+            if ends {
+                branch
+                    .instruction_list
+                    .push(Instruction::RemoveVolatileStatus(
+                        RemoveVolatileStatusInstruction {
+                            side_ref,
+                            volatile_status: PokemonVolatileStatus::THROATCHOP,
+                        },
+                    ));
+            }
+        }
+    }
 }
 
 /// Cud Chew eats a Berry again at the end of the turn after the one it was eaten in. A Berry eaten
