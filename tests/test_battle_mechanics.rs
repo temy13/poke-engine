@@ -25717,3 +25717,70 @@ fn test_parental_bond_second_hit_knocks_out_through_a_focus_sash() {
         assert_eq!(20, dealt, "{:?}", branch.instruction_list);
     }
 }
+
+fn damage_to_side_two(branch: &StateInstructions) -> Vec<i16> {
+    branch
+        .instruction_list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => Some(d.damage_amount),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn test_parental_bond_first_hit_breaks_a_substitute_and_the_second_hits_at_a_quarter() {
+    let mut no_sub = State::default();
+    no_sub.side_two.get_active().hp = 500;
+    no_sub.side_two.get_active().maxhp = 500;
+    let full_hit = damage_to_side_two(
+        &set_moves_on_pkmn_and_call_generate_instructions(
+            &mut no_sub,
+            Choices::TACKLE,
+            Choices::SPLASH,
+        )[0],
+    )[0];
+
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PARENTALBOND;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::SUBSTITUTE);
+    state.side_two.substitute_health = 1;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let second_hit = damage_to_side_two(&vec_of_instructions[0]);
+    assert_eq!(1, second_hit.len(), "{:?}", vec_of_instructions[0]);
+    let fraction = if cfg!(feature = "gen6") { 0.5 } else { 0.25 };
+    assert!(
+        (second_hit[0] as f32 - full_hit as f32 * fraction).abs() <= 2.0,
+        "{} vs {}",
+        second_hit[0],
+        full_hit
+    );
+}
+
+#[test]
+fn test_parental_bond_seismic_toss_hits_twice_for_its_full_amount() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PARENTALBOND;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SEISMICTOSS,
+        Choices::SPLASH,
+    );
+    let level = state.side_one.get_active().level as i16;
+    assert_eq!(
+        vec![level, level],
+        damage_to_side_two(&vec_of_instructions[0])
+    );
+}

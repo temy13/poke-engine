@@ -34,10 +34,10 @@ pub const WEATHER_ABILITY_TURNS: i8 = -1;
 pub const WEATHER_ABILITY_TURNS: i8 = 5;
 
 #[cfg(feature = "gen6")]
-const PARENTAL_BOND_MULTIPLIER: f32 = 1.5;
+pub const PARENTAL_BOND_MULTIPLIER: f32 = 1.5;
 
 #[cfg(not(feature = "gen6"))]
-const PARENTAL_BOND_MULTIPLIER: f32 = 1.25;
+pub const PARENTAL_BOND_MULTIPLIER: f32 = 1.25;
 
 #[cfg(not(feature = "champions"))]
 const TOXIC_BOOST_MULTIPLIER: f32 = 1.5;
@@ -2192,9 +2192,8 @@ pub fn ability_modify_attack_being_used(
                 attacker_choice.base_power *= 2.0;
             }
         }
-        // The two hits (the second at a quarter of the first, half in gen 6) are dealt as two equal
-        // halves of their total. The HP left is the same through a Focus Sash or Sturdy, since the
-        // second hit finishes what the first leaves at 1 HP.
+        // The two hits (the second at a quarter of the first, half in gen 6) are calculated as two
+        // equal halves of their total; run_move splits them back into the first and second hit.
         Abilities::PARENTALBOND if parental_bond_applies(attacker_choice) => {
             attacker_choice.base_power *= PARENTAL_BOND_MULTIPLIER / 2.0;
             attacker_choice.hits_twice = true;

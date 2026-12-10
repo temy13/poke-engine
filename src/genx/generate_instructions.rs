@@ -2,7 +2,7 @@ use super::abilities::{
     ability_after_damage_hit, ability_before_move, ability_end_of_turn, ability_late_end_of_turn,
     ability_modify_attack_against, ability_modify_attack_being_used, ability_on_switch_in,
     ability_on_switch_out, disguise_absorbs_hit, ignores_target_ability,
-    targets_the_opposing_pokemon, Abilities,
+    targets_the_opposing_pokemon, Abilities, PARENTAL_BOND_MULTIPLIER,
 };
 use super::choice_effects::{
     charge_choice_to_volatile, choice_after_damage_hit, choice_before_move, choice_hazard_clear,
@@ -2876,6 +2876,7 @@ fn hit_with_damage_times(
             hit_count,
             does_damage,
             regular_damage,
+            choice.hits_twice && fixed_damage.is_none(),
             choice,
             defender_choice,
             final_instructions,
@@ -2894,6 +2895,7 @@ fn hit_with_damage_times(
                 hit_count,
                 does_damage,
                 branch_damage,
+                choice.hits_twice && fixed_damage.is_none(),
                 choice,
                 defender_choice,
                 final_instructions,
@@ -4240,6 +4242,8 @@ fn run_move(
     hit_count: i8,
     does_damage: bool,
     damage_amount: i16,
+    // Parental Bond's two hits were calculated as equal halves; a fixed amount is dealt by both
+    split_parental_bond: bool,
     choice: &mut Choice,
     defender_choice: &Choice,
     final_instructions: &mut Vec<StateInstructions>,
@@ -4253,12 +4257,23 @@ fn run_move(
         .get_active_immutable()
         .hp;
     let mut hit_sub = false;
-    for _ in 0..hit_count {
+    for hit in 0..hit_count {
+        // Parental Bond's damage is two equal halves; its first hit is the full-power one
+        let hit_damage = if split_parental_bond {
+            let first_hit = (2.0 * damage_amount as f32 / PARENTAL_BOND_MULTIPLIER) as i16;
+            if hit == 0 {
+                first_hit
+            } else {
+                2 * damage_amount - first_hit
+            }
+        } else {
+            damage_amount
+        };
         if does_damage && !disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
             hit_sub = generate_instructions_from_damage(
                 state,
                 choice,
-                damage_amount,
+                hit_damage,
                 &attacking_side,
                 &mut instructions,
             );
