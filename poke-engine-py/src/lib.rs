@@ -373,6 +373,7 @@ pub struct PyVolatileStatusDurations {
     pub taunt: i8,
     pub yawn: i8,
     pub disable: i8,
+    pub times_attacked: i8,
 }
 
 impl From<VolatileStatusDurations> for PyVolatileStatusDurations {
@@ -385,6 +386,7 @@ impl From<VolatileStatusDurations> for PyVolatileStatusDurations {
             taunt: other.taunt,
             yawn: other.yawn,
             disable: other.disable,
+            times_attacked: other.times_attacked,
         }
     }
 }
@@ -399,6 +401,7 @@ impl Into<VolatileStatusDurations> for PyVolatileStatusDurations {
             taunt: self.taunt,
             yawn: self.yawn,
             disable: self.disable,
+            times_attacked: self.times_attacked,
         }
     }
 }
@@ -414,6 +417,7 @@ impl PyVolatileStatusDurations {
         taunt=0,
         yawn=0,
         disable=0,
+        times_attacked=0,
     ))]
     fn new(
         confusion: i8,
@@ -423,6 +427,7 @@ impl PyVolatileStatusDurations {
         taunt: i8,
         yawn: i8,
         disable: i8,
+        times_attacked: i8,
     ) -> PyVolatileStatusDurations {
         PyVolatileStatusDurations {
             confusion,
@@ -432,6 +437,7 @@ impl PyVolatileStatusDurations {
             taunt,
             yawn,
             disable,
+            times_attacked,
         }
     }
 }

@@ -267,6 +267,8 @@ define_enum_with_from_str! {
         TRAPPED,
         TRANSFORM,
         CUDCHEW,
+        // a counter, kept in the volatile status durations, of the hits taken since switching in
+        TIMESATTACKED,
     },
     default = NONE
 }
@@ -1530,6 +1532,18 @@ impl State {
 
         // Clean up by re-setting the volatile statuses
         side.volatile_statuses = volatile_statuses;
+
+        // the hits Rage Fist counts start again from a switch-in, unless passed by Baton Pass
+        if side.volatile_status_durations.times_attacked != 0 && !baton_passing {
+            instructions.push(Instruction::ChangeVolatileStatusDuration(
+                ChangeVolatileStatusDurationInstruction {
+                    side_ref: *side_ref,
+                    volatile_status: PokemonVolatileStatus::TIMESATTACKED,
+                    amount: -side.volatile_status_durations.times_attacked,
+                },
+            ));
+            side.volatile_status_durations.times_attacked = 0;
+        }
     }
 
     pub fn terrain_is_active(&self, terrain: &Terrain) -> bool {

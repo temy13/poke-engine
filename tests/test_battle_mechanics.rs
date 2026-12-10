@@ -27364,3 +27364,35 @@ fn test_a_gem_and_a_resist_berry_are_kept_when_the_move_misses() {
             .any(|i| matches!(i, Instruction::ChangeItem(_))));
     }
 }
+
+#[test]
+fn test_rage_fist_gains_power_from_a_hit_taken_earlier_in_the_turn() {
+    let damage_to_side_two = |hit_first: bool| {
+        let mut state = State::default();
+        state.side_one.get_active().hp = 300;
+        state.side_one.get_active().maxhp = 300;
+        state.side_two.get_active().hp = 300;
+        state.side_two.get_active().maxhp = 300;
+        state.side_two.get_active().types = (PokemonType::PSYCHIC, PokemonType::TYPELESS);
+        state.side_one.get_active().speed = if hit_first { 50 } else { 150 };
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::RAGEFIST,
+            Choices::TACKLE,
+        );
+        vec_of_instructions[0]
+            .instruction_list
+            .iter()
+            .filter_map(|i| match i {
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideTwo,
+                    damage_amount,
+                }) => Some(*damage_amount),
+                _ => None,
+            })
+            .sum::<i16>()
+    };
+    let unhit = damage_to_side_two(false);
+    let hit = damage_to_side_two(true);
+    assert!(hit as f32 > unhit as f32 * 1.8, "{} {}", hit, unhit);
+}

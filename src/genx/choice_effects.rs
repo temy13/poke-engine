@@ -610,6 +610,10 @@ pub fn modify_choice(
             }
         }
 
+        Choices::RAGEFIST => {
+            attacker_choice.base_power =
+                50.0 + 50.0 * attacking_side.volatile_status_durations.times_attacked as f32;
+        }
         // a Gem is used up before the damage is calculated
         Choices::ACROBATICS => {
             if attacking_side.get_active_immutable().item == Items::NONE || attacker_choice.uses_gem

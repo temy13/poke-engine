@@ -1675,6 +1675,35 @@ fn set_damage_dealt(
     }
 }
 
+/// Rage Fist gains 50 base power, up to 350, for each hit its user has taken since switching in.
+/// Only a Pokemon that knows it counts them, to keep the count out of every other state.
+fn count_hit_for_rage_fist(
+    state: &mut State,
+    hit_side_ref: &SideReference,
+    damage: i16,
+    instructions: &mut StateInstructions,
+) {
+    let side = state.get_side(hit_side_ref);
+    let knows_rage_fist = side
+        .get_active_immutable()
+        .moves
+        .into_iter()
+        .any(|m| m.id == Choices::RAGEFIST);
+    if damage <= 0 || !knows_rage_fist || side.volatile_status_durations.times_attacked >= 6 {
+        return;
+    }
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeVolatileStatusDuration(
+            ChangeVolatileStatusDurationInstruction {
+                side_ref: *hit_side_ref,
+                volatile_status: PokemonVolatileStatus::TIMESATTACKED,
+                amount: 1,
+            },
+        ));
+    side.volatile_status_durations.times_attacked += 1;
+}
+
 fn generate_instructions_from_damage(
     mut state: &mut State,
     choice: &mut Choice,
@@ -1688,6 +1717,12 @@ fn generate_instructions_from_damage(
             - dig/dive/bounce/fly volatilestatus
     */
     let mut hit_sub = false;
+    count_hit_for_rage_fist(
+        state,
+        &attacking_side_ref.get_other_side(),
+        calculated_damage,
+        incoming_instructions,
+    );
     let attacking_side = state.get_side(attacking_side_ref);
     let attacking_pokemon = attacking_side.get_active();
 
