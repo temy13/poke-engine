@@ -25495,3 +25495,27 @@ fn test_sheer_force_skips_life_orb_recoil_on_a_move_with_added_effects() {
     });
     assert!(recoil);
 }
+
+#[test]
+fn test_shed_tail_costs_half_of_max_hp_rounded_up() {
+    let mut state = State::default();
+    state.side_one.get_active().hp = 177;
+    state.side_one.get_active().maxhp = 177;
+    state.side_one.get_active().item = Items::SITRUSBERRY;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SHEDTAIL,
+        Choices::SPLASH,
+    );
+    let list = &vec_of_instructions[0].instruction_list;
+    assert!(list.contains(&Instruction::Damage(DamageInstruction {
+        side_ref: SideReference::SideOne,
+        damage_amount: 89,
+    })));
+    assert!(
+        list.contains(&Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: SideReference::SideOne,
+            item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
+        }))
+    );
+}
