@@ -3046,10 +3046,24 @@ fn hit_with_damage_times(
             let ((average_non_kill_damage, _), (_, num_kill_rolls)) =
                 split_damage_rolls(max_damage_dealt, kill_damage_per_hit);
 
-            let crit_rate = crit_chance(attacker_side, defender_active, choice);
-
+            // each hit of a multi-hit move rolls its own damage and its own crit
+            let hit_crit_rate = crit_chance(attacker_side, defender_active, choice);
+            let (crit_rate, kill_chance) = if hit_count == 1 {
+                (hit_crit_rate, num_kill_rolls as f32 / 16.0)
+            } else {
+                (
+                    1.0 - (1.0 - hit_crit_rate).powi(hit_count as i32),
+                    independent_kill_chance(
+                        max_damage_dealt,
+                        defender_active.hp,
+                        hit_count,
+                        choice.hits_twice && fixed_damage.is_none(),
+                        weak_armor_defense(state, choice, &attacking_side),
+                    ),
+                )
+            };
             // the chance of a branch is the chance of the roll killing + the chance of a crit
-            let branch_chance = ((1.0 - crit_rate) * (num_kill_rolls as f32 / 16.0)) + crit_rate;
+            let branch_chance = ((1.0 - crit_rate) * kill_chance) + crit_rate;
 
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(branch_chance);
@@ -3207,6 +3221,39 @@ fn damage_of_hit(
     #[cfg(not(feature = "gen5"))]
     let hit_damage = hit_damage.max(1);
     hit_damage
+}
+
+/// The chance that `hit_count` hits, each with its own one of the 16 rolls of `max_damage`, take
+/// `hp` together
+fn independent_kill_chance(
+    max_damage: i16,
+    hp: i16,
+    hit_count: i8,
+    split_parental_bond: bool,
+    weak_armor: Option<(i16, i8)>,
+) -> f32 {
+    let increment = max_damage as f32 * 0.01;
+    let rolls: Vec<i16> = (0..16)
+        .map(|i| (max_damage as f32 * 0.85 + increment * i as f32) as i16)
+        .collect();
+    let hp = hp.max(0) as usize;
+    // chances of each total so far, a total of `hp` or more kept at `hp`
+    let mut totals = vec![0.0f64; hp + 1];
+    totals[0] = 1.0;
+    for hit in 0..hit_count {
+        let mut next = vec![0.0f64; hp + 1];
+        for (total, chance) in totals.iter().enumerate() {
+            if *chance == 0.0 {
+                continue;
+            }
+            for roll in rolls.iter() {
+                let dealt = damage_of_hit(*roll, hit, split_parental_bond, weak_armor).max(0);
+                next[(total + dealt as usize).min(hp)] += chance / 16.0;
+            }
+        }
+        totals = next;
+    }
+    totals[hp] as f32
 }
 
 /// The least per-hit damage whose `hit_count` hits together take `hp`
@@ -5931,6 +5978,12 @@ mod tests {
         Move, PokemonBoostableStat, PokemonIndex, PokemonMoveIndex, PokemonSideCondition,
         PokemonStatus, SideReference, State,
     };
+
+    #[test]
+    fn test_each_hit_rolls_its_own_damage_for_the_knock_out_chance() {
+        // only the top roll on both hits reaches 200
+        assert_eq!(1.0 / 256.0, independent_kill_chance(100, 200, 2, false, None));
+    }
 
     #[test]
     fn test_drag_move_as_second_move_exits_early_if_opponent_used_drag_move() {
