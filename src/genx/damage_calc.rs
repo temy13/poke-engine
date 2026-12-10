@@ -296,12 +296,9 @@ fn volatile_status_modifier(choice: &Choice, attacking_side: &Side, defending_si
     if def.contains(&PokemonVolatileStatus::TARSHOT) && choice.move_type == PokemonType::FIRE {
         modifier *= 2.0;
     }
-    if def.contains(&PokemonVolatileStatus::PHANTOMFORCE)
-        || def.contains(&PokemonVolatileStatus::SHADOWFORCE)
-        || def.contains(&PokemonVolatileStatus::BOUNCE)
-        || def.contains(&PokemonVolatileStatus::DIG)
-        || def.contains(&PokemonVolatileStatus::DIVE)
-        || def.contains(&PokemonVolatileStatus::FLY)
+    if defending_side.active_is_semi_invulnerable()
+        && attacking_side.get_active_immutable().ability != Abilities::NOGUARD
+        && defending_side.get_active_immutable().ability != Abilities::NOGUARD
     {
         return 0.0;
     }

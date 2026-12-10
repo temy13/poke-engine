@@ -819,6 +819,18 @@ const ALL_POKEMON_INDICES: [PokemonIndex; 6] = [
 ];
 
 impl Side {
+    /// Whether the active Pokemon is out of reach in the middle of a two-turn move (Fly, Dig,
+    /// Phantom Force...): moves aimed at it fail unless either side has No Guard
+    pub fn active_is_semi_invulnerable(&self) -> bool {
+        let volatiles = &self.volatile_statuses;
+        volatiles.contains(&PokemonVolatileStatus::PHANTOMFORCE)
+            || volatiles.contains(&PokemonVolatileStatus::SHADOWFORCE)
+            || volatiles.contains(&PokemonVolatileStatus::BOUNCE)
+            || volatiles.contains(&PokemonVolatileStatus::DIG)
+            || volatiles.contains(&PokemonVolatileStatus::DIVE)
+            || volatiles.contains(&PokemonVolatileStatus::FLY)
+    }
+
     // generates BSS team preview options
     // BSS is a 6v6 game at team preview, but only 3v3 in battle.
     // This should generate all 60 options for both sides using MoveChoice::TeamPreview.

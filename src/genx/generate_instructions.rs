@@ -1,7 +1,7 @@
 use super::abilities::{
     ability_after_damage_hit, ability_before_move, ability_end_of_turn, ability_late_end_of_turn,
     ability_modify_attack_against, ability_modify_attack_being_used, ability_on_switch_in,
-    ability_on_switch_out, disguise_absorbs_hit, Abilities,
+    ability_on_switch_out, disguise_absorbs_hit, targets_the_opposing_pokemon, Abilities,
 };
 use super::choice_effects::{
     charge_choice_to_volatile, choice_after_damage_hit, choice_before_move, choice_hazard_clear,
@@ -1894,6 +1894,15 @@ fn before_move(
                 volatile_status: charge_volatile_status,
             });
         }
+    }
+
+    if choice.category == MoveCategory::Status
+        && targets_the_opposing_pokemon(choice)
+        && defending_side.active_is_semi_invulnerable()
+        && attacking_side.get_active_immutable().ability != Abilities::NOGUARD
+        && defending_side.get_active_immutable().ability != Abilities::NOGUARD
+    {
+        choice.remove_all_effects();
     }
 
     // modify choice if defender has protect active

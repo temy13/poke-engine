@@ -25236,3 +25236,32 @@ fn test_magic_bounce_sends_roar_back_at_its_user() {
     assert!(switches(SideReference::SideOne));
     assert!(!switches(SideReference::SideTwo));
 }
+
+#[test]
+fn test_a_status_move_fails_against_a_semi_invulnerable_target() {
+    let mut state = State::default();
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::PHANTOMFORCE);
+    let vec_of_instructions =
+        set_moves_on_pkmn_and_call_generate_instructions(&mut state, Choices::GLARE, Choices::NONE);
+    let paralyzed = vec_of_instructions.iter().any(|branch| {
+        branch
+            .instruction_list
+            .iter()
+            .any(|instruction| matches!(instruction, Instruction::ChangeStatus(_)))
+    });
+    assert!(!paralyzed);
+
+    state.side_one.get_active().ability = Abilities::NOGUARD;
+    let vec_of_instructions =
+        set_moves_on_pkmn_and_call_generate_instructions(&mut state, Choices::GLARE, Choices::NONE);
+    let paralyzed = vec_of_instructions.iter().any(|branch| {
+        branch
+            .instruction_list
+            .iter()
+            .any(|instruction| matches!(instruction, Instruction::ChangeStatus(_)))
+    });
+    assert!(paralyzed);
+}

@@ -1976,16 +1976,10 @@ pub fn ability_on_switch_in(
     }
 }
 
-/// Whether a move aims at the opposing Pokemon itself, which a Dark type is immune to when
-/// Prankster boosts it. Moves on a side or the whole field are not, though several of them carry
-/// `MoveTarget::Opponent` in the move data.
-#[cfg(any(
-    feature = "champions",
-    feature = "gen9",
-    feature = "gen8",
-    feature = "gen7"
-))]
-fn targets_the_opposing_pokemon(choice: &Choice) -> bool {
+/// Whether a move aims at the opposing Pokemon itself, as Prankster's Dark immunity and a
+/// semi-invulnerable target care about. Moves on a side or the whole field are not, though several
+/// of them carry `MoveTarget::Opponent` in the move data.
+pub fn targets_the_opposing_pokemon(choice: &Choice) -> bool {
     choice.target == MoveTarget::Opponent
         && !matches!(
             choice.move_id,
