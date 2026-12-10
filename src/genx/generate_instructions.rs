@@ -2487,6 +2487,31 @@ pub fn generate_instructions_from_move(
     } else {
         calculate_damage(state, &attacking_side, &choice, DamageRolls::Max)
     };
+    // Charge has boosted the damage above; it is used up whether the move hits or misses
+    let charge_used_up = if cfg!(any(feature = "gen9", feature = "champions")) {
+        choice.move_type == PokemonType::ELECTRIC
+    } else {
+        true
+    };
+    let attacker_side = state.get_side(&attacking_side);
+    if charge_used_up
+        && choice.move_id != Choices::CHARGE
+        && attacker_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::CHARGE)
+    {
+        attacker_side
+            .volatile_statuses
+            .remove(&PokemonVolatileStatus::CHARGE);
+        incoming_instructions
+            .instruction_list
+            .push(Instruction::RemoveVolatileStatus(
+                RemoveVolatileStatusInstruction {
+                    side_ref: attacking_side,
+                    volatile_status: PokemonVolatileStatus::CHARGE,
+                },
+            ));
+    }
     check_move_hit_or_miss(
         state,
         &choice,

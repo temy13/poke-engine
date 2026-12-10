@@ -965,6 +965,26 @@ pub fn ability_after_damage_hit(
                 state.weather.turns_remaining = turns;
             }
         }
+        Abilities::ELECTROMORPHOSIS => {
+            if damage_dealt > 0
+                && defending_pkmn.hp != 0
+                && !defending_side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::CHARGE)
+            {
+                defending_side
+                    .volatile_statuses
+                    .insert(PokemonVolatileStatus::CHARGE);
+                instructions
+                    .instruction_list
+                    .push(Instruction::ApplyVolatileStatus(
+                        ApplyVolatileStatusInstruction {
+                            side_ref: side_ref.get_other_side(),
+                            volatile_status: PokemonVolatileStatus::CHARGE,
+                        },
+                    ));
+            }
+        }
         Abilities::SEEDSOWER => {
             let turns = terrain_turns(
                 state
