@@ -3500,8 +3500,9 @@ fn hit_with_damage_times(
                 _ => None,
             };
             let attacker = attacker_side.get_active_immutable();
-            let attacker_survives_anyway = attacker.hp == attacker.maxhp
-                && (attacker.item == Items::FOCUSSASH || attacker.ability == Abilities::STURDY);
+            // a Focus Sash still splits the rolls: only those that return enough use it up
+            let attacker_survives_anyway =
+                attacker.hp == attacker.maxhp && attacker.ability == Abilities::STURDY;
             // the rolls split where any of these changes what happens: the Sitrus Berry is
             // eaten, the later Substitute or Life Orb costs too much, the returned damage knocks
             // the attacker out

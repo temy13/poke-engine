@@ -27810,6 +27810,48 @@ fn test_damage_rolls_split_where_the_targets_later_recoil_knocks_it_out() {
 }
 
 #[test]
+fn test_counter_uses_up_a_focus_sash_on_only_the_rolls_that_return_enough() {
+    // Tackle's rolls straddle 48, half of the attacker's HP
+    let mut state = State::default();
+    state.use_damage_dealt = true;
+    state.side_one.get_active().hp = 96;
+    state.side_one.get_active().maxhp = 96;
+    state.side_one.get_active().item = Items::FOCUSSASH;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::COUNTER);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let used: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list.iter().any(|i| {
+                matches!(
+                    i,
+                    Instruction::ChangeItem(ChangeItemInstruction {
+                        side_ref: SideReference::SideOne,
+                        ..
+                    })
+                )
+            })
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(used > 10.0 && used < 90.0, "{}", used);
+}
+
+#[test]
 fn test_counter_splits_its_knock_out_and_the_sitrus_berry_on_the_same_hit() {
     // Tackle's rolls straddle both 45, which takes the Counter user to half HP, and 48, which returns enough to knock out
     let mut state = State::default();
