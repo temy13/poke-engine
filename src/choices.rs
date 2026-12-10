@@ -20716,9 +20716,11 @@ fn apply_champions_modifiers(moves: &mut HashMap<Choices, Choice>) {
     moves.get_mut(&Choices::FIRSTIMPRESSION).unwrap().base_power = 100.0;
     moves.get_mut(&Choices::FISHIOUSREND).unwrap().base_power = 80.0;
     moves.get_mut(&Choices::FROSTBREATH).unwrap().accuracy = 100.0;
+    moves.get_mut(&Choices::FREEZEDRY).unwrap().secondaries = None;
     moves.get_mut(&Choices::GEARGRIND).unwrap().base_power = 60.0;
     moves.get_mut(&Choices::GEARGRIND).unwrap().accuracy = 90.0;
     moves.get_mut(&Choices::GRAVAPPLE).unwrap().base_power = 90.0;
+    moves.get_mut(&Choices::GROWTH).unwrap().move_type = PokemonType::GRASS;
     moves.get_mut(&Choices::HYPERDRILL).unwrap().base_power = 120.0;
     moves.get_mut(&Choices::INFERNALPARADE).unwrap().base_power = 65.0;
     moves.get_mut(&Choices::IRONHEAD).unwrap().secondaries = Some(vec![Secondary {
@@ -20739,6 +20741,7 @@ fn apply_champions_modifiers(moves: &mut HashMap<Choices, Choice>) {
         },
     });
     moves.get_mut(&Choices::METALSOUND).unwrap().accuracy = 100.0;
+    moves.get_mut(&Choices::METEORASSAULT).unwrap().base_power = 170.0;
     moves.get_mut(&Choices::MOONBLAST).unwrap().secondaries = Some(vec![Secondary {
         chance: 10.0,
         target: MoveTarget::Opponent,
@@ -20763,10 +20766,12 @@ fn apply_champions_modifiers(moves: &mut HashMap<Choices, Choice>) {
     }]);
     moves.get_mut(&Choices::SCREECH).unwrap().accuracy = 100.0;
     moves.get_mut(&Choices::SHADOWCLAW).unwrap().flags.slicing = true;
+    moves.get_mut(&Choices::SLASH).unwrap().base_power = 80.0;
     moves.get_mut(&Choices::SNAPTRAP).unwrap().move_type = PokemonType::STEEL;
     moves.get_mut(&Choices::SNIPESHOT).unwrap().base_power = 85.0;
     moves.get_mut(&Choices::SPIRITSHACKLE).unwrap().base_power = 90.0;
     moves.get_mut(&Choices::STEELWING).unwrap().accuracy = 100.0;
+    moves.get_mut(&Choices::SWAGGER).unwrap().accuracy = 85.0;
     moves.get_mut(&Choices::SYRUPBOMB).unwrap().accuracy = 90.0;
     moves.get_mut(&Choices::TOXICTHREAD).unwrap().boost = Some(Boost {
         target: MoveTarget::Opponent,
