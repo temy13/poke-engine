@@ -15329,6 +15329,12 @@ fn busts_disguise(instructions: &StateInstructions) -> bool {
 }
 
 #[test]
+#[cfg(any(
+    feature = "gen7",
+    feature = "gen8",
+    feature = "gen9",
+    feature = "champions"
+))]
 fn test_mimikyu_disguise_is_not_busted_by_a_miss() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::MIMIKYU;
