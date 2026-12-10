@@ -1773,7 +1773,9 @@ fn generate_instructions_from_damage(
                 // Focus Sash. They are checked in that order, and only a Focus Sash that saved its
                 // holder is used up.
                 let full_hp = defending_pokemon.maxhp == defending_pokemon.hp;
-                let sturdy = defending_pokemon.ability == Abilities::STURDY && full_hp;
+                let sturdy = defending_pokemon.ability == Abilities::STURDY
+                    && full_hp
+                    && !ignores_target_ability(attacking_pokemon, choice, &Abilities::STURDY);
                 let sash = defending_pokemon.item == Items::FOCUSSASH && full_hp;
                 if damage_dealt >= defending_pokemon.hp && (has_endure || sturdy || sash) {
                     damage_dealt -= 1;
@@ -8662,6 +8664,27 @@ mod tests {
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 49,
+            })],
+        }];
+        assert_eq!(
+            earthquake_against_side_two(&mut state),
+            expected_instructions
+        );
+    }
+
+    #[test]
+    fn test_mold_breaker_knocks_out_through_sturdy() {
+        let mut state: State = State::default();
+        state.side_one.get_active().ability = Abilities::MOLDBREAKER;
+        state.side_two.get_active().ability = Abilities::STURDY;
+        state.side_two.get_active().hp = 50;
+        state.side_two.get_active().maxhp = 50;
+
+        let expected_instructions = vec![StateInstructions {
+            percentage: 100.0,
+            instruction_list: vec![Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 50,
             })],
         }];
         assert_eq!(
