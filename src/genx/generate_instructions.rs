@@ -1242,6 +1242,30 @@ fn get_instructions_from_boosts(
 
 /// The 16 damage rolls of a hit split at `threshold`: (average, count) of the rolls below it, then
 /// of the rolls at or above it. An average is 0 when its side has no rolls.
+/// The HP the target pays after this hit, when it moves later in the turn: for a Substitute, or
+/// for its Life Orb
+fn later_self_cost(defender_side: &Side, choice: &Choice, defender_choice: &Choice) -> i16 {
+    let defender = defender_side.get_active_immutable();
+    if !choice.first_move {
+        0
+    } else if defender_choice.move_id == Choices::SUBSTITUTE
+        && !defender_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SUBSTITUTE)
+    {
+        defender.maxhp / 4
+    } else if defender.item == Items::LIFEORB
+        && defender_choice.category != MoveCategory::Status
+        && defender_choice.category != MoveCategory::Switch
+        && defender.ability != Abilities::MAGICGUARD
+        && defender.ability != Abilities::SHEERFORCE
+    {
+        defender.maxhp / 10
+    } else {
+        0
+    }
+}
+
 fn split_damage_rolls(max_damage: i16, threshold: i16) -> ((i16, i16), (i16, i16)) {
     let increment = max_damage as f32 * 0.01;
     let mut damage = max_damage as f32 * 0.85;
@@ -3247,7 +3271,7 @@ fn hit_with_damage_times(
             && max_damage_dealt >= kill_damage_per_hit
             && min_damage_dealt < kill_damage_per_hit
         {
-            let ((average_non_kill_damage, _), (_, num_kill_rolls)) =
+            let ((average_non_kill_damage, num_non_kill_rolls), (_, num_kill_rolls)) =
                 split_damage_rolls(max_damage_dealt, kill_damage_per_hit);
 
             let crit_rate = crit_chance(attacker_side, defender_active, choice);
@@ -3271,6 +3295,24 @@ fn hit_with_damage_times(
 
             incoming_instructions.update_percentage(1.0 - branch_chance);
             regular_damage = average_non_kill_damage;
+
+            // of the rolls that do not knock out, those that leave too little HP for the target's
+            // later Substitute or Life Orb are their own branch
+            let cost = later_self_cost(defender_side, choice, defender_choice);
+            let ((paying_damage, num_paying), _) =
+                split_damage_rolls(max_damage_dealt, defender_active.hp - cost);
+            let num_short = num_non_kill_rolls - num_paying;
+            if hit_count == 1 && cost > 0 && num_paying > 0 && num_short > 0 {
+                let short_damage = ((average_non_kill_damage as i32 * num_non_kill_rolls as i32
+                    - paying_damage as i32 * num_paying as i32)
+                    / num_short as i32) as i16;
+                let mut short_ins = incoming_instructions.clone();
+                short_ins.update_percentage(num_short as f32 / num_non_kill_rolls as f32);
+                branches.push((short_ins, short_damage));
+                incoming_instructions
+                    .update_percentage(num_paying as f32 / num_non_kill_rolls as f32);
+                regular_damage = paying_damage;
+            }
         } else if branch_on_damage && max_damage_dealt < kill_damage_per_hit {
             // each hit rolls its own crit: the branch is the hits with at least one, taken as one
             // crit and the rest regular hits
@@ -3318,24 +3360,7 @@ fn hit_with_damage_times(
 
             // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
             // the HP it pays after this hit for a Substitute or for its Life Orb
-            let later_self_cost = if !choice.first_move {
-                0
-            } else if defender_choice.move_id == Choices::SUBSTITUTE
-                && !defender_side
-                    .volatile_statuses
-                    .contains(&PokemonVolatileStatus::SUBSTITUTE)
-            {
-                defender_active.maxhp / 4
-            } else if defender_active.item == Items::LIFEORB
-                && defender_choice.category != MoveCategory::Status
-                && defender_choice.category != MoveCategory::Switch
-                && defender_active.ability != Abilities::MAGICGUARD
-                && defender_active.ability != Abilities::SHEERFORCE
-            {
-                defender_active.maxhp / 10
-            } else {
-                0
-            };
+            let later_self_cost = later_self_cost(defender_side, choice, defender_choice);
             let sitrus_threshold = defender_active.hp - defender_active.maxhp / 2 - later_self_cost;
             let eats_sitrus = hit_count == 1
                 && defender_active.item == Items::SITRUSBERRY

@@ -27793,3 +27793,53 @@ fn test_dry_skin_and_solar_power_take_an_eighth_in_sun_even_at_full_hp() {
             })));
     }
 }
+
+#[test]
+fn test_a_later_life_orb_splits_the_rolls_that_do_not_knock_out() {
+    // Tackle's rolls straddle both 90 (leaving the 10 HP the Life Orb takes) and 100 (a knock out)
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().item = Items::LIFEORB;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state.side_one.get_active().attack = 200;
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let survived: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            let mut after = state.clone();
+            after.apply_instructions(&b.instruction_list);
+            after.side_two.get_active().hp > 0
+        })
+        .map(|b| b.percentage)
+        .sum();
+    let knocked_out_by_tackle: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .contains(&Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideTwo,
+                    damage_amount: 100,
+                }))
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(knocked_out_by_tackle > 0.0, "{:?}", vec_of_instructions);
+    assert!(
+        survived > 5.0 && survived < 95.0 - knocked_out_by_tackle,
+        "{} {}",
+        survived,
+        knocked_out_by_tackle
+    );
+}
