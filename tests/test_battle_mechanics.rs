@@ -25303,3 +25303,30 @@ fn test_mega_sol_fires_solar_beam_without_charging() {
     });
     assert!(hit);
 }
+
+#[test]
+fn test_cheek_pouch_heals_a_third_after_eating_a_berry() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::CHEEKPOUCH;
+    state.side_one.get_active().item = Items::SITRUSBERRY;
+    state.side_one.get_active().hp = 30;
+    assert_single_outcome(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+        vec![
+            Instruction::Heal(HealInstruction {
+                side_ref: SideReference::SideOne,
+                heal_amount: 25,
+            }),
+            Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
+            }),
+            Instruction::Heal(HealInstruction {
+                side_ref: SideReference::SideOne,
+                heal_amount: 33,
+            }),
+        ],
+    );
+}

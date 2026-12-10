@@ -339,6 +339,23 @@ pub fn get_choice_move_disable_instructions(
     moves_to_disable
 }
 
+/// Cheek Pouch restores a third of its holder's HP whenever it eats a Berry
+fn cheek_pouch(side_ref: &SideReference, pkmn: &mut Pokemon, instructions: &mut StateInstructions) {
+    if pkmn.ability != Abilities::CHEEKPOUCH || pkmn.hp == 0 {
+        return;
+    }
+    let heal_amount = cmp::min(pkmn.maxhp / 3, pkmn.maxhp - pkmn.hp);
+    if heal_amount > 0 {
+        instructions
+            .instruction_list
+            .push(Instruction::Heal(HealInstruction {
+                side_ref: *side_ref,
+                heal_amount,
+            }));
+        pkmn.hp += heal_amount;
+    }
+}
+
 fn damage_reduction_berry(
     defending_pkmn: &mut Pokemon,
     attacking_side_ref: &SideReference,
@@ -358,6 +375,11 @@ fn damage_reduction_berry(
             }));
         defending_pkmn.item = Items::NONE;
         choice.base_power /= 2.0;
+        cheek_pouch(
+            &attacking_side_ref.get_other_side(),
+            defending_pkmn,
+            instructions,
+        );
     }
 }
 
@@ -421,6 +443,7 @@ fn lum_berry(
             item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
         }));
     active_pkmn.item = Items::NONE;
+    cheek_pouch(side_ref, active_pkmn, instructions);
 }
 
 /// Big Root's boost to HP drained by moves and Leech Seed
@@ -745,6 +768,7 @@ pub fn sitrus_berry(
             item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
         }));
     active_pkmn.item = Items::NONE;
+    cheek_pouch(side_ref, active_pkmn, instructions);
 }
 
 // A single-status-cure berry (Cheri/Chesto/Aspear/Pecha/Rawst): consume the berry and
@@ -766,6 +790,7 @@ fn status_cure_berry(
         }));
     active_pkmn.item = Items::NONE;
     add_remove_status_instructions(instructions, active_index, *side_ref, attacking_side);
+    cheek_pouch(side_ref, attacking_side.get_active(), instructions);
 }
 
 fn boost_berry(
@@ -790,6 +815,7 @@ fn boost_berry(
             item_change: Items::NONE as i16 - attacker.item as i16,
         }));
     attacker.item = Items::NONE;
+    cheek_pouch(side_ref, attacker, instructions);
 }
 
 /// Eats the held Berry whatever the holder's HP, as Stuff Cheeks does: a Berry with no use now
@@ -840,6 +866,7 @@ pub fn eat_held_berry(
                     item_change: Items::NONE as i16 - berry as i16,
                 }));
             active_pkmn.item = Items::NONE;
+            cheek_pouch(side_ref, active_pkmn, instructions);
         }
     }
 }
