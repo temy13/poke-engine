@@ -1,7 +1,9 @@
 use super::abilities::{ignores_target_ability, Abilities};
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
-use super::items::{get_choice_move_disable_instructions, terrain_turns, weather_turns, Items};
+use super::items::{
+    fling_base_power, get_choice_move_disable_instructions, terrain_turns, weather_turns, Items,
+};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
@@ -1295,6 +1297,39 @@ pub fn choice_special_effect(
 ) {
     let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
     match choice.move_id {
+        Choices::FLING => {
+            let attacker = attacking_side.get_active();
+            let base_power = fling_base_power(attacker.item);
+            if base_power == 0.0 || attacker.ability == Abilities::KLUTZ {
+                choice.remove_all_effects();
+                return;
+            }
+            choice.base_power = base_power;
+            // A flung Berry is eaten by the target and a flung White or Mental Herb takes effect on
+            // it; neither is modelled, only the damage
+            let effect = match attacker.item {
+                Items::FLAMEORB => Some(Effect::Status(PokemonStatus::BURN)),
+                Items::LIGHTBALL => Some(Effect::Status(PokemonStatus::PARALYZE)),
+                Items::POISONBARB => Some(Effect::Status(PokemonStatus::POISON)),
+                Items::TOXICORB => Some(Effect::Status(PokemonStatus::TOXIC)),
+                Items::KINGSROCK => Some(Effect::VolatileStatus(PokemonVolatileStatus::FLINCH)),
+                _ => None,
+            };
+            if let Some(effect) = effect {
+                choice.add_or_create_secondaries(Secondary {
+                    chance: 100.0,
+                    target: MoveTarget::Opponent,
+                    effect,
+                });
+            }
+            instructions
+                .instruction_list
+                .push(Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: *attacking_side_ref,
+                    item_change: Items::NONE as i16 - attacker.item as i16,
+                }));
+            attacker.item = Items::NONE;
+        }
         Choices::BELLYDRUM => {
             let boost_amount = 6 - attacking_side.attack_boost;
             let attacker = attacking_side.get_active();

@@ -426,6 +426,252 @@ fn lum_berry(
     active_pkmn.item = Items::NONE;
 }
 
+/// Fling's base power with this item held; 0 for an item that cannot be flung
+pub fn fling_base_power(item: Items) -> f32 {
+    match item {
+        Items::AIRBALLOON
+        | Items::BABIRIBERRY
+        | Items::CHARTIBERRY
+        | Items::CHILANBERRY
+        | Items::CHOICEBAND
+        | Items::CHOICESPECS
+        | Items::CHOICESCARF
+        | Items::CHOPLEBERRY
+        | Items::COBABERRY
+        | Items::COLBURBERRY
+        | Items::CUSTAPBERRY
+        | Items::ELECTRICSEED
+        | Items::EXPERTBELT
+        | Items::FAIRYFEATHER
+        | Items::GRASSYSEED
+        | Items::HABANBERRY
+        | Items::KASIBBERRY
+        | Items::KEBIABERRY
+        | Items::LEFTOVERS
+        | Items::MISTYSEED
+        | Items::MUSCLEBAND
+        | Items::OCCABERRY
+        | Items::ODDINCENSE
+        | Items::PASSHOBERRY
+        | Items::PAYAPABERRY
+        | Items::POWERHERB
+        | Items::PSYCHICSEED
+        | Items::RINDOBERRY
+        | Items::ROSELIBERRY
+        | Items::SEAINCENSE
+        | Items::SHUCABERRY
+        | Items::SILKSCARF
+        | Items::SILVERPOWDER
+        | Items::SOFTSAND
+        | Items::TANGABERRY
+        | Items::METALPOWDER
+        | Items::WACANBERRY
+        | Items::WAVEINCENSE
+        | Items::WISEGLASSES
+        | Items::SHEDSHELL
+        | Items::YACHEBERRY
+        | Items::FOCUSSASH
+        | Items::ASPEARBERRY
+        | Items::CHERIBERRY
+        | Items::CHESTOBERRY
+        | Items::LUMBERRY
+        | Items::PECHABERRY
+        | Items::RAWSTBERRY
+        | Items::SITRUSBERRY
+        | Items::PETAYABERRY
+        | Items::SALACBERRY
+        | Items::LIECHIBERRY
+        | Items::WIDELENS
+        | Items::WHITEHERB
+        | Items::BIGROOT
+        | Items::BRIGHTPOWDER
+        | Items::MENTALHERB
+        | Items::REDCARD
+        | Items::SMOOTHROCK => 10.0,
+        Items::ABSORBBULB
+        | Items::ADRENALINEORB
+        | Items::BLACKBELT
+        | Items::BLACKSLUDGE
+        | Items::BLACKGLASSES
+        | Items::BOOSTERENERGY
+        | Items::CELLBATTERY
+        | Items::CHARCOAL
+        | Items::COVERTCLOAK
+        | Items::DRAGONSCALE
+        | Items::FLAMEORB
+        | Items::LIFEORB
+        | Items::METALCOAT
+        | Items::MYSTICWATER
+        | Items::NEVERMELTICE
+        | Items::PUNCHINGGLOVE
+        | Items::SPELLTAG
+        | Items::MIRACLESEED
+        | Items::SHELLBELL
+        | Items::SOULDEW
+        | Items::THROATSPRAY
+        | Items::TOXICORB
+        | Items::TWISTEDSPOON
+        | Items::MAGNET
+        | Items::CLEARAMULET
+        | Items::PROTECTIVEPADS
+        | Items::LIGHTBALL
+        | Items::LOADEDDICE
+        | Items::EJECTBUTTON
+        | Items::KINGSROCK
+        | Items::LIGHTCLAY
+        | Items::SCOPELENS => 30.0,
+        Items::EVIOLITE | Items::ICYROCK => 40.0,
+        Items::SHARPBEAK
+        | Items::BUGMEMORY
+        | Items::FIGHTINGMEMORY
+        | Items::GHOSTMEMORY
+        | Items::PSYCHICMEMORY
+        | Items::FLYINGMEMORY
+        | Items::STEELMEMORY
+        | Items::ICEMEMORY
+        | Items::POISONMEMORY
+        | Items::FIREMEMORY
+        | Items::DRAGONMEMORY
+        | Items::GROUNDMEMORY
+        | Items::WATERMEMORY
+        | Items::DARKMEMORY
+        | Items::ROCKMEMORY
+        | Items::GRASSMEMORY
+        | Items::FAIRYMEMORY
+        | Items::ELECTRICMEMORY => 50.0,
+        Items::ADAMANTORB
+        | Items::LUSTROUSORB
+        | Items::ROCKYHELMET
+        | Items::GRISEOUSORB
+        | Items::WELLSPRINGMASK
+        | Items::HEARTHFLAMEMASK
+        | Items::CORNERSTONEMASK
+        | Items::DAMPROCK
+        | Items::HEATROCK
+        | Items::LEEK
+        | Items::TERRAINEXTENDER => 60.0,
+        Items::DRAGONFANG | Items::POISONBARB => 70.0,
+        Items::ASSAULTVEST
+        | Items::WEAKNESSPOLICY
+        | Items::BLUNDERPOLICY
+        | Items::HEAVYDUTYBOOTS
+        | Items::VENUSAURITE
+        | Items::CHARIZARDITEX
+        | Items::CHARIZARDITEY
+        | Items::BLASTOISINITE
+        | Items::BEEDRILLITE
+        | Items::PIDGEOTITE
+        | Items::ALAKAZITE
+        | Items::SLOWBRONITE
+        | Items::GENGARITE
+        | Items::KANGASKHANITE
+        | Items::PINSIRITE
+        | Items::GYARADOSITE
+        | Items::AERODACTYLITE
+        | Items::MEWTWONITEX
+        | Items::MEWTWONITEY
+        | Items::AMPHAROSITE
+        | Items::STEELIXITE
+        | Items::SCIZORITE
+        | Items::HERACRONITE
+        | Items::HOUNDOOMINITE
+        | Items::TYRANITARITE
+        | Items::SCEPTILITE
+        | Items::BLAZIKENITE
+        | Items::SWAMPERTITE
+        | Items::GARDEVOIRITE
+        | Items::SABLENITE
+        | Items::MAWILITE
+        | Items::AGGRONITE
+        | Items::MEDICHAMITE
+        | Items::MANECTITE
+        | Items::SHARPEDONITE
+        | Items::CAMERUPTITE
+        | Items::ALTARIANITE
+        | Items::BANETTITE
+        | Items::ABSOLITE
+        | Items::GLALITITE
+        | Items::SALAMENCITE
+        | Items::METAGROSSITE
+        | Items::LATIASITE
+        | Items::LATIOSITE
+        | Items::LOPUNNITE
+        | Items::GARCHOMPITE
+        | Items::LUCARIONITE
+        | Items::ABOMASITE
+        | Items::GALLADITE
+        | Items::AUDINITE
+        | Items::DIANCITE
+        | Items::DRAGONINITE
+        | Items::CLEFABLITE
+        | Items::MEGANIUMITE
+        | Items::FERALIGITE
+        | Items::EMBOARITE
+        | Items::CHESNAUGHTITE
+        | Items::DELPHOXITE
+        | Items::GRENINJITE
+        | Items::CRABOMINITE
+        | Items::GOLURKITE
+        | Items::SCOVILLAINITE
+        | Items::GLIMMORANITE
+        | Items::FLOETTITE
+        | Items::VICTREEBELITE
+        | Items::STARMINITE
+        | Items::HAWLUCHANITE
+        | Items::SKARMORITE
+        | Items::MEOWSTICITE
+        | Items::FROSLASSITE
+        | Items::EXCADRITE
+        | Items::DRAMPANITE
+        | Items::CHIMECHITE
+        | Items::CHANDELURITE
+        | Items::STARAPTITE
+        | Items::SCOLIPITE
+        | Items::SCRAFTINITE
+        | Items::EELEKTROSSITE
+        | Items::PYROARITE
+        | Items::MALAMARITE
+        | Items::BARBARACITE
+        | Items::DRAGALGITE
+        | Items::FALINKSITE
+        | Items::RAICHUNITEX
+        | Items::RAICHUNITEY
+        | Items::DARKRANITE
+        | Items::GOLISOPITE
+        | Items::HEATRANITE
+        | Items::ABSOLITEZ
+        | Items::BAXCALIBRITE
+        | Items::GARCHOMPITEZ
+        | Items::LUCARIONITEZ
+        | Items::MAGEARNITE
+        | Items::TATSUGIRINITE
+        | Items::ZERAORITE
+        | Items::ZYGARDITE
+        | Items::QUICKCLAW => 80.0,
+        Items::DREADPLATE
+        | Items::EARTHPLATE
+        | Items::FISTPLATE
+        | Items::SKYPLATE
+        | Items::THICKCLUB
+        | Items::TOXICPLATE
+        | Items::STONEPLATE
+        | Items::INSECTPLATE
+        | Items::SPOOKYPLATE
+        | Items::IRONPLATE
+        | Items::FLAMEPLATE
+        | Items::SPLASHPLATE
+        | Items::MEADOWPLATE
+        | Items::ZAPPLATE
+        | Items::MINDPLATE
+        | Items::ICICLEPLATE
+        | Items::DRACOPLATE
+        | Items::PIXIEPLATE => 90.0,
+        Items::HARDSTONE => 100.0,
+        Items::IRONBALL => 130.0,
+        _ => 0.0,
+    }
+}
+
 pub fn sitrus_berry(
     side_ref: &SideReference,
     attacking_side: &mut Side,
