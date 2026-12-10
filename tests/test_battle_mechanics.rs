@@ -27023,6 +27023,8 @@ fn test_wide_lens_raises_accuracy() {
     assert!((hit - 77.0).abs() < 0.01, "{}", hit);
 }
 
+// a crit doubles damage before gen 6, which moves the rolls past this HP
+#[cfg(not(any(feature = "gen4", feature = "gen5")))]
 #[test]
 fn test_a_crit_knocks_out_on_only_its_higher_rolls() {
     // Frost Breath always crits; its crit rolls straddle 75 HP
@@ -27055,4 +27057,44 @@ fn test_a_crit_knocks_out_on_only_its_higher_rolls() {
         .map(|b| b.percentage)
         .sum();
     assert!(knocked_out > 10.0 && knocked_out < 90.0, "{}", knocked_out);
+}
+
+#[test]
+fn test_a_flinched_move_does_not_use_up_the_targets_resist_berry() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_one.get_active().types = (PokemonType::DARK, PokemonType::STEEL);
+    state.side_one.get_active().item = Items::CHOPLEBERRY;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::IRONHEAD);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::DRAINPUNCH);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let flinch = Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+        side_ref: SideReference::SideTwo,
+        volatile_status: PokemonVolatileStatus::FLINCH,
+    });
+    let flinched: Vec<&StateInstructions> = vec_of_instructions
+        .iter()
+        .filter(|b| b.instruction_list.contains(&flinch))
+        .collect();
+    assert!(!flinched.is_empty());
+    for branch in flinched {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )));
+    }
 }

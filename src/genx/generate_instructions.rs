@@ -2684,6 +2684,21 @@ pub fn generate_instructions_from_move(
         });
     }
 
+    // flinching, Taunt and Heal Block stop the move before items and abilities change it
+    if cannot_use_move(state, &choice, &attacking_side) {
+        if state.use_last_used_move {
+            set_last_used_move_as_move(
+                state.get_side(&attacking_side),
+                choice.move_index,
+                attacking_side,
+                &mut incoming_instructions,
+            );
+        }
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        final_instructions.push(incoming_instructions);
+        return;
+    }
+
     before_move(
         state,
         choice,
@@ -2703,12 +2718,6 @@ pub fn generate_instructions_from_move(
             attacking_side,
             &mut incoming_instructions,
         );
-    }
-
-    if cannot_use_move(state, &choice, &attacking_side) {
-        state.reverse_instructions(&incoming_instructions.instruction_list);
-        final_instructions.push(incoming_instructions);
-        return;
     }
 
     // most of the time pp decrement doesn't matter and just adds another instruction
