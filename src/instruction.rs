@@ -92,6 +92,7 @@ pub enum Instruction {
     ToggleMegaEvolved(ToggleMegaEvolvedInstruction),
     ChangeMove(ChangeMoveInstruction),
     ChangeWeight(ChangeWeightInstruction),
+    ChangeEatenBerry(ChangeItemInstruction),
     TeamPreviewFaintIndex(SideReference, PokemonIndex),
     ToggleTeamPreview,
 }
@@ -299,6 +300,9 @@ impl fmt::Debug for Instruction {
                     "ChangeMove {:?} {:?}: id {:+}",
                     c.side_ref, c.move_index, c.move_change
                 )
+            }
+            Instruction::ChangeEatenBerry(c) => {
+                write!(f, "ChangeEatenBerry {:?}: {:?}", c.side_ref, c.item_change)
             }
             Instruction::ChangeWeight(c) => {
                 write!(f, "ChangeWeight {:?}: {:+} hg", c.side_ref, c.change_hg)

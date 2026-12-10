@@ -612,6 +612,7 @@ pub struct PyPokemon {
     pub mega_evolved: bool,
     pub terastallized: bool,
     pub tera_type: String,
+    pub eaten_berry: String,
     pub moves: Vec<PyMove>,
 }
 
@@ -651,6 +652,7 @@ impl From<Pokemon> for PyPokemon {
             mega_evolved: other.mega_evolved,
             terastallized: other.terastallized,
             tera_type: other.tera_type.to_string(),
+            eaten_berry: other.eaten_berry.to_string(),
             moves: other
                 .moves
                 .into_iter()
@@ -698,6 +700,7 @@ impl Into<Pokemon> for PyPokemon {
             mega_evolved: self.mega_evolved,
             terastallized: self.terastallized,
             tera_type: PokemonType::from_str(&self.tera_type).unwrap(),
+            eaten_berry: Items::from_str(&self.eaten_berry).unwrap(),
             moves: PokemonMoves {
                 m0: moves_vec[0].clone().into(),
                 m1: moves_vec[1].clone().into(),
@@ -736,6 +739,7 @@ impl PyPokemon {
         mega_evolved=false,
         terastallized=false,
         tera_type="typeless".to_string(),
+        eaten_berry="none".to_string(),
     ))]
     fn new(
         id: String,
@@ -762,6 +766,7 @@ impl PyPokemon {
         mega_evolved: bool,
         terastallized: bool,
         tera_type: String,
+        eaten_berry: String,
     ) -> Self {
         if base_ability == "" {
             base_ability = ability.clone();
@@ -790,6 +795,7 @@ impl PyPokemon {
             mega_evolved,
             terastallized,
             tera_type,
+            eaten_berry,
             moves,
         }
     }

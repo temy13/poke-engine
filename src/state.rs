@@ -885,6 +885,8 @@ pub struct Pokemon {
     pub terastallized: bool,
     pub tera_type: PokemonType,
     pub moves: PokemonMoves,
+    // the Berry it ate last (Showdown's lastItem), which Harvest regrows
+    pub eaten_berry: Items,
 }
 
 impl Default for Pokemon {
@@ -919,6 +921,7 @@ impl Default for Pokemon {
                 m2: Default::default(),
                 m3: Default::default(),
             },
+            eaten_berry: Items::NONE,
         }
     }
 }
@@ -975,7 +978,7 @@ impl Pokemon {
             self.evs.0, self.evs.1, self.evs.2, self.evs.3, self.evs.4, self.evs.5
         );
         format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             self.id,
             self.level,
             self.types.0.to_string(),
@@ -1005,6 +1008,7 @@ impl Pokemon {
             self.mega_evolved,
             self.terastallized,
             self.tera_type.to_string(),
+            self.eaten_berry.to_string(),
         )
     }
 
@@ -1059,6 +1063,10 @@ impl Pokemon {
             mega_evolved: split[26].parse::<bool>().unwrap(),
             terastallized: split[27].parse::<bool>().unwrap(),
             tera_type: PokemonType::from_str(split[28]).unwrap(),
+            // a Pokemon written before eaten Berries were kept has none
+            eaten_berry: split
+                .get(29)
+                .map_or(Items::NONE, |item| Items::from_str(item).unwrap()),
         }
     }
 }
@@ -1974,6 +1982,11 @@ impl State {
                     active.moves[&instruction.move_index].id as i16 + instruction.move_change;
                 active.replace_move(instruction.move_index, Choices::from(move_id as u16));
             }
+            Instruction::ChangeEatenBerry(instruction) => {
+                let active = self.get_side(&instruction.side_ref).get_active();
+                active.eaten_berry =
+                    Items::from(active.eaten_berry as i16 + instruction.item_change);
+            }
             Instruction::ChangeWeight(instruction) => {
                 let active = self.get_side(&instruction.side_ref).get_active();
                 let weight_hg = (active.weight_kg * 10.0).round() as i16 + instruction.change_hg;
@@ -2186,6 +2199,11 @@ impl State {
                 let move_id =
                     active.moves[&instruction.move_index].id as i16 - instruction.move_change;
                 active.replace_move(instruction.move_index, Choices::from(move_id as u16));
+            }
+            Instruction::ChangeEatenBerry(instruction) => {
+                let active = self.get_side(&instruction.side_ref).get_active();
+                active.eaten_berry =
+                    Items::from(active.eaten_berry as i16 - instruction.item_change);
             }
             Instruction::ChangeWeight(instruction) => {
                 let active = self.get_side(&instruction.side_ref).get_active();

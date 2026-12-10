@@ -31,9 +31,9 @@ use crate::instruction::{DisableMoveInstruction, EnableMoveInstruction};
 use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
 use super::items::{
-    item_before_move, item_end_of_turn, item_late_end_of_turn, item_modify_attack_against,
-    item_modify_attack_being_used, item_on_switch_in, sitrus_berry, unnerves, Items,
-    BIG_ROOT_MULTIPLIER,
+    is_berry, item_before_move, item_end_of_turn, item_late_end_of_turn,
+    item_modify_attack_against, item_modify_attack_being_used, item_on_switch_in, sitrus_berry,
+    unnerves, Items, BIG_ROOT_MULTIPLIER,
 };
 use super::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
@@ -5080,6 +5080,87 @@ pub fn generate_instructions_for_bss_team_preview(
 }
 
 pub fn generate_instructions_from_move_pair(
+    state: &mut State,
+    side_one_move: &MoveChoice,
+    side_two_move: &MoveChoice,
+    branch_on_damage: bool,
+) -> Vec<StateInstructions> {
+    // a switch that replaces a fainted Pokemon is not a turn of its own and has no end of turn
+    let replacing_fainted = |side: &Side, choice: &MoveChoice| {
+        matches!(choice, MoveChoice::Switch(_)) && side.get_active_immutable().hp == 0
+    };
+    let turn_ends = !replacing_fainted(&state.side_one, side_one_move)
+        && !replacing_fainted(&state.side_two, side_two_move);
+    let mut branches =
+        move_pair_instructions(state, side_one_move, side_two_move, branch_on_damage);
+    if turn_ends {
+        harvest_at_end_of_turn(state, &mut branches);
+    }
+    branches
+}
+
+/// Harvest comes last in the end of the turn: a holder with no item regrows the Berry it ate, half
+/// the time, or every time in sun. It is a pass of its own because the end of the turn does not
+/// branch. A regrown Sitrus Berry is eaten at once if its holder is at half HP or less.
+fn harvest_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructions>) {
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let mut split = Vec::with_capacity(branches.len());
+        for mut branch in branches.drain(..) {
+            state.apply_instructions(&branch.instruction_list);
+            let pkmn = state.get_side_immutable(&side_ref).get_active_immutable();
+            let regrows = !state.side_one.force_switch
+                && !state.side_two.force_switch
+                && pkmn.ability == Abilities::HARVEST
+                && pkmn.hp > 0
+                && pkmn.item == Items::NONE
+                && is_berry(pkmn.eaten_berry);
+            if !regrows {
+                state.reverse_instructions(&branch.instruction_list);
+                split.push(branch);
+                continue;
+            }
+            let chance = if state.weather_is_active(&Weather::SUN)
+                || state.weather_is_active(&Weather::HARSHSUN)
+            {
+                1.0
+            } else {
+                0.5
+            };
+            let berry = pkmn.eaten_berry;
+            let mut regrown = StateInstructions {
+                percentage: branch.percentage * chance,
+                instruction_list: vec![
+                    Instruction::ChangeItem(ChangeItemInstruction {
+                        side_ref,
+                        item_change: berry as i16 - Items::NONE as i16,
+                    }),
+                    Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                        side_ref,
+                        item_change: Items::NONE as i16 - berry as i16,
+                    }),
+                ],
+            };
+            state.apply_instructions(&regrown.instruction_list);
+            eat_sitrus_berry_at_half_hp(state, &side_ref, &mut regrown);
+            state.reverse_instructions(&regrown.instruction_list);
+            state.reverse_instructions(&branch.instruction_list);
+
+            let mut regrown_branch = branch.clone();
+            regrown_branch.percentage = regrown.percentage;
+            regrown_branch
+                .instruction_list
+                .extend(regrown.instruction_list);
+            split.push(regrown_branch);
+            if chance < 1.0 {
+                branch.update_percentage(1.0 - chance);
+                split.push(branch);
+            }
+        }
+        *branches = split;
+    }
+}
+
+fn move_pair_instructions(
     state: &mut State,
     side_one_move: &MoveChoice,
     side_two_move: &MoveChoice,

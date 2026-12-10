@@ -1055,6 +1055,10 @@ fn test_bellydrum_with_sitrus_berry_and_gluttony_at_even_amount_of_max_hp() {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
+            }),
         ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -5123,6 +5127,10 @@ fn test_chopleberry_damage_reduction() {
                 side_ref: SideReference::SideTwo,
                 item_change: Items::NONE as i16 - Items::CHOPLEBERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideTwo,
+                item_change: Items::CHOPLEBERRY as i16 - Items::NONE as i16,
+            }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 33, // 64 damage normally
@@ -5163,6 +5171,10 @@ fn test_sitrus_berry_activate_after_taking_damage_when_slower() {
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
+            }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5244,6 +5256,10 @@ fn test_chestoberry_activates_when_using_rest() {
                 new_turns: 0,
                 previous_turns: 3,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::CHESTOBERRY as i16 - Items::NONE as i16,
+            }),
         ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -5299,6 +5315,10 @@ fn test_petaya_berry_activate_after_taking_damage_when_slower() {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::PETAYABERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::PETAYABERRY as i16 - Items::NONE as i16,
+            }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 48,
@@ -5339,6 +5359,10 @@ fn test_salac_berry_activating_with_6_speed_and_contrary() {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SALACBERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SALACBERRY as i16 - Items::NONE as i16,
+            }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 48,
@@ -5376,6 +5400,10 @@ fn test_salac_berry_activate_after_taking_damage_when_slower() {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SALACBERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SALACBERRY as i16 - Items::NONE as i16,
+            }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 48,
@@ -5412,6 +5440,10 @@ fn test_liechi_berry_activate_after_taking_damage_when_slower() {
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::LIECHIBERRY as i16,
+            }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::LIECHIBERRY as i16 - Items::NONE as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5456,6 +5488,10 @@ fn test_healing_move_after_sitrusberry_with_gluttony() {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
+            }),
             Instruction::Heal(HealInstruction {
                 side_ref: SideReference::SideOne,
                 heal_amount: 28,
@@ -5497,6 +5533,10 @@ fn test_sitrus_berry_activate_after_taking_damage_when_faster() {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
+            }),
         ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -5529,6 +5569,10 @@ fn test_sitrus_berry_is_eaten_before_the_second_hit_of_the_turn() {
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
+            }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -25084,6 +25128,10 @@ fn test_stuff_cheeks_eats_the_berry_and_raises_defense_by_two() {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
+            }),
             Instruction::Boost(BoostInstruction {
                 side_ref: SideReference::SideOne,
                 stat: PokemonBoostableStat::Defense,
@@ -25297,6 +25345,10 @@ fn test_cheek_pouch_heals_a_third_after_eating_a_berry() {
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
                 item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
+            }),
+            Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
             }),
             Instruction::Heal(HealInstruction {
                 side_ref: SideReference::SideOne,
@@ -26397,4 +26449,70 @@ fn test_the_transform_move_copies_the_target() {
     assert_eq!(PokemonName::GARCHOMP, ditto.id);
     assert_eq!(Abilities::ROUGHSKIN, ditto.ability);
     assert_eq!(Choices::EARTHQUAKE, ditto.moves[&PokemonMoveIndex::M0].id);
+}
+
+fn harvest_state() -> State {
+    let mut state = State::default();
+    let pkmn = state.side_one.get_active();
+    pkmn.ability = Abilities::HARVEST;
+    pkmn.item = Items::NONE;
+    pkmn.eaten_berry = Items::SITRUSBERRY;
+    state
+}
+
+#[test]
+fn test_harvest_regrows_the_eaten_berry_half_the_time() {
+    let mut state = harvest_state();
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    let regrow = Instruction::ChangeItem(ChangeItemInstruction {
+        side_ref: SideReference::SideOne,
+        item_change: Items::SITRUSBERRY as i16 - Items::NONE as i16,
+    });
+    let chance: f32 = vec_of_instructions
+        .iter()
+        .filter(|i| i.instruction_list.contains(&regrow))
+        .map(|i| i.percentage)
+        .sum();
+    assert_eq!(2, vec_of_instructions.len());
+    assert!((chance - 50.0).abs() < 0.01, "{}", chance);
+}
+
+#[test]
+fn test_harvest_always_regrows_in_sun_and_a_regrown_sitrus_is_eaten_at_half_hp() {
+    let mut state = harvest_state();
+    state.weather.weather_type = Weather::SUN;
+    state.weather.turns_remaining = 5;
+    state.side_one.get_active().hp = 40;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    assert_eq!(1, vec_of_instructions.len());
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    let pkmn = state.side_one.get_active_immutable();
+    assert_eq!(Items::NONE, pkmn.item);
+    assert_eq!(Items::SITRUSBERRY, pkmn.eaten_berry);
+    assert!(pkmn.hp > 40, "{}", pkmn.hp);
+}
+
+#[test]
+fn test_eating_a_berry_keeps_it_for_harvest() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::SITRUSBERRY;
+    state.side_one.get_active().hp = 40;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(
+        Items::SITRUSBERRY,
+        state.side_one.get_active_immutable().eaten_berry
+    );
 }

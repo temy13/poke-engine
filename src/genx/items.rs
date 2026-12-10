@@ -341,8 +341,22 @@ pub fn get_choice_move_disable_instructions(
     moves_to_disable
 }
 
-/// Cheek Pouch restores a third of its holder's HP whenever it eats a Berry
-fn cheek_pouch(side_ref: &SideReference, pkmn: &mut Pokemon, instructions: &mut StateInstructions) {
+/// After `pkmn` eats `berry`: it is kept for Harvest, and Cheek Pouch restores a third of its HP
+fn ate_berry(
+    side_ref: &SideReference,
+    pkmn: &mut Pokemon,
+    berry: Items,
+    instructions: &mut StateInstructions,
+) {
+    if pkmn.eaten_berry != berry {
+        instructions
+            .instruction_list
+            .push(Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref: *side_ref,
+                item_change: berry as i16 - pkmn.eaten_berry as i16,
+            }));
+        pkmn.eaten_berry = berry;
+    }
     if pkmn.ability != Abilities::CHEEKPOUCH || pkmn.hp == 0 {
         return;
     }
@@ -377,9 +391,10 @@ fn damage_reduction_berry(
             }));
         defending_pkmn.item = Items::NONE;
         choice.base_power /= 2.0;
-        cheek_pouch(
+        ate_berry(
             &attacking_side_ref.get_other_side(),
             defending_pkmn,
+            berry,
             instructions,
         );
     }
@@ -445,7 +460,7 @@ fn lum_berry(
             item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
         }));
     active_pkmn.item = Items::NONE;
-    cheek_pouch(side_ref, active_pkmn, instructions);
+    ate_berry(side_ref, active_pkmn, Items::LUMBERRY, instructions);
 }
 
 /// Big Root's boost to HP drained by moves and Leech Seed
@@ -770,7 +785,7 @@ pub fn sitrus_berry(
             item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
         }));
     active_pkmn.item = Items::NONE;
-    cheek_pouch(side_ref, active_pkmn, instructions);
+    ate_berry(side_ref, active_pkmn, Items::SITRUSBERRY, instructions);
 }
 
 // A single-status-cure berry (Cheri/Chesto/Aspear/Pecha/Rawst): consume the berry and
@@ -792,7 +807,7 @@ fn status_cure_berry(
         }));
     active_pkmn.item = Items::NONE;
     add_remove_status_instructions(instructions, active_index, *side_ref, attacking_side);
-    cheek_pouch(side_ref, attacking_side.get_active(), instructions);
+    ate_berry(side_ref, attacking_side.get_active(), berry, instructions);
 }
 
 fn boost_berry(
@@ -810,14 +825,15 @@ fn boost_berry(
         instructions,
     );
     let attacker = state.get_side(side_ref).get_active();
+    let berry = attacker.item;
     instructions
         .instruction_list
         .push(Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: *side_ref,
-            item_change: Items::NONE as i16 - attacker.item as i16,
+            item_change: Items::NONE as i16 - berry as i16,
         }));
     attacker.item = Items::NONE;
-    cheek_pouch(side_ref, attacker, instructions);
+    ate_berry(side_ref, attacker, berry, instructions);
 }
 
 /// Eats the held Berry whatever the holder's HP, as Stuff Cheeks does: a Berry with no use now
@@ -868,7 +884,7 @@ pub fn eat_held_berry(
                     item_change: Items::NONE as i16 - berry as i16,
                 }));
             active_pkmn.item = Items::NONE;
-            cheek_pouch(side_ref, active_pkmn, instructions);
+            ate_berry(side_ref, active_pkmn, berry, instructions);
         }
     }
 }
