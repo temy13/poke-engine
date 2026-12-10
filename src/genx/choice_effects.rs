@@ -1400,6 +1400,27 @@ pub fn choice_hazard_clear(
     }
 }
 
+/// The damage Counter, Mirror Coat, Metal Burst and Comeuppance return, from what the opponent
+/// dealt this turn: 0 when they fail. They then hit like any fixed-damage move, so Life Orb, an Air
+/// Balloon or a Focus Sash play their part.
+pub fn counter_damage(choice: &Choice, defending_side: &Side) -> Option<i16> {
+    let dealt = &defending_side.damage_dealt;
+    let damage = match choice.move_id {
+        Choices::COUNTER if dealt.move_category == MoveCategory::Physical => dealt.damage * 2,
+        Choices::MIRRORCOAT if dealt.move_category == MoveCategory::Special => dealt.damage * 2,
+        Choices::METALBURST | Choices::COMEUPPANCE
+            if dealt.move_category != MoveCategory::Status
+                && !dealt.hit_substitute
+                && !choice.first_move =>
+        {
+            (dealt.damage * 3) / 2
+        }
+        Choices::COUNTER | Choices::MIRRORCOAT | Choices::METALBURST | Choices::COMEUPPANCE => 0,
+        _ => return None,
+    };
+    Some(cmp::min(damage, defending_side.get_active_immutable().hp))
+}
+
 pub fn choice_special_effect(
     state: &mut State,
     choice: &mut Choice,
@@ -1524,68 +1545,6 @@ pub fn choice_special_effect(
                     }));
                 attacker.hp -= attacker.maxhp / 2;
                 attacking_side.attack_boost = 6;
-            }
-        }
-        Choices::COUNTER => {
-            if defending_side.damage_dealt.move_category == MoveCategory::Physical
-                && !defending_side
-                    .get_active_immutable()
-                    .has_type(&PokemonType::GHOST)
-            {
-                let damage_amount = cmp::min(
-                    defending_side.damage_dealt.damage * 2,
-                    defending_side.get_active_immutable().hp,
-                );
-                if damage_amount > 0 {
-                    instructions
-                        .instruction_list
-                        .push(Instruction::Damage(DamageInstruction {
-                            side_ref: attacking_side_ref.get_other_side(),
-                            damage_amount: damage_amount,
-                        }));
-                    defending_side.get_active().hp -= damage_amount;
-                }
-            }
-        }
-        Choices::MIRRORCOAT => {
-            if defending_side.damage_dealt.move_category == MoveCategory::Special
-                && !defending_side
-                    .get_active_immutable()
-                    .has_type(&PokemonType::DARK)
-            {
-                let damage_amount = cmp::min(
-                    defending_side.damage_dealt.damage * 2,
-                    defending_side.get_active_immutable().hp,
-                );
-                if damage_amount > 0 {
-                    instructions
-                        .instruction_list
-                        .push(Instruction::Damage(DamageInstruction {
-                            side_ref: attacking_side_ref.get_other_side(),
-                            damage_amount: damage_amount,
-                        }));
-                    defending_side.get_active().hp -= damage_amount;
-                }
-            }
-        }
-        Choices::METALBURST | Choices::COMEUPPANCE => {
-            if defending_side.damage_dealt.move_category != MoveCategory::Status
-                && !defending_side.damage_dealt.hit_substitute
-                && !choice.first_move
-            {
-                let damage_amount = cmp::min(
-                    (defending_side.damage_dealt.damage * 3) / 2,
-                    defending_side.get_active_immutable().hp,
-                );
-                if damage_amount > 0 {
-                    instructions
-                        .instruction_list
-                        .push(Instruction::Damage(DamageInstruction {
-                            side_ref: attacking_side_ref.get_other_side(),
-                            damage_amount: damage_amount,
-                        }));
-                    defending_side.get_active().hp -= damage_amount;
-                }
             }
         }
         Choices::WISH => {

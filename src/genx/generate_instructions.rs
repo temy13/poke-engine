@@ -5,7 +5,7 @@ use super::abilities::{
 };
 use super::choice_effects::{
     charge_choice_to_volatile, choice_after_damage_hit, choice_before_move, choice_hazard_clear,
-    choice_hp_cost_on_use, choice_special_effect, modify_choice,
+    choice_hp_cost_on_use, choice_special_effect, counter_damage, modify_choice,
 };
 use crate::choices::{
     Boost, Choices, Effect, Heal, MoveTarget, MultiHitMove, Secondary, SideCondition, StatBoosts,
@@ -2564,6 +2564,8 @@ pub fn generate_instructions_from_move(
     // a move that has been made to fail (a Status move by now) deals no fixed damage either
     let fixed_damage = if choice.category == MoveCategory::Status {
         None
+    } else if let Some(damage) = counter_damage(&choice, defender_side) {
+        Some(damage)
     } else {
         choice.move_id.fixed_damage(attacker, defender)
     };
