@@ -3403,6 +3403,28 @@ fn add_end_of_turn_instructions(
         }
     }
 
+    // curse
+    for side_ref in sides {
+        let side = state.get_side(side_ref);
+        let active_pkmn = side.get_active_immutable();
+        if !side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::CURSE)
+            || active_pkmn.hp == 0
+            || active_pkmn.ability == Abilities::MAGICGUARD
+        {
+            continue;
+        }
+        let damage_amount = cmp::min(active_pkmn.maxhp / 4, active_pkmn.hp);
+        incoming_instructions
+            .instruction_list
+            .push(Instruction::Damage(DamageInstruction {
+                side_ref: *side_ref,
+                damage_amount,
+            }));
+        side.get_active().hp -= damage_amount;
+    }
+
     // volatile statuses
     for side_ref in sides {
         let opponent_fainted = state

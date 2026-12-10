@@ -7,6 +7,7 @@ use super::items::{
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
+    VolatileStatus,
 };
 use crate::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeItemInstruction,
@@ -78,6 +79,30 @@ pub fn modify_choice(
                 30.0
             };
             attacker_choice.accuracy = base_accuracy + (attacker.level - defender.level) as f32;
+        }
+        Choices::CURSE => {
+            // a Ghost type's Curse costs half its HP and curses the target instead of boosting
+            if attacking_side
+                .get_active_immutable()
+                .has_type(&PokemonType::GHOST)
+            {
+                if defending_side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::CURSE)
+                {
+                    attacker_choice.remove_all_effects();
+                    return;
+                }
+                attacker_choice.boost = None;
+                attacker_choice.heal = Some(Heal {
+                    target: MoveTarget::User,
+                    amount: -0.5,
+                });
+                attacker_choice.volatile_status = Some(VolatileStatus {
+                    target: MoveTarget::Opponent,
+                    volatile_status: PokemonVolatileStatus::CURSE,
+                });
+            }
         }
         Choices::ROOST => {
             let attacker = attacking_side.get_active_immutable();

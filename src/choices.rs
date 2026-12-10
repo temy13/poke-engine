@@ -3309,10 +3309,6 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                     accuracy: 0,
                 },
             }),
-            volatile_status: Some(VolatileStatus {
-                target: MoveTarget::User,
-                volatile_status: PokemonVolatileStatus::CURSE,
-            }),
             ..Default::default()
         },
     );
