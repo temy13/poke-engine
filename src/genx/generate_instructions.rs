@@ -1845,12 +1845,14 @@ fn before_move(
         || defending_side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::BURNINGBULWARK)
-        || defending_side
+        // Silk Trap and King's Shield let Status moves through
+        || ((defending_side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::SILKTRAP)
-        || defending_side
-            .volatile_statuses
-            .contains(&PokemonVolatileStatus::KINGSSHIELD))
+            || defending_side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::KINGSSHIELD))
+            && choice.category != MoveCategory::Status))
         && choice.flags.protect
     {
         choice.remove_effects_for_protect();

@@ -16,8 +16,8 @@ use crate::instruction::{
 };
 use crate::pokemon::PokemonName;
 use crate::state::{
-    Pokemon, PokemonBoostableStat, PokemonSideCondition, PokemonStatus, PokemonType, Side,
-    SideReference, State,
+    LastUsedMove, Pokemon, PokemonBoostableStat, PokemonSideCondition, PokemonStatus, PokemonType,
+    Side, SideReference, State,
 };
 use std::cmp;
 
@@ -1480,7 +1480,10 @@ pub fn ability_late_end_of_turn(
             }
         }
         Abilities::SPEEDBOOST => {
-            if attacking_side.speed_boost < 6 {
+            // not on the turn it came in
+            if attacking_side.speed_boost < 6
+                && !matches!(attacking_side.last_used_move, LastUsedMove::Switch(_))
+            {
                 let ins = Instruction::Boost(BoostInstruction {
                     side_ref: side_ref.clone(),
                     stat: PokemonBoostableStat::Speed,
@@ -2557,8 +2560,9 @@ pub fn ability_modify_attack_against(
             }
         }
         Abilities::STEAMENGINE => {
-            if attacker_choice.move_type == PokemonType::WATER
-                || attacker_choice.move_type == PokemonType::FIRE
+            if attacker_choice.category != MoveCategory::Status
+                && (attacker_choice.move_type == PokemonType::WATER
+                    || attacker_choice.move_type == PokemonType::FIRE)
             {
                 attacker_choice.add_or_create_secondaries(Secondary {
                     chance: 100.0,
@@ -2575,7 +2579,9 @@ pub fn ability_modify_attack_against(
             }
         }
         Abilities::THERMALEXCHANGE => {
-            if attacker_choice.move_type == PokemonType::FIRE {
+            if attacker_choice.category != MoveCategory::Status
+                && attacker_choice.move_type == PokemonType::FIRE
+            {
                 attacker_choice.add_or_create_secondaries(Secondary {
                     chance: 100.0,
                     target: MoveTarget::Opponent,
@@ -2930,7 +2936,9 @@ pub fn ability_modify_attack_against(
             }
         }
         Abilities::WATERCOMPACTION => {
-            if attacker_choice.move_type == PokemonType::WATER {
+            if attacker_choice.category != MoveCategory::Status
+                && attacker_choice.move_type == PokemonType::WATER
+            {
                 attacker_choice.add_or_create_secondaries(Secondary {
                     chance: 100.0,
                     target: MoveTarget::Opponent,
@@ -2946,7 +2954,9 @@ pub fn ability_modify_attack_against(
             }
         }
         Abilities::JUSTIFIED => {
-            if attacker_choice.move_type == PokemonType::DARK {
+            if attacker_choice.category != MoveCategory::Status
+                && attacker_choice.move_type == PokemonType::DARK
+            {
                 attacker_choice.add_or_create_secondaries(Secondary {
                     chance: 100.0,
                     target: MoveTarget::Opponent,
@@ -3061,9 +3071,10 @@ pub fn ability_modify_attack_against(
             }
         }
         Abilities::RATTLED => {
-            if attacker_choice.move_type == PokemonType::BUG
-                || attacker_choice.move_type == PokemonType::DARK
-                || attacker_choice.move_type == PokemonType::GHOST
+            if attacker_choice.category != MoveCategory::Status
+                && (attacker_choice.move_type == PokemonType::BUG
+                    || attacker_choice.move_type == PokemonType::DARK
+                    || attacker_choice.move_type == PokemonType::GHOST)
             {
                 attacker_choice.add_or_create_secondaries(Secondary {
                     chance: 100.0,

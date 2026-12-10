@@ -24714,3 +24714,62 @@ fn test_leftovers_heals_before_burn_damage() {
         })],
     );
 }
+
+#[test]
+fn test_kings_shield_lets_a_status_move_through() {
+    let mut state = State::default();
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::WILLOWISP,
+        Choices::KINGSSHIELD,
+    );
+    let burned = vec_of_instructions.iter().any(|branch| {
+        branch.instruction_list.iter().any(|instruction| {
+            matches!(
+                instruction,
+                Instruction::ChangeStatus(ChangeStatusInstruction {
+                    new_status: PokemonStatus::BURN,
+                    ..
+                })
+            )
+        })
+    });
+    assert!(burned);
+}
+
+#[test]
+fn test_thermal_exchange_is_not_raised_by_a_status_move() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::THERMALEXCHANGE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::WILLOWISP,
+        Choices::SPLASH,
+    );
+    let boosted = vec_of_instructions.iter().any(|branch| {
+        branch
+            .instruction_list
+            .iter()
+            .any(|instruction| matches!(instruction, Instruction::Boost(_)))
+    });
+    assert!(!boosted);
+}
+
+#[test]
+fn test_speed_boost_does_not_activate_on_the_turn_its_holder_switches_in() {
+    let mut state = State::default();
+    state.side_one.pokemon[PokemonIndex::P1].ability = Abilities::SPEEDBOOST;
+    state.set_conditional_mechanics();
+    let vec_of_instructions = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::None,
+    );
+    let boosted = vec_of_instructions.iter().any(|branch| {
+        branch
+            .instruction_list
+            .iter()
+            .any(|instruction| matches!(instruction, Instruction::Boost(_)))
+    });
+    assert!(!boosted);
+}

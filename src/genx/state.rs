@@ -1544,13 +1544,21 @@ impl State {
     }
 
     pub fn set_last_used_move_flag(&mut self) {
-        if self._state_contains_any_move(&[
-            Choices::ENCORE,
-            Choices::FAKEOUT,
-            Choices::FIRSTIMPRESSION,
-            Choices::BLOODMOON,
-            Choices::GIGATONHAMMER,
-        ]) {
+        // Speed Boost (Mega Blaziken's too) needs to know whether its holder came in this turn
+        let has_speed_boost = [&self.side_one, &self.side_two].iter().any(|s| {
+            s.pokemon.into_iter().any(|pkmn| {
+                pkmn.ability == Abilities::SPEEDBOOST || pkmn.id == PokemonName::BLAZIKEN
+            })
+        });
+        if has_speed_boost
+            || self._state_contains_any_move(&[
+                Choices::ENCORE,
+                Choices::FAKEOUT,
+                Choices::FIRSTIMPRESSION,
+                Choices::BLOODMOON,
+                Choices::GIGATONHAMMER,
+            ])
+        {
             self.use_last_used_move = true
         }
     }
