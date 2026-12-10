@@ -2031,6 +2031,15 @@ fn cannot_use_move(state: &State, choice: &Choice, attacking_side_ref: &SideRefe
     if defending_side.get_active_immutable().hp == 0 && choice.category != MoveCategory::Status {
         return true;
     }
+    // nor a move that lowers its stats: Memento then does not cost its user, nor Parting Shot switch
+    if defending_side.get_active_immutable().hp == 0
+        && choice
+            .boost
+            .as_ref()
+            .is_some_and(|b| b.target == MoveTarget::Opponent)
+    {
+        return true;
+    }
 
     // If you were taunted, you can't use a Physical/Special move
     if attacking_side
