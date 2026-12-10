@@ -1143,8 +1143,11 @@ pub fn apply_boost_instruction(
     let target_pkmn = target_side.get_active_immutable();
     let target_pkmn_ability = target_pkmn.ability;
 
+    // a Substitute, Clear Body and the like stop only the stat drops an opponent causes: a boost
+    // Lightning Rod draws in still applies
     if boost != &0
         && !(target_side_ref != attacking_side_ref
+            && *boost < 0
             && target_pkmn
                 .immune_to_stats_lowered_by_opponent(&stat, &target_side.volatile_statuses))
         && target_pkmn.hp != 0

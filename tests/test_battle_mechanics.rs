@@ -27418,3 +27418,30 @@ fn test_a_hit_that_triggers_red_card_still_rolls_its_flinch() {
                 }
             ))));
 }
+
+#[test]
+fn test_lightning_rod_draws_in_an_electric_move_behind_a_substitute() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::LIGHTNINGROD;
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::SUBSTITUTE);
+    state.side_two.substitute_health = 25;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::NUZZLE,
+        Choices::SPLASH,
+    );
+    assert!(
+        vec_of_instructions[0]
+            .instruction_list
+            .contains(&Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideTwo,
+                stat: PokemonBoostableStat::SpecialAttack,
+                amount: 1,
+            })),
+        "{:?}",
+        vec_of_instructions
+    );
+}
