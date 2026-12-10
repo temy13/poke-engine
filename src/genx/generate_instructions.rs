@@ -5013,7 +5013,8 @@ fn red_card_after_hit(
     true
 }
 
-/// Roll the hit's secondary effects, then drag `dragged_side` out in each outcome
+/// Roll the hit's secondary effects, then drag `dragged_side` out in each outcome, once it has
+/// eaten a Sitrus Berry the hit took it to half HP for
 fn secondaries_then_drag(
     state: &mut State,
     choice: &Choice,
@@ -5039,12 +5040,17 @@ fn secondaries_then_drag(
                 instructions,
                 hit_sub,
             );
-            for branch in branches {
+            for mut branch in branches {
                 state.apply_instructions(&branch.instruction_list);
+                eat_sitrus_berry_at_half_hp(state, dragged_side, &mut branch);
                 get_instructions_from_drag(state, dragged_side, branch, final_instructions);
             }
         }
-        _ => get_instructions_from_drag(state, dragged_side, instructions, final_instructions),
+        _ => {
+            let mut instructions = instructions;
+            eat_sitrus_berry_at_half_hp(state, dragged_side, &mut instructions);
+            get_instructions_from_drag(state, dragged_side, instructions, final_instructions)
+        }
     }
 }
 

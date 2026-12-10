@@ -27725,3 +27725,29 @@ fn test_shed_skin_cures_a_third_of_the_time_before_poison_damage() {
 
 /// Shed Skin's chance to cure at the end of the turn
 const SHED_SKIN: f32 = if cfg!(feature = "gen4") { 0.3 } else { 0.33 };
+
+#[test]
+fn test_a_pokemon_dragged_out_eats_its_sitrus_berry_first() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::SITRUSBERRY;
+    state.side_two.get_active().hp = 60;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DRAGONTAIL,
+        Choices::SPLASH,
+    );
+    let hit: Vec<&StateInstructions> = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .any(|i| matches!(i, Instruction::Switch(_)))
+        })
+        .collect();
+    assert!(!hit.is_empty());
+    for branch in hit {
+        let mut after = state.clone();
+        after.apply_instructions(&branch.instruction_list);
+        assert_eq!(Items::NONE, after.side_two.pokemon[PokemonIndex::P0].item);
+    }
+}
