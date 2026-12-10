@@ -3181,12 +3181,23 @@ fn hit_with_damage_times(
             let attacker = attacker_side.get_active_immutable();
             let attacker_survives_anyway = attacker.hp == attacker.maxhp
                 && (attacker.item == Items::FOCUSSASH || attacker.ability == Abilities::STURDY);
+            let ((made_damage, num_made), (failed_damage, num_failed)) =
+                split_damage_rolls(max_damage_dealt, defender_active.hp - later_substitute_cost);
+            let splits_on_substitute =
+                later_substitute_cost > 0 && hit_count == 1 && num_made > 0 && num_failed > 0;
             if eats_sitrus && num_uneaten > 0 && num_eaten > 0 {
                 let mut eaten_ins = incoming_instructions.clone();
                 eaten_ins.update_percentage(num_eaten as f32 / 16.0);
                 branches.push((eaten_ins, eaten_damage));
                 incoming_instructions.update_percentage(num_uneaten as f32 / 16.0);
                 regular_damage = uneaten_damage;
+            } else if splits_on_substitute {
+                // the later Substitute fails on the rolls that leave too little HP to pay for it
+                let mut failed_ins = incoming_instructions.clone();
+                failed_ins.update_percentage(num_failed as f32 / 16.0);
+                branches.push((failed_ins, failed_damage));
+                incoming_instructions.update_percentage(num_made as f32 / 16.0);
+                regular_damage = made_damage;
             } else if let Some((numerator, denominator)) = returned {
                 // the least damage taken that returns the attacker's HP
                 let threshold = (attacker.hp * denominator + numerator - 1) / numerator;

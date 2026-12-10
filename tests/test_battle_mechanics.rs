@@ -27155,3 +27155,39 @@ fn test_protect_blocks_pain_split() {
         )));
     }
 }
+
+#[test]
+fn test_a_later_substitute_fails_on_only_the_rolls_that_leave_too_little_hp() {
+    // Tackle's rolls straddle 48, which leaves exactly the 25 HP the Substitute costs
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().hp = 73;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SUBSTITUTE);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let made: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .contains(&Instruction::ApplyVolatileStatus(
+                    ApplyVolatileStatusInstruction {
+                        side_ref: SideReference::SideTwo,
+                        volatile_status: PokemonVolatileStatus::SUBSTITUTE,
+                    },
+                ))
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(made > 10.0 && made < 90.0, "{}", made);
+}
