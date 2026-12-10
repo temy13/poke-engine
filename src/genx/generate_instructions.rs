@@ -1930,6 +1930,12 @@ fn generate_instructions_from_damage(
                 damage_dealt,
                 &mut incoming_instructions,
             );
+            rocky_helmet_after_hit(
+                state,
+                choice,
+                attacking_side_ref,
+                &mut incoming_instructions,
+            );
         }
 
         let attacking_pokemon = state.get_side(attacking_side_ref).get_active();
@@ -5472,6 +5478,33 @@ fn pickpocket_after_hit(
             item_change: item as i16 - Items::NONE as i16,
         }));
     holder.item = item;
+}
+
+/// Rocky Helmet takes a sixth of the attacker's HP on each contact hit, even one that knocks its
+/// holder out
+fn rocky_helmet_after_hit(
+    state: &mut State,
+    choice: &Choice,
+    attacking_side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
+    let attacker = attacking_side.get_active();
+    if defending_side.get_active_immutable().item != Items::ROCKYHELMET
+        || !choice.flags.contact
+        || attacker.ability == Abilities::MAGICGUARD
+        || attacker.hp == 0
+    {
+        return;
+    }
+    let damage_amount = cmp::min(attacker.maxhp / 6, attacker.hp);
+    instructions
+        .instruction_list
+        .push(Instruction::Damage(DamageInstruction {
+            side_ref: *attacking_side_ref,
+            damage_amount,
+        }));
+    attacker.hp -= damage_amount;
 }
 
 /// A Sitrus Berry is eaten the moment its holder is at half HP or below

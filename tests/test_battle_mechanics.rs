@@ -4906,9 +4906,9 @@ fn test_rockyhelmet_damage_taken() {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 48,
             }),
-            Instruction::Heal(HealInstruction {
+            Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideOne,
-                heal_amount: -16,
+                damage_amount: 16,
             }),
         ],
     }];
@@ -5782,9 +5782,9 @@ fn test_rockyhelmet_does_not_overkill() {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 48,
             }),
-            Instruction::Heal(HealInstruction {
+            Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideOne,
-                heal_amount: -1,
+                damage_amount: 1,
             }),
         ],
     }];
@@ -16952,16 +16952,24 @@ fn test_contact_multi_hit_move_versus_rockyhelmet() {
                 damage_amount: expected_damage,
             }),
             Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideTwo,
-                damage_amount: expected_damage,
+                side_ref: SideReference::SideOne,
+                damage_amount: 16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: expected_damage,
             }),
-            Instruction::Heal(HealInstruction {
+            Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideOne,
-                heal_amount: -16,
+                damage_amount: 16,
+            }),
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: expected_damage,
+            }),
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                damage_amount: 16,
             }),
         ],
     }];
@@ -17155,12 +17163,16 @@ fn test_triple_multihit_move_versus_substitute_and_rockyhelmet() {
                 damage_amount: expected_damage,
             }),
             Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                damage_amount: 16,
+            }),
+            Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: expected_damage,
             }),
-            Instruction::Heal(HealInstruction {
+            Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideOne,
-                heal_amount: -16,
+                damage_amount: 16,
             }),
         ],
     }];
@@ -26064,10 +26076,9 @@ fn test_rocky_helmet_hurts_a_dragon_tail_user_before_the_drag() {
         .collect();
     assert!(!hit_branches.is_empty());
     for branch in hit_branches {
-        // Rocky Helmet is a negative heal
         assert!(branch.instruction_list.iter().any(|i| matches!(
             i,
-            Instruction::Heal(h) if h.side_ref == SideReference::SideOne && h.heal_amount < 0
+            Instruction::Damage(d) if d.side_ref == SideReference::SideOne
         )));
     }
 }
@@ -27842,4 +27853,22 @@ fn test_a_later_life_orb_splits_the_rolls_that_do_not_knock_out() {
         survived,
         knocked_out_by_tackle
     );
+}
+
+#[test]
+fn test_rocky_helmet_hurts_on_the_hit_that_knocks_its_holder_out() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::ROCKYHELMET;
+    state.side_two.get_active().hp = 10;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::Damage(DamageInstruction {
+            side_ref: SideReference::SideOne,
+            damage_amount: 16,
+        })));
 }

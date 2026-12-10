@@ -1305,15 +1305,6 @@ pub fn item_modify_attack_against(
         Items::EVIOLITE => {
             attacking_choice.base_power /= 1.5;
         }
-        Items::ROCKYHELMET => {
-            if attacking_choice.flags.contact {
-                attacking_choice.add_or_create_secondaries(Secondary {
-                    chance: 100.0,
-                    effect: Effect::Heal(-0.166),
-                    target: MoveTarget::User,
-                })
-            }
-        }
         Items::WEAKNESSPOLICY => {
             if attacking_choice.category != MoveCategory::Status
                 && type_effectiveness_modifier(
