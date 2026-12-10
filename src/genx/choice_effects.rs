@@ -1,7 +1,7 @@
 use super::abilities::{ignores_target_ability, Abilities};
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
-use super::items::{get_choice_move_disable_instructions, weather_turns, Items};
+use super::items::{get_choice_move_disable_instructions, terrain_turns, weather_turns, Items};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
@@ -1722,59 +1722,83 @@ pub fn choice_special_effect(
             }
         }
         Choices::ELECTRICTERRAIN => {
+            let turns = terrain_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+            );
             if state.terrain.terrain_type != Terrain::ELECTRICTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::ELECTRICTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::ELECTRICTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Choices::GRASSYTERRAIN => {
+            let turns = terrain_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+            );
             if state.terrain.terrain_type != Terrain::GRASSYTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::GRASSYTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::GRASSYTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Choices::PSYCHICTERRAIN => {
+            let turns = terrain_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+            );
             if state.terrain.terrain_type != Terrain::PSYCHICTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::PSYCHICTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::PSYCHICTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Choices::MISTYTERRAIN => {
+            let turns = terrain_turns(
+                state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable()
+                    .item,
+            );
             if state.terrain.terrain_type != Terrain::MISTYTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::MISTYTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::MISTYTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         _ => {}

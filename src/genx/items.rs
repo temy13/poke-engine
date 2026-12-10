@@ -36,6 +36,15 @@ pub fn weather_turns(item: Items, weather: Weather, turns: i8) -> i8 {
     }
 }
 
+/// How long a terrain set by a Pokémon holding `item` lasts: 8 turns with a Terrain Extender.
+pub fn terrain_turns(item: Items) -> i8 {
+    if item == Items::TERRAINEXTENDER {
+        8
+    } else {
+        5
+    }
+}
+
 define_enum_with_from_str! {
     #[repr(i16)]
     #[derive(Debug, PartialEq, Clone, Copy)]

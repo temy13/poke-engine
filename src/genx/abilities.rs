@@ -1,7 +1,7 @@
 #![allow(unused_variables)]
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
-use super::items::{get_choice_move_disable_instructions, weather_turns, Items};
+use super::items::{get_choice_move_disable_instructions, terrain_turns, weather_turns, Items};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
@@ -921,17 +921,23 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::SEEDSOWER => {
+            let turns = terrain_turns(
+                state
+                    .get_side_immutable(side_ref)
+                    .get_active_immutable()
+                    .item,
+            );
             if damage_dealt > 0 && state.terrain.terrain_type != Terrain::GRASSYTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::GRASSYTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::GRASSYTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Abilities::TOXICDEBRIS => {
@@ -1581,17 +1587,18 @@ pub fn ability_on_switch_in(
             }
         }
         Abilities::MISTYSURGE => {
+            let turns = terrain_turns(active_pkmn.item);
             if state.terrain.terrain_type != Terrain::MISTYTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::MISTYTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::MISTYTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Abilities::SANDSTREAM => {
@@ -1665,31 +1672,33 @@ pub fn ability_on_switch_in(
                 }));
         }
         Abilities::GRASSYSURGE => {
+            let turns = terrain_turns(active_pkmn.item);
             if state.terrain.terrain_type != Terrain::GRASSYTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::GRASSYTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::GRASSYTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Abilities::ELECTRICSURGE | Abilities::HADRONENGINE => {
+            let turns = terrain_turns(active_pkmn.item);
             if state.terrain.terrain_type != Terrain::ELECTRICTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::ELECTRICTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::ELECTRICTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Abilities::DOWNLOAD => {
@@ -1826,17 +1835,18 @@ pub fn ability_on_switch_in(
             }
         }
         Abilities::PSYCHICSURGE => {
+            let turns = terrain_turns(active_pkmn.item);
             if state.terrain.terrain_type != Terrain::PSYCHICTERRAIN {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeTerrain(ChangeTerrain {
                         new_terrain: Terrain::PSYCHICTERRAIN,
-                        new_terrain_turns_remaining: 5,
+                        new_terrain_turns_remaining: turns,
                         previous_terrain: state.terrain.terrain_type,
                         previous_terrain_turns_remaining: state.terrain.turns_remaining,
                     }));
                 state.terrain.terrain_type = Terrain::PSYCHICTERRAIN;
-                state.terrain.turns_remaining = 5;
+                state.terrain.turns_remaining = turns;
             }
         }
         Abilities::DRIZZLE => {
