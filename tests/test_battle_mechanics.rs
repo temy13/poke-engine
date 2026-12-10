@@ -27527,3 +27527,28 @@ fn test_pickpocket_does_not_take_an_item_when_its_holder_attacks() {
     after.apply_instructions(&vec_of_instructions[0].instruction_list);
     assert_eq!(Items::NONE, after.side_one.get_active().item);
 }
+
+#[test]
+fn test_a_hit_that_triggers_red_card_still_lowers_the_holders_stats() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().item = Items::REDCARD;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::MYSTICALFIRE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(
+            branch
+                .instruction_list
+                .contains(&Instruction::Boost(BoostInstruction {
+                    side_ref: SideReference::SideTwo,
+                    stat: PokemonBoostableStat::SpecialAttack,
+                    amount: -1,
+                })),
+            "{:?}",
+            branch
+        );
+    }
+}
