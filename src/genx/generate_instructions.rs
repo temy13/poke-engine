@@ -2650,6 +2650,26 @@ pub fn generate_instructions_from_move(
         return;
     }
 
+    // Alluring Voice confuses and Burning Jealousy burns a target whose stats rose this turn
+    if matches!(
+        choice.move_id,
+        Choices::ALLURINGVOICE | Choices::BURNINGJEALOUSY
+    ) && stats_rose_this_turn(
+        &incoming_instructions.instruction_list,
+        &attacking_side.get_other_side(),
+    ) {
+        let effect = if choice.move_id == Choices::ALLURINGVOICE {
+            Effect::VolatileStatus(PokemonVolatileStatus::CONFUSION)
+        } else {
+            Effect::Status(PokemonStatus::BURN)
+        };
+        choice.add_or_create_secondaries(Secondary {
+            chance: 100.0,
+            target: MoveTarget::Opponent,
+            effect,
+        });
+    }
+
     before_move(
         state,
         choice,
@@ -3130,6 +3150,19 @@ fn hit_with_damage_times(
             );
         }
     }
+}
+
+/// Whether `side_ref`'s active Pokemon had a stat raised this turn, by `turn` (the instructions so
+/// far); a switch starts it over, as Showdown clears statsRaisedThisTurn on switching out
+fn stats_rose_this_turn(turn: &[Instruction], side_ref: &SideReference) -> bool {
+    for instruction in turn.iter().rev() {
+        match instruction {
+            Instruction::Switch(s) if s.side_ref == *side_ref => return false,
+            Instruction::Boost(b) if b.side_ref == *side_ref && b.amount > 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Anger Point maximises its holder's Attack when a critical hit leaves it standing

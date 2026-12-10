@@ -26697,3 +26697,26 @@ fn test_cud_chew_eats_the_berry_again_the_next_turn() {
         .volatile_statuses
         .contains(&PokemonVolatileStatus::CUDCHEW));
 }
+
+#[test]
+fn test_burning_jealousy_burns_only_a_target_whose_stats_rose_this_turn() {
+    let burned = |target_move: Choices| -> bool {
+        let mut state = State::default();
+        state.side_two.get_active().speed = 150;
+        state.side_two.get_active().hp = 500;
+        state.side_two.get_active().maxhp = 500;
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::BURNINGJEALOUSY,
+            target_move,
+        );
+        vec_of_instructions.iter().all(|i| {
+            i.instruction_list.iter().any(|ins| {
+                matches!(ins, Instruction::ChangeStatus(c)
+                    if c.side_ref == SideReference::SideTwo && c.new_status == PokemonStatus::BURN)
+            })
+        })
+    };
+    assert!(burned(Choices::SWORDSDANCE));
+    assert!(!burned(Choices::SPLASH));
+}
