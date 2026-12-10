@@ -856,16 +856,37 @@ pub fn ability_after_damage_hit(
     let attacking_pkmn = attacking_side.get_active();
     let defending_pkmn = defending_side.get_active();
     match defending_pkmn.ability {
-        Abilities::MUMMY | Abilities::LINGERINGAROMA | Abilities::WANDERINGSPIRIT => {
-            if choice.flags.contact {
+        Abilities::MUMMY | Abilities::LINGERINGAROMA => {
+            let spread = defending_pkmn.ability;
+            if choice.flags.contact && attacking_pkmn.ability != spread {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeAbility(ChangeAbilityInstruction {
                         side_ref: *side_ref,
-                        ability_change: Abilities::MUMMY as i16 - attacking_pkmn.ability as i16,
+                        ability_change: spread as i16 - attacking_pkmn.ability as i16,
                     }));
-                attacking_pkmn.ability = Abilities::MUMMY;
+                attacking_pkmn.ability = spread;
             }
+        }
+        // swaps abilities with a Pokemon that makes contact
+        Abilities::WANDERINGSPIRIT
+            if choice.flags.contact && attacking_pkmn.ability != Abilities::WANDERINGSPIRIT =>
+        {
+            let attacker_ability = attacking_pkmn.ability;
+            instructions
+                .instruction_list
+                .push(Instruction::ChangeAbility(ChangeAbilityInstruction {
+                    side_ref: *side_ref,
+                    ability_change: Abilities::WANDERINGSPIRIT as i16 - attacker_ability as i16,
+                }));
+            attacking_pkmn.ability = Abilities::WANDERINGSPIRIT;
+            instructions
+                .instruction_list
+                .push(Instruction::ChangeAbility(ChangeAbilityInstruction {
+                    side_ref: side_ref.get_other_side(),
+                    ability_change: attacker_ability as i16 - Abilities::WANDERINGSPIRIT as i16,
+                }));
+            defending_pkmn.ability = attacker_ability;
         }
         Abilities::GULPMISSILE => {
             if damage_dealt > 0

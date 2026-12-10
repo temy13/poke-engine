@@ -25330,3 +25330,33 @@ fn test_cheek_pouch_heals_a_third_after_eating_a_berry() {
         ],
     );
 }
+
+#[test]
+fn test_wandering_spirit_swaps_abilities_with_a_contact_attacker() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::HUGEPOWER;
+    state.side_two.get_active().ability = Abilities::WANDERINGSPIRIT;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let changes: Vec<&Instruction> = vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .filter(|i| matches!(i, Instruction::ChangeAbility(_)))
+        .collect();
+    assert_eq!(
+        vec![
+            &Instruction::ChangeAbility(ChangeAbilityInstruction {
+                side_ref: SideReference::SideOne,
+                ability_change: Abilities::WANDERINGSPIRIT as i16 - Abilities::HUGEPOWER as i16,
+            }),
+            &Instruction::ChangeAbility(ChangeAbilityInstruction {
+                side_ref: SideReference::SideTwo,
+                ability_change: Abilities::HUGEPOWER as i16 - Abilities::WANDERINGSPIRIT as i16,
+            }),
+        ],
+        changes
+    );
+}
