@@ -1296,8 +1296,7 @@ pub fn ability_end_of_turn(
             if state.weather_is_active(&Weather::HARSHSUN) || state.weather_is_active(&Weather::SUN)
             {
                 let active_pkmn = state.get_side(side_ref).get_active();
-                let damage_dealt =
-                    cmp::min(active_pkmn.maxhp / 8, active_pkmn.maxhp - active_pkmn.hp);
+                let damage_dealt = cmp::min(active_pkmn.maxhp / 8, active_pkmn.hp);
                 if damage_dealt > 0 {
                     instructions
                         .instruction_list
@@ -1359,7 +1358,20 @@ pub fn ability_end_of_turn(
             }
         }
         Abilities::DRYSKIN => {
-            if state.weather_is_active(&Weather::RAIN) {
+            if state.weather_is_active(&Weather::SUN) || state.weather_is_active(&Weather::HARSHSUN)
+            {
+                let active_pkmn = state.get_side(side_ref).get_active();
+                let damage_dealt = cmp::min(active_pkmn.maxhp / 8, active_pkmn.hp);
+                instructions
+                    .instruction_list
+                    .push(Instruction::Damage(DamageInstruction {
+                        side_ref: *side_ref,
+                        damage_amount: damage_dealt,
+                    }));
+                active_pkmn.hp -= damage_dealt;
+            } else if state.weather_is_active(&Weather::RAIN)
+                || state.weather_is_active(&Weather::HEAVYRAIN)
+            {
                 let active_pkmn = state.get_side(side_ref).get_active();
                 if active_pkmn.hp < active_pkmn.maxhp {
                     let heal_amount =

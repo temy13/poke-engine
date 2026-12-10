@@ -27772,3 +27772,24 @@ fn test_encore_fails_against_a_pokemon_whose_last_move_was_encore() {
             .any(|i| matches!(i, Instruction::ApplyVolatileStatus(v) if v.volatile_status == PokemonVolatileStatus::ENCORE)));
     }
 }
+
+#[test]
+fn test_dry_skin_and_solar_power_take_an_eighth_in_sun_even_at_full_hp() {
+    for ability in [Abilities::DRYSKIN, Abilities::SOLARPOWER] {
+        let mut state = State::default();
+        state.weather.weather_type = Weather::SUN;
+        state.weather.turns_remaining = 3;
+        state.side_two.get_active().ability = ability;
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::SPLASH,
+            Choices::SPLASH,
+        );
+        assert!(vec_of_instructions[0]
+            .instruction_list
+            .contains(&Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 12,
+            })));
+    }
+}
