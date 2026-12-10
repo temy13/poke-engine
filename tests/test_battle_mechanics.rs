@@ -17073,13 +17073,27 @@ fn test_population_bomb_with_widelens() {
         Choices::SPLASH,
     );
 
+    // each hit after the first lands 99% of the time: the five that knock out land 95% of the time
     let expected_instructions = vec![
         StateInstructions {
             percentage: 0.99999905,
             instruction_list: vec![],
         },
         StateInstructions {
-            percentage: 99.0,
+            percentage: 3.9009912,
+            instruction_list: vec![
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideTwo,
+                    damage_amount: 24,
+                }),
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideTwo,
+                    damage_amount: 24,
+                }),
+            ],
+        },
+        StateInstructions {
+            percentage: 95.099014,
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,

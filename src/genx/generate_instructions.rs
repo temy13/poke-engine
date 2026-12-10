@@ -2931,7 +2931,7 @@ fn hit_with_damage(
     fixed_damage: Option<i16>,
     branch_on_damage: bool,
 ) {
-    let hit_counts: Vec<(i8, f32)> = hit_counts(state, choice, &attacking_side)
+    let hit_counts: Vec<(i8, f32)> = hit_counts(state, choice, &attacking_side, damage)
         .into_iter()
         .filter(|(_, chance)| *chance > 0.0)
         .collect();
@@ -2992,8 +2992,14 @@ fn hit_with_damage(
     }
 }
 
-/// How many times `choice` hits once it has hit, and the chance of each
-fn hit_counts(state: &State, choice: &Choice, attacking_side: &SideReference) -> Vec<(i8, f32)> {
+/// How many times `choice` hits once it has hit, and the chance of each. `damage` is the most one
+/// hit does, and its crit.
+fn hit_counts(
+    state: &State,
+    choice: &Choice,
+    attacking_side: &SideReference,
+    damage: Option<(i16, i16)>,
+) -> Vec<(i8, f32)> {
     let attacker = state
         .get_side_immutable(attacking_side)
         .get_active_immutable();
@@ -3020,10 +3026,21 @@ fn hit_counts(state: &State, choice: &Choice, attacking_side: &SideReference) ->
         {
             vec![(10, 1.0)]
         }
-        // otherwise it rolls accuracy for each of its 10 hits; branching on all of them costs too
-        // much, so it hits a fixed number of times
-        MultiHitMove::PopulationBomb if attacker.item == Items::WIDELENS => vec![(9, 1.0)],
-        MultiHitMove::PopulationBomb => vec![(6, 1.0)],
+        MultiHitMove::PopulationBomb => {
+            let defender = state
+                .get_side_immutable(&attacking_side.get_other_side())
+                .get_active_immutable();
+            let average_hit = damage.map_or(0, |(max, _)| (max as f32 * 0.925) as i16);
+            let hits_to_knock_out = if average_hit > 0 {
+                (defender.hp + average_hit - 1) / average_hit
+            } else {
+                i16::MAX
+            };
+            population_bomb_hit_counts(
+                chance_to_hit(state, choice, attacking_side),
+                hits_to_knock_out,
+            )
+        }
         MultiHitMove::TripleAxel if skill_link || loaded_dice => vec![(3, 1.0)],
         // the second and third hits each roll accuracy again, and the move stops at a miss
         MultiHitMove::TripleAxel => {
@@ -3031,6 +3048,40 @@ fn hit_counts(state: &State, choice: &Choice, attacking_side: &SideReference) ->
             vec![(1, 1.0 - p), (2, p * (1.0 - p)), (3, p * p)]
         }
     }
+}
+
+/// Population Bomb rolls accuracy again for each hit after the first and stops at a miss: it hits
+/// `n` times with chance p^(n-1)(1-p), or all 10 with p^9. Branching on every count costs too much,
+/// so the counts that knock out are one branch and the rest another, each at its average count.
+fn population_bomb_hit_counts(p: f32, hits_to_knock_out: i16) -> Vec<(i8, f32)> {
+    let chance_of = |hits: i16| {
+        if hits < 10 {
+            p.powi(hits as i32 - 1) * (1.0 - p)
+        } else {
+            p.powi(9)
+        }
+    };
+    let mut groups = vec![];
+    for knocks_out in [false, true] {
+        let counts = (1..=10).filter(|hits| (*hits >= hits_to_knock_out) == knocks_out);
+        let (total, weighted) = counts.fold((0.0, 0.0), |(total, weighted), hits| {
+            (
+                total + chance_of(hits),
+                weighted + chance_of(hits) * hits as f32,
+            )
+        });
+        if total > 0.0 {
+            let average = (weighted / total).round() as i16;
+            // the rounded average of the counts that fall short must still fall short
+            let hits = if knocks_out {
+                average
+            } else {
+                average.min(hits_to_knock_out - 1)
+            };
+            groups.push((hits as i8, total));
+        }
+    }
+    groups
 }
 
 /// Deal `damage` `hit_count` times (branching on a KO roll or a crit) and run the rest of the move.
@@ -6118,6 +6169,16 @@ mod tests {
         Move, PokemonBoostableStat, PokemonIndex, PokemonMoveIndex, PokemonSideCondition,
         PokemonStatus, SideReference, State,
     };
+
+    #[test]
+    fn test_population_bomb_knocks_out_when_its_hits_reach_the_count_needed() {
+        let counts = population_bomb_hit_counts(0.9, 5);
+        assert_eq!(2, counts.len());
+        assert!(counts[0].0 < 5);
+        assert!(counts[1].0 >= 5);
+        assert!((counts[1].1 - 0.9f32.powi(4)).abs() < 1e-6);
+        assert!((counts[0].1 + counts[1].1 - 1.0).abs() < 1e-6);
+    }
 
     #[test]
     fn test_each_hit_rolls_its_own_damage_for_the_knock_out_chance() {
