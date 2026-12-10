@@ -25564,6 +25564,53 @@ fn test_sitrus_berry_branches_on_the_rolls_that_its_later_substitute_takes_to_ha
 }
 
 #[test]
+fn test_one_crit_among_ten_hits_does_not_by_itself_knock_out() {
+    // the ten hits together fall a little short of the target's HP on average rolls; one crit
+    // adds only half of one hit
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::SKILLLINK;
+    state.side_two.get_active().hp = 260;
+    state.side_two.get_active().maxhp = 260;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::POPULATIONBOMB);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let knocked_out: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .filter_map(|i| match i {
+                    Instruction::Damage(DamageInstruction {
+                        side_ref: SideReference::SideTwo,
+                        damage_amount,
+                    }) => Some(*damage_amount),
+                    _ => None,
+                })
+                .sum::<i16>()
+                >= 260
+        })
+        .map(|b| b.percentage)
+        .sum();
+    let any_crit = 100.0 * (1.0 - (23.0f32 / 24.0).powi(10));
+    assert!(
+        knocked_out > 0.0 && knocked_out < any_crit - 5.0,
+        "{}",
+        knocked_out
+    );
+}
+
+#[test]
 fn test_sheer_force_skips_life_orb_recoil_on_a_move_with_added_effects() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::SHEERFORCE;

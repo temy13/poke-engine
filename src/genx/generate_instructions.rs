@@ -3046,24 +3046,20 @@ fn hit_with_damage_times(
             let ((average_non_kill_damage, _), (_, num_kill_rolls)) =
                 split_damage_rolls(max_damage_dealt, kill_damage_per_hit);
 
-            // each hit of a multi-hit move rolls its own damage and its own crit
-            let hit_crit_rate = crit_chance(attacker_side, defender_active, choice);
-            let (crit_rate, kill_chance) = if hit_count == 1 {
-                (hit_crit_rate, num_kill_rolls as f32 / 16.0)
+            let crit_rate = crit_chance(attacker_side, defender_active, choice);
+            // a crit knocks out with one hit; of several hits each rolls its own damage and crit
+            let branch_chance = if hit_count == 1 {
+                ((1.0 - crit_rate) * (num_kill_rolls as f32 / 16.0)) + crit_rate
             } else {
-                (
-                    1.0 - (1.0 - hit_crit_rate).powi(hit_count as i32),
-                    independent_kill_chance(
-                        max_damage_dealt,
-                        defender_active.hp,
-                        hit_count,
-                        choice.hits_twice && fixed_damage.is_none(),
-                        weak_armor_defense(state, choice, &attacking_side),
-                    ),
+                independent_kill_chance(
+                    (max_damage_dealt, max_crit_damage),
+                    crit_rate,
+                    defender_active.hp,
+                    hit_count,
+                    choice.hits_twice && fixed_damage.is_none(),
+                    weak_armor_defense(state, choice, &attacking_side),
                 )
             };
-            // the chance of a branch is the chance of the roll killing + the chance of a crit
-            let branch_chance = ((1.0 - crit_rate) * kill_chance) + crit_rate;
 
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(branch_chance);
@@ -3235,18 +3231,24 @@ fn damage_of_hit(
     hit_damage
 }
 
-/// The chance that `hit_count` hits, each with its own one of the 16 rolls of `max_damage`, take
-/// `hp` together
+/// The chance that `hit_count` hits, each with its own crit roll and its own one of the 16 damage
+/// rolls, take `hp` together
 fn independent_kill_chance(
-    max_damage: i16,
+    (max_damage, max_crit_damage): (i16, i16),
+    crit_rate: f32,
     hp: i16,
     hit_count: i8,
     split_parental_bond: bool,
     weak_armor: Option<(i16, i8)>,
 ) -> f32 {
-    let increment = max_damage as f32 * 0.01;
-    let rolls: Vec<i16> = (0..16)
-        .map(|i| (max_damage as f32 * 0.85 + increment * i as f32) as i16)
+    let rolls_of = |max: i16, chance: f64| {
+        (0..16).map(move |i| {
+            let roll = (max as f32 * 0.85 + max as f32 * 0.01 * i as f32) as i16;
+            (roll, chance / 16.0)
+        })
+    };
+    let rolls: Vec<(i16, f64)> = rolls_of(max_damage, 1.0 - crit_rate as f64)
+        .chain(rolls_of(max_crit_damage, crit_rate as f64))
         .collect();
     let hp = hp.max(0) as usize;
     // chances of each total so far, a total of `hp` or more kept at `hp`
@@ -3258,9 +3260,9 @@ fn independent_kill_chance(
             if *chance == 0.0 {
                 continue;
             }
-            for roll in rolls.iter() {
+            for (roll, roll_chance) in rolls.iter() {
                 let dealt = damage_of_hit(*roll, hit, split_parental_bond, weak_armor).max(0);
-                next[(total + dealt as usize).min(hp)] += chance / 16.0;
+                next[(total + dealt as usize).min(hp)] += chance * roll_chance;
             }
         }
         totals = next;
@@ -5996,7 +5998,7 @@ mod tests {
         // only the top roll on both hits reaches 200
         assert_eq!(
             1.0 / 256.0,
-            independent_kill_chance(100, 200, 2, false, None)
+            independent_kill_chance((100, 150), 0.0, 200, 2, false, None)
         );
     }
 
