@@ -25133,6 +25133,21 @@ fn test_quick_claw_lets_a_slower_pokemon_move_first_a_fifth_of_the_time() {
 }
 
 #[test]
+fn test_quick_claw_rolls_when_quick_draw_has_not_activated() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::QUICKCLAW;
+    state.side_one.get_active().ability = Abilities::QUICKDRAW;
+    state.side_one.get_active().speed = 50;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::TACKLE,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 44.0).abs() < 0.01, "{}", chance);
+}
+
+#[test]
 fn test_quick_draw_does_not_activate_for_a_status_move() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::QUICKDRAW;

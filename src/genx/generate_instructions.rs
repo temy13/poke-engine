@@ -3917,15 +3917,19 @@ fn moves_first(
 }
 
 /// The chance a Pokemon's Quick Claw or Quick Draw lets it move before others in its priority
-/// bracket this turn
+/// bracket this turn; with both, Quick Claw rolls when Quick Draw has not activated
 fn quick_move_chance(pkmn: &Pokemon, choice: &Choice) -> f32 {
-    if pkmn.item == Items::QUICKCLAW {
+    let claw = if pkmn.item == Items::QUICKCLAW {
         0.2
-    } else if pkmn.ability == Abilities::QUICKDRAW && choice.category != MoveCategory::Status {
+    } else {
+        0.0
+    };
+    let draw = if pkmn.ability == Abilities::QUICKDRAW && choice.category != MoveCategory::Status {
         0.3
     } else {
         0.0
-    }
+    };
+    1.0 - (1.0 - claw) * (1.0 - draw)
 }
 
 /// The chance side one moves first, given the order by priority and Speed alone
