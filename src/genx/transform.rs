@@ -1,3 +1,4 @@
+use super::abilities::Abilities;
 use super::state::PokemonVolatileStatus;
 use crate::choices::Choices;
 use crate::instruction::{
@@ -8,6 +9,23 @@ use crate::instruction::{
 };
 use crate::pokemon::PokemonName;
 use crate::state::{Pokemon, PokemonBoostableStat, PokemonMoveIndex, SideReference, State};
+
+/// Abilities that do nothing on a transformed Pokemon (Showdown's `notransform`)
+const SUPPRESSED_WHEN_TRANSFORMED: [Abilities; 13] = [
+    Abilities::DISGUISE,
+    Abilities::EMBODYASPECTCORNERSTONE,
+    Abilities::EMBODYASPECTHEARTHFLAME,
+    Abilities::EMBODYASPECTTEAL,
+    Abilities::EMBODYASPECTWELLSPRING,
+    Abilities::GULPMISSILE,
+    Abilities::HUNGERSWITCH,
+    Abilities::ICEFACE,
+    Abilities::NEUTRALIZINGGAS,
+    Abilities::PROTOSYNTHESIS,
+    Abilities::QUARKDRIVE,
+    Abilities::TERASHIFT,
+    Abilities::ZEROTOHERO,
+];
 
 const MOVE_SLOTS: [PokemonMoveIndex; 4] = [
     PokemonMoveIndex::M0,
@@ -87,10 +105,15 @@ pub fn transform_into(
             old_types: pkmn.types,
         }));
     }
-    if target.ability != pkmn.ability {
+    let ability = if SUPPRESSED_WHEN_TRANSFORMED.contains(&target.ability) {
+        Abilities::NONE
+    } else {
+        target.ability
+    };
+    if ability != pkmn.ability {
         list.push(Instruction::ChangeAbility(ChangeAbilityInstruction {
             side_ref,
-            ability_change: target.ability as i16 - pkmn.ability as i16,
+            ability_change: ability as i16 - pkmn.ability as i16,
         }));
     }
     for stage in STAGES {

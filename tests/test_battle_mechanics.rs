@@ -26779,6 +26779,23 @@ fn test_imposter_copies_the_target_on_switch_in() {
 
 #[test]
 #[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_imposter_copies_disguise_but_it_does_nothing() {
+    let mut state = state_with_imposter_ditto_in_reserve();
+    state.side_two.get_active().ability = Abilities::DISGUISE;
+    let vec_of_instructions = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::None,
+    );
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(
+        Abilities::NONE,
+        state.side_one.get_active_immutable().ability
+    );
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
 fn test_a_transformed_ditto_turns_back_into_ditto_when_it_switches_out() {
     let mut state = state_with_imposter_ditto_in_reserve();
     let ditto_before = state.side_one.pokemon[PokemonIndex::P1].clone();
