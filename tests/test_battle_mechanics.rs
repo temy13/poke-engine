@@ -25553,3 +25553,21 @@ fn test_eject_button_against_u_turn_keeps_the_attacker_in() {
     assert!(list.contains(&Instruction::ToggleSideTwoForceSwitch));
     assert!(!list.contains(&Instruction::ToggleSideOneForceSwitch));
 }
+
+#[test]
+fn test_eerie_impulse_works_against_a_ground_type() {
+    let mut state = State::default();
+    state.side_two.get_active().types.0 = PokemonType::GROUND;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::EERIEIMPULSE,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::Boost(BoostInstruction {
+            side_ref: SideReference::SideTwo,
+            stat: PokemonBoostableStat::SpecialAttack,
+            amount: -2,
+        })));
+}

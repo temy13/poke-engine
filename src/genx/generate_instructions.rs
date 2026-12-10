@@ -1748,9 +1748,11 @@ fn move_has_no_effect(state: &State, choice: &Choice, attacking_side_ref: &SideR
         return true;
     }
 
+    // of the Status moves only Thunder Wave keeps its type immunity
     if choice.move_type == PokemonType::ELECTRIC
         && choice.target == MoveTarget::Opponent
         && defender.has_type(&PokemonType::GROUND)
+        && (choice.category != MoveCategory::Status || choice.move_id == Choices::THUNDERWAVE)
     {
         return true;
     } else if choice.move_id == Choices::ENCORE {
