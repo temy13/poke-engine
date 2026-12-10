@@ -684,7 +684,7 @@ pub fn ability_before_move(
                 .contains(&PokemonVolatileStatus::TYPECHANGE)
             {
                 let active_pkmn = attacking_side.get_active();
-                if !active_pkmn.has_type(&choice.move_type) && !active_pkmn.terastallized {
+                if !is_only_type(active_pkmn, choice.move_type) && !active_pkmn.terastallized {
                     instructions
                         .instruction_list
                         .push(Instruction::ChangeType(ChangeType {
@@ -710,7 +710,7 @@ pub fn ability_before_move(
         }
         #[cfg(any(feature = "gen6", feature = "gen7", feature = "gen8"))]
         Abilities::PROTEAN | Abilities::LIBERO => {
-            if !active_pkmn.has_type(&choice.move_type) && !active_pkmn.terastallized {
+            if !is_only_type(active_pkmn, choice.move_type) && !active_pkmn.terastallized {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeType(ChangeType {
@@ -1974,6 +1974,14 @@ pub fn ability_on_switch_in(
         }
         _ => {}
     }
+}
+
+/// Protean and Libero change the user's type unless it is already that type alone: a
+/// Water/Dark Pokemon using a Water move becomes pure Water
+#[cfg(not(any(feature = "gen4", feature = "gen5")))]
+fn is_only_type(pkmn: &Pokemon, pkmn_type: PokemonType) -> bool {
+    pkmn.types.0 == pkmn_type
+        && (pkmn.types.1 == PokemonType::TYPELESS || pkmn.types.1 == pkmn_type)
 }
 
 /// Whether a move aims at the opposing Pokemon itself, as Prankster's Dark immunity and a

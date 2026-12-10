@@ -11988,9 +11988,9 @@ fn test_gen6_gen7_gen8_protean_does_activate_when_already_typechanged() {
 
 #[test]
 #[cfg(any(feature = "gen9", feature = "champions"))]
-fn test_protean_does_not_change_type_if_already_has_type() {
+fn test_protean_does_not_change_type_if_already_that_type_alone() {
     let mut state = State::default();
-    state.side_one.get_active().types = (PokemonType::WATER, PokemonType::DARK);
+    state.side_one.get_active().types = (PokemonType::WATER, PokemonType::TYPELESS);
     state.side_one.get_active().ability = Abilities::PROTEAN;
 
     let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
@@ -25264,4 +25264,42 @@ fn test_a_status_move_fails_against_a_semi_invulnerable_target() {
             .any(|instruction| matches!(instruction, Instruction::ChangeStatus(_)))
     });
     assert!(paralyzed);
+}
+
+#[test]
+#[cfg(any(feature = "gen9", feature = "champions"))]
+fn test_protean_makes_a_dual_type_user_pure_water_for_a_water_move() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PROTEAN;
+    state.side_one.get_active().types = (PokemonType::WATER, PokemonType::DARK);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::WATERGUN,
+        Choices::SPLASH,
+    );
+    let changed = vec_of_instructions[0].instruction_list.iter().any(|i| {
+        matches!(i, Instruction::ChangeType(ChangeType { new_types, .. }) if *new_types == (PokemonType::WATER, PokemonType::TYPELESS))
+    });
+    assert!(changed);
+}
+
+#[test]
+fn test_mega_sol_fires_solar_beam_without_charging() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::MEGASOL;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SOLARBEAM,
+        Choices::SPLASH,
+    );
+    let hit = vec_of_instructions[0].instruction_list.iter().any(|i| {
+        matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                ..
+            })
+        )
+    });
+    assert!(hit);
 }
