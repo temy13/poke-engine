@@ -27445,3 +27445,53 @@ fn test_lightning_rod_draws_in_an_electric_move_behind_a_substitute() {
         vec_of_instructions
     );
 }
+
+#[test]
+fn test_a_flinched_electric_move_still_uses_up_charge() {
+    let mut state = State::default();
+    state.side_two.get_active().speed = 150;
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::CHARGE);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::THUNDERBOLT,
+        Choices::FAKEOUT,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(branch
+            .instruction_list
+            .contains(&Instruction::RemoveVolatileStatus(
+                RemoveVolatileStatusInstruction {
+                    side_ref: SideReference::SideOne,
+                    volatile_status: PokemonVolatileStatus::CHARGE,
+                }
+            )));
+    }
+}
+
+#[test]
+fn test_a_fully_paralyzed_electric_move_still_uses_up_charge() {
+    let mut state = State::default();
+    state.side_one.get_active().status = PokemonStatus::PARALYZE;
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::CHARGE);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::THUNDERBOLT,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(branch
+            .instruction_list
+            .contains(&Instruction::RemoveVolatileStatus(
+                RemoveVolatileStatusInstruction {
+                    side_ref: SideReference::SideOne,
+                    volatile_status: PokemonVolatileStatus::CHARGE,
+                }
+            )));
+    }
+}

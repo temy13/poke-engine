@@ -2214,6 +2214,35 @@ fn before_move(
     }
 }
 
+/// A move that its user cannot make (fully paralyzed, asleep, flinched...) still uses up Charge as
+/// if it had been made
+fn aborted_move_loses_charge(
+    side: &Side,
+    side_ref: &SideReference,
+    choice: &Choice,
+) -> Option<Instruction> {
+    let used_up = if cfg!(any(feature = "gen9", feature = "champions")) {
+        choice.move_type == PokemonType::ELECTRIC
+    } else {
+        true
+    };
+    if used_up
+        && choice.move_id != Choices::CHARGE
+        && side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::CHARGE)
+    {
+        Some(Instruction::RemoveVolatileStatus(
+            RemoveVolatileStatusInstruction {
+                side_ref: *side_ref,
+                volatile_status: PokemonVolatileStatus::CHARGE,
+            },
+        ))
+    } else {
+        None
+    }
+}
+
 fn generate_instructions_from_existing_status_conditions(
     state: &mut State,
     attacking_side_ref: &SideReference,
@@ -2222,6 +2251,8 @@ fn generate_instructions_from_existing_status_conditions(
     final_instructions: &mut Vec<StateInstructions>,
 ) {
     let (attacking_side, _defending_side) = state.get_both_sides(attacking_side_ref);
+    let charge_lost =
+        aborted_move_loses_charge(attacking_side, attacking_side_ref, attacker_choice);
     let current_active_index = attacking_side.active_index;
     let attacker_active = attacking_side.get_active();
     match attacker_active.status {
@@ -2229,6 +2260,9 @@ fn generate_instructions_from_existing_status_conditions(
             // Fully-Paralyzed Branch
             let mut fully_paralyzed_instruction = incoming_instructions.clone();
             fully_paralyzed_instruction.update_percentage(FULLY_PARALYZED_CHANCE);
+            fully_paralyzed_instruction
+                .instruction_list
+                .extend(charge_lost.clone());
             final_instructions.push(fully_paralyzed_instruction);
 
             // Non-Paralyzed Branch
@@ -2237,6 +2271,9 @@ fn generate_instructions_from_existing_status_conditions(
         PokemonStatus::FREEZE => {
             let mut still_frozen_instruction = incoming_instructions.clone();
             still_frozen_instruction.update_percentage(1.0 - THAW_CHANCE);
+            still_frozen_instruction
+                .instruction_list
+                .extend(charge_lost.clone());
             final_instructions.push(still_frozen_instruction);
 
             incoming_instructions.update_percentage(THAW_CHANCE);
@@ -2297,6 +2334,9 @@ fn generate_instructions_from_existing_status_conditions(
                                     previous_turns: current_sleep_turns,
                                 }),
                             );
+                            still_asleep_instruction
+                                .instruction_list
+                                .extend(charge_lost.clone());
                             final_instructions.push(still_asleep_instruction);
                             incoming_instructions.update_percentage(0.0);
                         }
@@ -2367,6 +2407,9 @@ fn generate_instructions_from_existing_status_conditions(
                         }
                         do_nothing_instructions.update_percentage(do_nothing_percentage);
                         incoming_instructions.update_percentage(1.0 - do_nothing_percentage);
+                        do_nothing_instructions
+                            .instruction_list
+                            .extend(charge_lost.clone());
                         final_instructions.push(do_nothing_instructions);
                     }
                 }
@@ -2438,6 +2481,9 @@ fn generate_instructions_from_existing_status_conditions(
             .instruction_list
             .push(damage_instruction);
 
+        hit_yourself_instruction
+            .instruction_list
+            .extend(charge_lost.clone());
         final_instructions.push(hit_yourself_instruction);
 
         incoming_instructions.update_percentage(1.0 - HIT_SELF_IN_CONFUSION_CHANCE);
@@ -2687,7 +2733,13 @@ pub fn generate_instructions_from_move(
         .contains(&PokemonVolatileStatus::DISABLE)
         && attacker_side.get_active_immutable().moves[&choice.move_index].disabled
     {
+        let charge_lost = aborted_move_loses_charge(
+            state.get_side_immutable(&attacking_side),
+            &attacking_side,
+            choice,
+        );
         state.reverse_instructions(&incoming_instructions.instruction_list);
+        incoming_instructions.instruction_list.extend(charge_lost);
         final_instructions.push(incoming_instructions);
         return;
     }
@@ -2712,7 +2764,13 @@ pub fn generate_instructions_from_move(
             .volatile_statuses
             .contains(&PokemonVolatileStatus::THROATCHOP)
     {
+        let charge_lost = aborted_move_loses_charge(
+            state.get_side_immutable(&attacking_side),
+            &attacking_side,
+            choice,
+        );
         state.reverse_instructions(&incoming_instructions.instruction_list);
+        incoming_instructions.instruction_list.extend(charge_lost);
         final_instructions.push(incoming_instructions);
         return;
     }
@@ -2747,7 +2805,13 @@ pub fn generate_instructions_from_move(
                 &mut incoming_instructions,
             );
         }
+        let charge_lost = aborted_move_loses_charge(
+            state.get_side_immutable(&attacking_side),
+            &attacking_side,
+            choice,
+        );
         state.reverse_instructions(&incoming_instructions.instruction_list);
+        incoming_instructions.instruction_list.extend(charge_lost);
         final_instructions.push(incoming_instructions);
         return;
     }
