@@ -25360,3 +25360,34 @@ fn test_wandering_spirit_swaps_abilities_with_a_contact_attacker() {
         changes
     );
 }
+
+#[test]
+fn test_eject_button_switches_its_holder_out_after_a_hit() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().item = Items::EJECTBUTTON;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::TACKLE,
+    );
+    let list = &vec_of_instructions[0].instruction_list;
+    assert!(
+        list.contains(&Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: SideReference::SideTwo,
+            item_change: Items::NONE as i16 - Items::EJECTBUTTON as i16,
+        }))
+    );
+    assert!(list.contains(&Instruction::ToggleSideTwoForceSwitch));
+    // the holder switches out before it can move
+    let side_one_hit = list.iter().any(|i| {
+        matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )
+    });
+    assert!(!side_one_hit);
+}

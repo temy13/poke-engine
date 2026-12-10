@@ -4048,6 +4048,52 @@ fn emergency_exit_after_hit(
     {
         return;
     }
+    force_switch_after_hit(state, side_ref, opponent_next_move, instructions);
+}
+
+/// Eject Button sends its holder out after a damaging hit it survives, and is used up
+fn eject_button_after_hit(
+    state: &mut State,
+    side_ref: &SideReference,
+    hp_before_hit: i16,
+    instructions: &mut StateInstructions,
+) {
+    if state
+        .get_side_immutable(&side_ref.get_other_side())
+        .force_switch
+    {
+        return;
+    }
+    let side = state.get_side(side_ref);
+    let pkmn = side.get_active_immutable();
+    if pkmn.item != Items::EJECTBUTTON
+        || pkmn.hp == 0
+        || pkmn.hp >= hp_before_hit
+        || side.force_switch
+        || side.visible_alive_pkmn() <= 1
+    {
+        return;
+    }
+    let pkmn = side.get_active();
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: *side_ref,
+            item_change: Items::NONE as i16 - Items::EJECTBUTTON as i16,
+        }));
+    pkmn.item = Items::NONE;
+    force_switch_after_hit(state, side_ref, Choices::NONE, instructions);
+}
+
+/// Makes a side switch out right after a hit, as Emergency Exit and Eject Button do. The opponent
+/// keeps `opponent_next_move` to use once the replacement is in.
+fn force_switch_after_hit(
+    state: &mut State,
+    side_ref: &SideReference,
+    opponent_next_move: Choices,
+    instructions: &mut StateInstructions,
+) {
+    let side = state.get_side(side_ref);
     side.force_switch = true;
     instructions.instruction_list.push(match side_ref {
         SideReference::SideOne => Instruction::ToggleSideOneForceSwitch,
@@ -4166,6 +4212,14 @@ fn run_move(
             Choices::NONE,
             &mut instructions,
         );
+        if choice.category != MoveCategory::Status {
+            eject_button_after_hit(
+                state,
+                &attacking_side.get_other_side(),
+                defender_hp_before_move,
+                &mut instructions,
+            );
+        }
     }
 
     // Only entered if the move causes a switch-out
