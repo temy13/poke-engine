@@ -15608,6 +15608,36 @@ fn test_aegislash_returns_to_shield_forme_on_switching_out() {
 }
 
 #[test]
+fn test_parental_bond_adds_a_second_hit_at_a_quarter_power() {
+    let damage = |ability, move_one| {
+        let mut state = State::default();
+        state.side_one.get_active().ability = ability;
+        state.side_two.get_active().hp = 500;
+        state.side_two.get_active().maxhp = 500;
+        let vec_of_instructions =
+            set_moves_on_pkmn_and_call_generate_instructions(&mut state, move_one, Choices::SPLASH);
+        vec_of_instructions[0]
+            .instruction_list
+            .iter()
+            .find_map(|i| match i {
+                Instruction::Damage(DamageInstruction { damage_amount, .. }) => {
+                    Some(*damage_amount)
+                }
+                _ => None,
+            })
+            .unwrap() as f32
+    };
+    let multiplier = if cfg!(feature = "gen6") { 1.5 } else { 1.25 };
+    let ratio =
+        damage(Abilities::PARENTALBOND, Choices::TACKLE) / damage(Abilities::NONE, Choices::TACKLE);
+    assert!((ratio - multiplier).abs() < 0.06, "{}", ratio);
+    assert_eq!(
+        damage(Abilities::PARENTALBOND, Choices::DOUBLEKICK),
+        damage(Abilities::NONE, Choices::DOUBLEKICK)
+    );
+}
+
+#[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::MIMIKYU;

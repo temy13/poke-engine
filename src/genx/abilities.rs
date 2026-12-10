@@ -4,8 +4,8 @@ use super::generate_instructions::{add_remove_status_instructions, apply_boost_i
 use super::items::{get_choice_move_disable_instructions, terrain_turns, weather_turns, Items};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
-    Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
-    VolatileStatus,
+    Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, MultiHitMove, Secondary,
+    StatBoosts, VolatileStatus,
 };
 use crate::define_enum_with_from_str;
 use crate::instruction::{
@@ -32,6 +32,12 @@ pub const WEATHER_ABILITY_TURNS: i8 = -1;
     feature = "champions"
 ))]
 pub const WEATHER_ABILITY_TURNS: i8 = 5;
+
+#[cfg(feature = "gen6")]
+const PARENTAL_BOND_MULTIPLIER: f32 = 1.5;
+
+#[cfg(not(feature = "gen6"))]
+const PARENTAL_BOND_MULTIPLIER: f32 = 1.25;
 
 #[cfg(not(feature = "champions"))]
 const TOXIC_BOOST_MULTIPLIER: f32 = 1.5;
@@ -2042,6 +2048,24 @@ pub fn ability_modify_attack_being_used(
             if defender_choice.category == MoveCategory::Switch {
                 attacker_choice.base_power *= 2.0;
             }
+        }
+        // The second hit, at a quarter of the first (half in gen 6), is folded into one hit: it does
+        // not break a Focus Sash, Sturdy or Disguise left by the first, nor trigger contact twice.
+        Abilities::PARENTALBOND
+            if attacker_choice.category != MoveCategory::Status
+                && attacker_choice.multi_hit() == MultiHitMove::None
+                && !attacker_choice.flags.charge
+                && !matches!(
+                    attacker_choice.move_id,
+                    Choices::ENDEAVOR
+                        | Choices::EXPLOSION
+                        | Choices::FINALGAMBIT
+                        | Choices::FLING
+                        | Choices::SELFDESTRUCT
+                        | Choices::DRAGONDARTS
+                ) =>
+        {
+            attacker_choice.base_power *= PARENTAL_BOND_MULTIPLIER;
         }
         Abilities::TECHNICIAN => {
             if attacker_choice.base_power <= 60.0 {
