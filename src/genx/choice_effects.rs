@@ -1827,6 +1827,20 @@ pub fn choice_special_effect(
                     .instruction_list
                     .push(set_sub_health_instruction);
                 instructions.instruction_list.push(apply_vs_instruction);
+                // a Substitute frees its user from a partial trap
+                if attacking_side
+                    .volatile_statuses
+                    .remove_with_check(&PokemonVolatileStatus::PARTIALLYTRAPPED)
+                {
+                    instructions
+                        .instruction_list
+                        .push(Instruction::RemoveVolatileStatus(
+                            RemoveVolatileStatusInstruction {
+                                side_ref: *attacking_side_ref,
+                                volatile_status: PokemonVolatileStatus::PARTIALLYTRAPPED,
+                            },
+                        ));
+                }
             }
         }
         Choices::PERISHSONG => {

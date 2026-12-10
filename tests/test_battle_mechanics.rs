@@ -24720,6 +24720,30 @@ fn test_oblivious_blocks_taunt() {
 }
 
 #[test]
+fn test_making_a_substitute_frees_its_user_from_a_partial_trap() {
+    let mut state = State::default();
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::PARTIALLYTRAPPED);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SUBSTITUTE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(branch
+            .instruction_list
+            .contains(&Instruction::RemoveVolatileStatus(
+                RemoveVolatileStatusInstruction {
+                    side_ref: SideReference::SideOne,
+                    volatile_status: PokemonVolatileStatus::PARTIALLYTRAPPED,
+                }
+            )));
+    }
+}
+
+#[test]
 fn test_a_trapping_move_does_not_trap_through_a_substitute() {
     let mut state = State::default();
     state
