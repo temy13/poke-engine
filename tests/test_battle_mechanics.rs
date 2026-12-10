@@ -15432,6 +15432,29 @@ fn test_partial_trap_ends_without_damage_when_the_trapper_has_fainted() {
 }
 
 #[test]
+fn test_grassy_terrain_heals_a_flying_type_that_used_roost() {
+    let mut state = State::default();
+    state.terrain.terrain_type = Terrain::GRASSYTERRAIN;
+    state.terrain.turns_remaining = 3;
+    state.side_one.get_active().types = (PokemonType::DRAGON, PokemonType::FLYING);
+    state.side_one.get_active().hp = 50;
+    state.side_one.get_active().maxhp = 160;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::ROOST,
+        Choices::SPLASH,
+    );
+
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::Heal(HealInstruction {
+            side_ref: SideReference::SideOne,
+            heal_amount: 10,
+        })));
+}
+
+#[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::MIMIKYU;

@@ -2984,8 +2984,19 @@ fn add_end_of_turn_instructions(
         if state.terrain.terrain_type == Terrain::GRASSYTERRAIN {
             for side_ref in sides {
                 let side = state.get_side(side_ref);
+                // Roost takes away the Flying type until the end of the turn
+                let roosting = side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::ROOST);
                 let active_pkmn = side.get_active();
-                if active_pkmn.hp == 0 || !active_pkmn.is_grounded() {
+                let grounded = active_pkmn.is_grounded()
+                    || (roosting
+                        && active_pkmn.item != Items::AIRBALLOON
+                        && !matches!(
+                            active_pkmn.ability,
+                            Abilities::LEVITATE | Abilities::EELEVATE
+                        ));
+                if active_pkmn.hp == 0 || !grounded {
                     continue;
                 }
                 let heal_amount = cmp::min(
