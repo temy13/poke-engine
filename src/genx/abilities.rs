@@ -640,6 +640,9 @@ pub fn ability_before_move(
     instructions: &mut StateInstructions,
 ) {
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
+    let transformed = attacking_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::TRANSFORM);
     let active_pkmn = attacking_side.get_active();
     let defending_pkmn = defending_side.get_active();
 
@@ -671,8 +674,9 @@ pub fn ability_before_move(
         _ => {}
     }
     match active_pkmn.ability {
-        // Aegislash attacks in Blade Forme and goes back to Shield Forme for King's Shield
-        Abilities::STANCECHANGE => {
+        // Aegislash attacks in Blade Forme and goes back to Shield Forme for King's Shield; a
+        // Pokemon transformed into it does not
+        Abilities::STANCECHANGE if !transformed => {
             let new_forme = match active_pkmn.id {
                 PokemonName::AEGISLASH if choice.category != MoveCategory::Status => {
                     PokemonName::AEGISLASHBLADE

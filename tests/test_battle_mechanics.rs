@@ -24601,6 +24601,28 @@ fn test_counter_with_nothing_to_return_fails_before_kings_shield_answers_it() {
 }
 
 #[test]
+fn test_stance_change_does_not_change_a_transformed_pokemon() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::AEGISLASH;
+    state.side_one.get_active().ability = Abilities::STANCECHANGE;
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::TRANSFORM);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::FormeChange(_))));
+    }
+}
+
+#[test]
 fn test_non_ghost_curse_is_not_blocked_by_good_as_gold() {
     let mut state = State::default();
     state.side_two.get_active().ability = Abilities::GOODASGOLD;
