@@ -2,8 +2,8 @@ use super::abilities::{ignores_target_ability, Abilities};
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
 use super::items::{
-    fling_base_power, get_choice_move_disable_instructions, terrain_turns, weather_turns, Items,
-    BIG_ROOT_MULTIPLIER,
+    eat_held_berry, fling_base_power, get_choice_move_disable_instructions, is_berry,
+    terrain_turns, weather_turns, Items, BIG_ROOT_MULTIPLIER,
 };
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
@@ -400,6 +400,23 @@ pub fn modify_choice(
                 attacker_choice.move_type = attacking_side.get_active_immutable().tera_type;
             } else {
                 attacker_choice.move_type = attacking_side.get_active_immutable().types.0;
+            }
+        }
+        Choices::STUFFCHEEKS => {
+            if is_berry(attacking_side.get_active_immutable().item) {
+                attacker_choice.boost = Some(Boost {
+                    target: MoveTarget::User,
+                    boosts: StatBoosts {
+                        attack: 0,
+                        defense: 2,
+                        special_attack: 0,
+                        special_defense: 0,
+                        speed: 0,
+                        accuracy: 0,
+                    },
+                });
+            } else {
+                attacker_choice.remove_all_effects();
             }
         }
         Choices::RISINGVOLTAGE => {
@@ -1391,6 +1408,9 @@ pub fn choice_special_effect(
 ) {
     let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
     match choice.move_id {
+        Choices::STUFFCHEEKS if is_berry(attacking_side.get_active_immutable().item) => {
+            eat_held_berry(state, attacking_side_ref, instructions);
+        }
         Choices::FLING => {
             let attacker = attacking_side.get_active();
             let base_power = fling_base_power(attacker.item);

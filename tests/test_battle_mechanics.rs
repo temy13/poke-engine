@@ -25090,3 +25090,38 @@ fn test_rising_voltage_doubles_against_a_grounded_target_on_electric_terrain() {
     let airborne = side_two_damage_taken(&mut state, Choices::RISINGVOLTAGE);
     assert!((airborne as f32) < plain as f32 * 1.6);
 }
+
+#[test]
+fn test_stuff_cheeks_eats_the_berry_and_raises_defense_by_two() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::SITRUSBERRY;
+    state.side_one.get_active().hp = 60;
+    assert_single_outcome(
+        &mut state,
+        Choices::STUFFCHEEKS,
+        Choices::SPLASH,
+        vec![
+            Instruction::Heal(HealInstruction {
+                side_ref: SideReference::SideOne,
+                heal_amount: 25,
+            }),
+            Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: SideReference::SideOne,
+                item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
+            }),
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideOne,
+                stat: PokemonBoostableStat::Defense,
+                amount: 2,
+            }),
+        ],
+    );
+}
+
+#[test]
+fn test_stuff_cheeks_fails_without_a_berry() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::LEFTOVERS;
+    state.side_one.get_active().hp = 100;
+    assert_single_outcome(&mut state, Choices::STUFFCHEEKS, Choices::SPLASH, vec![]);
+}

@@ -795,6 +795,58 @@ fn boost_berry(
     attacker.item = Items::NONE;
 }
 
+/// Eats the held Berry whatever the holder's HP, as Stuff Cheeks does: a Berry with no use now
+/// (a status Berry without that status, a type-resist Berry) is only used up
+pub fn eat_held_berry(
+    state: &mut State,
+    side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let side = state.get_side(side_ref);
+    let active_pkmn = side.get_active();
+    let status = active_pkmn.status;
+    match active_pkmn.item {
+        Items::SITRUSBERRY => sitrus_berry(side_ref, side, instructions),
+        Items::LUMBERRY if status != PokemonStatus::NONE => lum_berry(side_ref, side, instructions),
+        Items::ASPEARBERRY if status == PokemonStatus::FREEZE => {
+            status_cure_berry(Items::ASPEARBERRY, side_ref, side, instructions)
+        }
+        Items::CHERIBERRY if status == PokemonStatus::PARALYZE => {
+            status_cure_berry(Items::CHERIBERRY, side_ref, side, instructions)
+        }
+        Items::CHESTOBERRY if status == PokemonStatus::SLEEP => {
+            status_cure_berry(Items::CHESTOBERRY, side_ref, side, instructions)
+        }
+        Items::PECHABERRY if matches!(status, PokemonStatus::POISON | PokemonStatus::TOXIC) => {
+            status_cure_berry(Items::PECHABERRY, side_ref, side, instructions)
+        }
+        Items::RAWSTBERRY if status == PokemonStatus::BURN => {
+            status_cure_berry(Items::RAWSTBERRY, side_ref, side, instructions)
+        }
+        Items::PETAYABERRY => boost_berry(
+            side_ref,
+            state,
+            PokemonBoostableStat::SpecialAttack,
+            instructions,
+        ),
+        Items::LIECHIBERRY => {
+            boost_berry(side_ref, state, PokemonBoostableStat::Attack, instructions)
+        }
+        Items::SALACBERRY => {
+            boost_berry(side_ref, state, PokemonBoostableStat::Speed, instructions)
+        }
+        berry => {
+            instructions
+                .instruction_list
+                .push(Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: *side_ref,
+                    item_change: Items::NONE as i16 - berry as i16,
+                }));
+            active_pkmn.item = Items::NONE;
+        }
+    }
+}
+
 pub fn item_before_move(
     state: &mut State,
     choice: &mut Choice,
