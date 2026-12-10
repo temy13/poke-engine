@@ -20934,6 +20934,8 @@ pub struct Choice {
     pub always_hits: bool,
     // Parental Bond made this move hit twice
     pub hits_twice: bool,
+    // the target protected itself from this move
+    pub protected_against: bool,
 }
 
 impl fmt::Debug for Choice {
@@ -21069,6 +21071,7 @@ impl Default for Choice {
             sleep_talk_move: false,
             always_hits: false,
             hits_twice: false,
+            protected_against: false,
         }
     }
 }

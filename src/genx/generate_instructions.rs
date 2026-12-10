@@ -2105,6 +2105,7 @@ fn before_move(
         && choice.flags.protect
     {
         choice.remove_effects_for_protect();
+        choice.protected_against = true;
         if choice.crash.is_some() {
             choice.accuracy = 0.0;
         }
@@ -2801,7 +2802,9 @@ pub fn generate_instructions_from_move(
         final_instructions.push(incoming_instructions);
         return;
     }
-    choice_special_effect(state, choice, &attacking_side, &mut incoming_instructions);
+    if !choice.protected_against {
+        choice_special_effect(state, choice, &attacking_side, &mut incoming_instructions);
+    }
     let (attacker_side, defender_side) = state.get_both_sides_immutable(&attacking_side);
     let attacker = attacker_side.get_active_immutable();
     let defender = defender_side.get_active_immutable();

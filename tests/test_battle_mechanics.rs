@@ -27135,3 +27135,23 @@ fn test_counter_knocks_out_on_only_the_rolls_that_return_enough() {
         .sum();
     assert!(knocked_out > 10.0 && knocked_out < 90.0, "{}", knocked_out);
 }
+
+#[test]
+fn test_protect_blocks_pain_split() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 20;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::PROTECT,
+        Choices::PAINSPLIT,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )));
+    }
+}
