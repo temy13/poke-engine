@@ -15284,6 +15284,48 @@ fn test_emergency_exit_on_the_attacker_moving_second_leaves_no_move_to_make() {
     assert_eq!(vec![MoveChoice::None], side_two_options);
 }
 
+fn busts_disguise(instructions: &StateInstructions) -> bool {
+    instructions
+        .instruction_list
+        .iter()
+        .any(|i| matches!(i, Instruction::FormeChange(_)))
+}
+
+#[test]
+fn test_mimikyu_disguise_is_not_busted_by_a_miss() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::MIMIKYU;
+    state.side_one.get_active().ability = Abilities::DISGUISE;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::MAGMASTORM,
+    );
+
+    let missed: f32 = vec_of_instructions
+        .iter()
+        .filter(|i| !busts_disguise(i))
+        .map(|i| i.percentage)
+        .sum();
+    assert!((missed - 25.0).abs() < 0.01, "{:?}", vec_of_instructions);
+}
+
+#[test]
+fn test_mimikyu_disguise_is_not_busted_by_a_failed_sucker_punch() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::MIMIKYU;
+    state.side_one.get_active().ability = Abilities::DISGUISE;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SWORDSDANCE,
+        Choices::SUCKERPUNCH,
+    );
+
+    assert!(!vec_of_instructions.iter().any(busts_disguise));
+}
+
 #[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();

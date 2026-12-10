@@ -370,6 +370,58 @@ define_enum_with_from_str! {
 }
 
 // whether the attacker's ability or move ignores the target's ability, e.g. mold breaker or sunsteel strike
+/// Disguise takes a damaging hit that lands on Mimikyu in its place: the disguise breaks and, from
+/// gen 8, Mimikyu loses 1/8 of its HP. The move's other effects still apply. Returns whether it did.
+pub fn disguise_absorbs_hit(
+    state: &mut State,
+    choice: &Choice,
+    attacking_side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) -> bool {
+    let defending_side_ref = attacking_side_ref.get_other_side();
+    let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
+    let attacking_pkmn = attacking_side.get_active_immutable();
+    let behind_substitute = defending_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::SUBSTITUTE)
+        && !choice.flags.sound;
+    let defending_pkmn = defending_side.get_active();
+    if defending_pkmn.ability != Abilities::DISGUISE
+        || !matches!(
+            defending_pkmn.id,
+            PokemonName::MIMIKYU | PokemonName::MIMIKYUTOTEM
+        )
+        || !matches!(
+            choice.category,
+            MoveCategory::Physical | MoveCategory::Special
+        )
+        || behind_substitute
+        || type_effectiveness_modifier(&choice.move_type, defending_pkmn) == 0.0
+        || ignores_target_ability(attacking_pkmn, choice, &defending_pkmn.ability)
+    {
+        return false;
+    }
+    instructions
+        .instruction_list
+        .push(Instruction::FormeChange(FormeChangeInstruction {
+            side_ref: defending_side_ref,
+            name_change: PokemonName::MIMIKYUBUSTED as i16 - defending_pkmn.id as i16,
+        }));
+    defending_pkmn.id = PokemonName::MIMIKYUBUSTED;
+    #[cfg(any(feature = "gen8", feature = "gen9", feature = "champions"))]
+    {
+        let dmg = cmp::min(defending_pkmn.hp, defending_pkmn.maxhp / 8);
+        instructions
+            .instruction_list
+            .push(Instruction::Damage(DamageInstruction {
+                side_ref: defending_side_ref,
+                damage_amount: dmg,
+            }));
+        defending_pkmn.hp -= dmg;
+    }
+    true
+}
+
 pub fn ignores_target_ability(
     attacking_pkmn: &Pokemon,
     choice: &Choice,
@@ -572,54 +624,6 @@ pub fn ability_before_move(
                 defending_pkmn.id = PokemonName::EISCUENOICE;
                 defending_pkmn.recalculate_stats(&side_ref.get_other_side(), instructions);
             }
-        }
-        // Technically incorrect
-        // A move missing should not trigger this formechange
-        #[cfg(not(any(feature = "gen8", feature = "gen9", feature = "champions")))]
-        Abilities::DISGUISE
-            if (choice.category == MoveCategory::Physical
-                || choice.category == MoveCategory::Special)
-                && (defending_pkmn.id == PokemonName::MIMIKYU
-                    || defending_pkmn.id == PokemonName::MIMIKYUTOTEM)
-                && type_effectiveness_modifier(&choice.move_type, defending_pkmn) != 0.0
-                && !ignores_target_ability(active_pkmn, choice, &defending_pkmn.ability) =>
-        {
-            // as for Ice Face: a status move deals no damage but keeps the move's other effects
-            choice.category = MoveCategory::Status;
-            instructions
-                .instruction_list
-                .push(Instruction::FormeChange(FormeChangeInstruction {
-                    side_ref: side_ref.get_other_side(),
-                    name_change: PokemonName::MIMIKYUBUSTED as i16 - defending_pkmn.id as i16,
-                }));
-            defending_pkmn.id = PokemonName::MIMIKYUBUSTED;
-        }
-        #[cfg(any(feature = "gen8", feature = "gen9", feature = "champions"))]
-        Abilities::DISGUISE
-            if (choice.category == MoveCategory::Physical
-                || choice.category == MoveCategory::Special)
-                && (defending_pkmn.id == PokemonName::MIMIKYU
-                    || defending_pkmn.id == PokemonName::MIMIKYUTOTEM)
-                && type_effectiveness_modifier(&choice.move_type, defending_pkmn) != 0.0
-                && !ignores_target_ability(active_pkmn, choice, &defending_pkmn.ability) =>
-        {
-            // as for Ice Face: a status move deals no damage but keeps the move's other effects
-            choice.category = MoveCategory::Status;
-            instructions
-                .instruction_list
-                .push(Instruction::FormeChange(FormeChangeInstruction {
-                    side_ref: side_ref.get_other_side(),
-                    name_change: PokemonName::MIMIKYUBUSTED as i16 - defending_pkmn.id as i16,
-                }));
-            defending_pkmn.id = PokemonName::MIMIKYUBUSTED;
-            let dmg = cmp::min(defending_pkmn.hp, defending_pkmn.maxhp / 8);
-            instructions
-                .instruction_list
-                .push(Instruction::Damage(DamageInstruction {
-                    side_ref: side_ref.get_other_side(),
-                    damage_amount: dmg,
-                }));
-            defending_pkmn.hp -= dmg;
         }
         _ => {}
     }
