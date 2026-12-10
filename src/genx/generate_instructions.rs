@@ -1678,8 +1678,12 @@ fn generate_instructions_from_damage(
             }
         }
 
+        let attacker_heal_blocked = state
+            .get_side_immutable(attacking_side_ref)
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::HEALBLOCK);
         let attacking_pokemon = state.get_side(attacking_side_ref).get_active();
-        if let Some(drain_fraction) = choice.drain {
+        if let Some(drain_fraction) = choice.drain.filter(|_| !attacker_heal_blocked) {
             let mut drain_amount = (damage_dealt as f32 * drain_fraction) as i16;
             if attacking_pokemon.item == Items::BIGROOT {
                 drain_amount = (drain_amount as f32 * BIG_ROOT_MULTIPLIER) as i16;
@@ -3230,6 +3234,9 @@ fn add_end_of_turn_instructions(
                 let roosting = side
                     .volatile_statuses
                     .contains(&PokemonVolatileStatus::ROOST);
+                let heal_blocked = side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::HEALBLOCK);
                 let active_pkmn = side.get_active();
                 let grounded = active_pkmn.is_grounded()
                     || (roosting
@@ -3238,7 +3245,7 @@ fn add_end_of_turn_instructions(
                             active_pkmn.ability,
                             Abilities::LEVITATE | Abilities::EELEVATE
                         ));
-                if active_pkmn.hp == 0 || !grounded {
+                if active_pkmn.hp == 0 || !grounded || heal_blocked {
                     continue;
                 }
                 let heal_amount = cmp::min(
@@ -3460,6 +3467,9 @@ fn add_end_of_turn_instructions(
             .volatile_statuses
             .contains(&PokemonVolatileStatus::LEECHSEED)
         {
+            let seeder_heal_blocked = other_side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::HEALBLOCK);
             let active_pkmn = leechseed_side.get_active();
             let other_active_pkmn = other_side.get_active();
             if active_pkmn.hp == 0
@@ -3478,6 +3488,9 @@ fn add_end_of_turn_instructions(
             incoming_instructions.instruction_list.push(damage_ins);
 
             let mut health_drained = health_sapped;
+            if seeder_heal_blocked {
+                health_drained = 0;
+            }
             if other_active_pkmn.item == Items::BIGROOT {
                 health_drained = (health_drained as f32 * BIG_ROOT_MULTIPLIER) as i16;
             }
@@ -4317,9 +4330,13 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
 
             // a Sitrus Berry is eaten as soon as its holder is at half HP or below, not at the end
             // of the turn, so it can save the holder from the next hit
+            let heal_blocked = side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::HEALBLOCK);
             let active = side.get_active_immutable();
             if active.item == Items::SITRUSBERRY
                 && !unnerves(opponent_ability)
+                && !heal_blocked
                 && active.hp > 0
                 && active.hp <= active.maxhp / 2
             {

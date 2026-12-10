@@ -25150,3 +25150,28 @@ fn test_prankster_protect_and_spikes_work_against_a_dark_type() {
         assert!(worked, "{:?}", vec_of_instructions);
     }
 }
+
+#[test]
+fn test_heal_block_stops_leftovers() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::LEFTOVERS;
+    state.side_one.get_active().hp = 50;
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::HEALBLOCK);
+    assert_single_outcome(&mut state, Choices::SPLASH, Choices::SPLASH, vec![]);
+}
+
+#[test]
+fn test_greninja_bond_mega_evolves_with_greninjite() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::GRENINJABOND;
+    state.side_one.get_active().item = Items::GRENINJITE;
+    assert!(state
+        .side_one
+        .get_active_immutable()
+        .id
+        .mega_evolve_target(Items::GRENINJITE)
+        .is_some());
+}

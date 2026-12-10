@@ -2,7 +2,7 @@
 use super::abilities::Abilities;
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{apply_boost_instruction, immune_to_status};
-use super::state::{Terrain, Weather};
+use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, Choices, Effect, MoveCategory, MoveTarget, Secondary, StatBoosts};
 use crate::define_enum_with_from_str;
 use crate::engine::generate_instructions::add_remove_status_instructions;
@@ -15,9 +15,6 @@ use crate::state::{
     Pokemon, PokemonBoostableStat, PokemonStatus, PokemonType, Side, SideReference, State,
 };
 use std::cmp;
-
-#[cfg(feature = "gen4")]
-use super::state::PokemonVolatileStatus;
 
 /// How long a weather set by a Pokémon holding `item` lasts: 8 turns with the matching rock.
 /// A weather that never ends (negative `turns`) stays so.
@@ -854,6 +851,9 @@ pub fn item_before_move(
     instructions: &mut StateInstructions,
 ) {
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
+    let heal_blocked = attacking_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::HEALBLOCK);
     let active_pkmn = attacking_side.get_active();
     let defending_pkmn = defending_side.get_active();
     match usable_item(defending_pkmn.item, active_pkmn.ability) {
@@ -1140,11 +1140,12 @@ pub fn item_before_move(
         }
         Items::SITRUSBERRY
             if active_pkmn.ability == Abilities::GLUTTONY
-                && active_pkmn.hp <= active_pkmn.maxhp / 2 =>
+                && active_pkmn.hp <= active_pkmn.maxhp / 2
+                && !heal_blocked =>
         {
             sitrus_berry(side_ref, attacking_side, instructions)
         }
-        Items::SITRUSBERRY if active_pkmn.hp <= active_pkmn.maxhp / 4 => {
+        Items::SITRUSBERRY if active_pkmn.hp <= active_pkmn.maxhp / 4 && !heal_blocked => {
             sitrus_berry(side_ref, attacking_side, instructions)
         }
         Items::ASPEARBERRY if active_pkmn.status == PokemonStatus::FREEZE => {
@@ -1291,12 +1292,15 @@ pub fn item_end_of_turn(
 ) {
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
     let opponent_ability = defending_side.get_active_immutable().ability;
+    let heal_blocked = attacking_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::HEALBLOCK);
     let active_pkmn = attacking_side.get_active();
     match usable_item(active_pkmn.item, opponent_ability) {
         Items::LUMBERRY if active_pkmn.status != PokemonStatus::NONE => {
             lum_berry(side_ref, attacking_side, instructions)
         }
-        Items::SITRUSBERRY if active_pkmn.hp <= active_pkmn.maxhp / 2 => {
+        Items::SITRUSBERRY if active_pkmn.hp <= active_pkmn.maxhp / 2 && !heal_blocked => {
             sitrus_berry(side_ref, attacking_side, instructions)
         }
         Items::ASPEARBERRY if active_pkmn.status == PokemonStatus::FREEZE => {
@@ -1319,7 +1323,7 @@ pub fn item_end_of_turn(
         }
         Items::BLACKSLUDGE => {
             if active_pkmn.has_type(&PokemonType::POISON) {
-                if active_pkmn.hp < active_pkmn.maxhp {
+                if active_pkmn.hp < active_pkmn.maxhp && !heal_blocked {
                     let heal_amount =
                         cmp::min(active_pkmn.maxhp / 16, active_pkmn.maxhp - active_pkmn.hp);
                     let ins = Instruction::Heal(HealInstruction {
@@ -1340,7 +1344,7 @@ pub fn item_end_of_turn(
                 instructions.instruction_list.push(ins);
             }
         }
-        Items::LEFTOVERS => {
+        Items::LEFTOVERS if !heal_blocked => {
             let attacker = state.get_side(side_ref).get_active();
             if attacker.hp < attacker.maxhp {
                 let heal_amount = cmp::min(attacker.maxhp / 16, attacker.maxhp - attacker.hp);
