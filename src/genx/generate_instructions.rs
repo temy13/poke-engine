@@ -3008,8 +3008,18 @@ fn hit_with_damage_times(
             incoming_instructions.update_percentage(1.0 - branch_chance);
             regular_damage = average_non_kill_damage;
         } else if branch_on_damage && max_damage_dealt < kill_damage_per_hit {
-            let crit_rate = crit_chance(attacker_side, defender_active, choice);
-            let crit_damage = (max_crit_damage as f32 * 0.925) as i16;
+            // each hit rolls its own crit: the branch is the hits with at least one, taken as one
+            // crit and the rest regular hits
+            let hit_crit_rate = crit_chance(attacker_side, defender_active, choice);
+            let crit_rate = if hit_count == 1 {
+                hit_crit_rate
+            } else {
+                1.0 - (1.0 - hit_crit_rate).powi(hit_count as i32)
+            };
+            let crit_damage = ((max_crit_damage as f32
+                + (hit_count as f32 - 1.0) * max_damage_dealt as f32)
+                * 0.925
+                / hit_count as f32) as i16;
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(crit_rate);
             anger_point(

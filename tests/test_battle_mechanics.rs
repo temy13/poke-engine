@@ -26551,3 +26551,39 @@ fn test_anger_point_maximises_attack_after_a_critical_hit() {
     };
     assert!((chance - crit_chance).abs() < 0.01, "{}", chance);
 }
+
+#[test]
+fn test_each_hit_of_a_multi_hit_move_rolls_its_own_crit() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::ANGERPOINT;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    state.side_two.get_active().types = (PokemonType::WATER, PokemonType::TYPELESS);
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::DOUBLEKICK);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::None,
+        true,
+    );
+    let maximised = Instruction::Boost(BoostInstruction {
+        side_ref: SideReference::SideTwo,
+        stat: PokemonBoostableStat::Attack,
+        amount: 6,
+    });
+    let chance: f32 = vec_of_instructions
+        .iter()
+        .filter(|i| i.instruction_list.contains(&maximised))
+        .map(|i| i.percentage)
+        .sum();
+    let hit_crit_chance: f32 = if cfg!(any(feature = "gen4", feature = "gen5")) {
+        1.0 / 16.0
+    } else {
+        1.0 / 24.0
+    };
+    let any_crit = 100.0 * (1.0 - (1.0 - hit_crit_chance).powi(2));
+    assert!((chance - any_crit).abs() < 0.01, "{} {}", chance, any_crit);
+}
