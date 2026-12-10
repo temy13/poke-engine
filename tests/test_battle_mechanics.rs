@@ -983,8 +983,7 @@ fn test_bellydrum_with_sitrus_berry_and_gluttony_at_even_amount_of_max_hp() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SITRUSBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
         ],
     }];
@@ -1354,8 +1353,7 @@ fn test_knockoff_removing_item() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::LEFTOVERS,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::LEFTOVERS as i16,
             }),
         ],
     }];
@@ -1644,13 +1642,11 @@ fn test_magician_doing_damage_steals_opponents_item() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::NONE,
-                new_item: Items::LEFTOVERS,
+                item_change: Items::LEFTOVERS as i16 - Items::NONE as i16,
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::LEFTOVERS,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::LEFTOVERS as i16,
             }),
         ],
     }];
@@ -1684,13 +1680,11 @@ fn test_magician_does_not_steal_if_move_misses() {
                 }),
                 Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: SideReference::SideOne,
-                    current_item: Items::NONE,
-                    new_item: Items::LEFTOVERS,
+                    item_change: Items::LEFTOVERS as i16 - Items::NONE as i16,
                 }),
                 Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: SideReference::SideTwo,
-                    current_item: Items::LEFTOVERS,
-                    new_item: Items::NONE,
+                    item_change: Items::NONE as i16 - Items::LEFTOVERS as i16,
                 }),
             ],
         },
@@ -4962,8 +4956,7 @@ fn test_flyinggem_and_acrobatics_together() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::FLYINGGEM,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::FLYINGGEM as i16,
             }),
             // 44 damage normally
             // 2x for acrobatics without item
@@ -4997,8 +4990,7 @@ fn test_flyinggem_and_acrobatics_together_gen5() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::FLYINGGEM,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::FLYINGGEM as i16,
             }),
             // 44 damage normally
             // 2x for acrobatics without item
@@ -5030,8 +5022,7 @@ fn test_normalgem_boosting_tackle() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::NORMALGEM,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::NORMALGEM as i16,
             }),
             // 48 damage normally. 1.3x for gem
             Instruction::Damage(DamageInstruction {
@@ -5060,8 +5051,7 @@ fn test_chopleberry_damage_reduction() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::CHOPLEBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::CHOPLEBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5102,8 +5092,7 @@ fn test_sitrus_berry_activate_after_taking_damage_when_slower() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SITRUSBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5129,8 +5118,7 @@ fn test_chestoberry_activates_when_being_put_to_sleep() {
         percentage: 100.0,
         instruction_list: vec![Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: SideReference::SideOne,
-            current_item: Items::CHESTOBERRY,
-            new_item: Items::NONE,
+            item_change: Items::NONE as i16 - Items::CHESTOBERRY as i16,
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -5172,8 +5160,7 @@ fn test_chestoberry_activates_when_using_rest() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::CHESTOBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::CHESTOBERRY as i16,
             }),
             Instruction::ChangeStatus(ChangeStatusInstruction {
                 side_ref: SideReference::SideOne,
@@ -5240,8 +5227,7 @@ fn test_petaya_berry_activate_after_taking_damage_when_slower() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::PETAYABERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::PETAYABERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5281,8 +5267,7 @@ fn test_salac_berry_activating_with_6_speed_and_contrary() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SALACBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::SALACBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5319,8 +5304,7 @@ fn test_salac_berry_activate_after_taking_damage_when_slower() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SALACBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::SALACBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5357,8 +5341,7 @@ fn test_liechi_berry_activate_after_taking_damage_when_slower() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::LIECHIBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::LIECHIBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5401,8 +5384,7 @@ fn test_healing_move_after_sitrusberry_with_gluttony() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SITRUSBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
             Instruction::Heal(HealInstruction {
                 side_ref: SideReference::SideOne,
@@ -5443,8 +5425,7 @@ fn test_sitrus_berry_activate_after_taking_damage_when_faster() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SITRUSBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
             }),
         ],
     }];
@@ -5489,8 +5470,7 @@ fn test_lumberry_cures_when_getting_statused() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::LUMBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5540,8 +5520,7 @@ fn test_lum_cures_same_turn_when_slower() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::LUMBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -5574,8 +5553,7 @@ fn test_lum_cures_same_turn_when_faster() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::LUMBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
             }),
         ],
     }];
@@ -6897,8 +6875,7 @@ fn test_protosynthesis_stays_up_but_consumes_item_when_sun_ends() {
             Instruction::DecrementWeatherTurnsRemaining,
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::BOOSTERENERGY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::BOOSTERENERGY as i16,
             }),
             Instruction::ChangeWeather(ChangeWeather {
                 new_weather: Weather::NONE,
@@ -6971,8 +6948,7 @@ fn test_quarkdrive_stays_up_but_consumes_boosterenergy_when_electricterrain_ends
             Instruction::DecrementTerrainTurnsRemaining,
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::BOOSTERENERGY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::BOOSTERENERGY as i16,
             }),
             Instruction::ChangeTerrain(ChangeTerrain {
                 new_terrain: Terrain::NONE,
@@ -7101,8 +7077,7 @@ fn test_protosynthesis_on_switchin_with_only_booster_energy() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::BOOSTERENERGY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::BOOSTERENERGY as i16,
             }),
             Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
                 side_ref: SideReference::SideOne,
@@ -7135,8 +7110,7 @@ fn test_quarkdrive_on_switchin_with_only_booster_energy() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::BOOSTERENERGY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::BOOSTERENERGY as i16,
             }),
             Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
                 side_ref: SideReference::SideOne,
@@ -8836,8 +8810,7 @@ fn test_blunderpolicy() {
                 }),
                 Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: SideReference::SideTwo,
-                    current_item: Items::BLUNDERPOLICY,
-                    new_item: Items::NONE,
+                    item_change: Items::NONE as i16 - Items::BLUNDERPOLICY as i16,
                 }),
             ],
         },
@@ -10330,8 +10303,7 @@ fn test_shellsmash_with_whiteherb() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::WHITEHERB,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::WHITEHERB as i16,
             }),
         ],
     }];
@@ -10378,8 +10350,7 @@ fn test_closecombat_with_whiteherb() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::WHITEHERB,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::WHITEHERB as i16,
             }),
         ],
     }];
@@ -13364,8 +13335,7 @@ fn test_solarbeam_with_powerherb() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::POWERHERB,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::POWERHERB as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -13636,8 +13606,7 @@ fn test_electroshot_executing_with_powerherb() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::POWERHERB,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::POWERHERB as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -14067,13 +14036,11 @@ fn test_thief() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::EXPERTBELT,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::EXPERTBELT as i16,
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::NONE,
-                new_item: Items::EXPERTBELT,
+                item_change: Items::EXPERTBELT as i16 - Items::NONE as i16,
             }),
         ],
     }];
@@ -14177,13 +14144,11 @@ fn test_trick() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SILVERPOWDER,
-                new_item: Items::EXPERTBELT,
+                item_change: Items::EXPERTBELT as i16 - Items::SILVERPOWDER as i16,
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::EXPERTBELT,
-                new_item: Items::SILVERPOWDER,
+                item_change: Items::SILVERPOWDER as i16 - Items::EXPERTBELT as i16,
             }),
         ],
     }];
@@ -14285,13 +14250,11 @@ fn test_trick_versus_arceus_without_plate() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SILVERPOWDER,
-                new_item: Items::LEFTOVERS,
+                item_change: Items::LEFTOVERS as i16 - Items::SILVERPOWDER as i16,
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::LEFTOVERS,
-                new_item: Items::SILVERPOWDER,
+                item_change: Items::SILVERPOWDER as i16 - Items::LEFTOVERS as i16,
             }),
         ],
     }];
@@ -14315,13 +14278,11 @@ fn test_trick_with_one_side_having_no_item() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::SILVERPOWDER,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::SILVERPOWDER as i16,
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::NONE,
-                new_item: Items::SILVERPOWDER,
+                item_change: Items::SILVERPOWDER as i16 - Items::NONE as i16,
             }),
         ],
     }];
@@ -15151,8 +15112,7 @@ fn test_custap_berry_activates_less_than_25_percent() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::CUSTAPBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::CUSTAPBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -16528,8 +16488,7 @@ fn test_absorbbulb() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::ABSORBBULB,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::ABSORBBULB as i16,
             }),
         ],
     }];
@@ -17613,8 +17572,7 @@ fn test_intimidate_into_whiteherb() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::WHITEHERB,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::WHITEHERB as i16,
             }),
         ],
     }];
@@ -19465,8 +19423,7 @@ fn test_adrenalineorb_against_intimidate() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::ADRENALINEORB,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::ADRENALINEORB as i16,
             }),
         ],
     }];
@@ -19740,8 +19697,7 @@ fn test_non_ground_move_versus_airballoon() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::AIRBALLOON,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::AIRBALLOON as i16,
             }),
         ],
     }];
@@ -19824,8 +19780,7 @@ fn test_weaknesspolicy() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::WEAKNESSPOLICY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::WEAKNESSPOLICY as i16,
             }),
         ],
     }];
@@ -19866,8 +19821,7 @@ fn test_weaknesspolicy_does_not_overboost() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::WEAKNESSPOLICY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::WEAKNESSPOLICY as i16,
             }),
         ],
     }];
@@ -19907,8 +19861,7 @@ fn test_switching_in_with_grassyseed_in_grassy_terrain() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::GRASSYSEED,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::GRASSYSEED as i16,
             }),
             Instruction::DecrementTerrainTurnsRemaining,
         ],
@@ -19950,8 +19903,7 @@ fn test_contrary_with_seed() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideTwo,
-                current_item: Items::PSYCHICSEED,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::PSYCHICSEED as i16,
             }),
             Instruction::DecrementTerrainTurnsRemaining,
         ],
@@ -20336,8 +20288,7 @@ fn test_throatspray_with_move_that_can_miss() {
                 }),
                 Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: SideReference::SideOne,
-                    current_item: Items::THROATSPRAY,
-                    new_item: Items::NONE,
+                    item_change: Items::NONE as i16 - Items::THROATSPRAY as i16,
                 }),
             ],
         },

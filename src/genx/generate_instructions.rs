@@ -887,15 +887,13 @@ fn get_instructions_from_status_effects(
         target_pkmn.item = Items::NONE;
         Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: target_side_ref,
-            current_item: Items::LUMBERRY,
-            new_item: Items::NONE,
+            item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
         })
     } else if target_pkmn.item == Items::CHESTOBERRY && status.status == PokemonStatus::SLEEP {
         target_pkmn.item = Items::NONE;
         Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: target_side_ref,
-            current_item: Items::CHESTOBERRY,
-            new_item: Items::NONE,
+            item_change: Items::NONE as i16 - Items::CHESTOBERRY as i16,
         })
     } else {
         let old_status = target_pkmn.status;
@@ -1151,8 +1149,7 @@ fn get_instructions_from_secondaries(
                             .instruction_list
                             .push(Instruction::ChangeItem(ChangeItemInstruction {
                                 side_ref: secondary_target_side_ref,
-                                current_item: target_pkmn.item.clone(),
-                                new_item: Items::NONE,
+                                item_change: Items::NONE as i16 - target_pkmn.item.clone() as i16,
                             }));
                         target_pkmn.item = Items::NONE;
                     }
@@ -1260,8 +1257,7 @@ fn check_move_hit_or_miss(
                 .instruction_list
                 .push(Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: *attacking_side_ref,
-                    current_item: Items::BLUNDERPOLICY,
-                    new_item: Items::NONE,
+                    item_change: Items::NONE as i16 - Items::BLUNDERPOLICY as i16,
                 }));
         }
 
@@ -2663,8 +2659,7 @@ fn moves_first(
                 .instruction_list
                 .push(Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: SideReference::SideOne,
-                    new_item: Items::NONE,
-                    current_item: Items::CUSTAPBERRY,
+                    item_change: Items::NONE as i16 - Items::CUSTAPBERRY as i16,
                 }));
             return SideMovesFirst::SideOne;
         } else if side_two_active.item == Items::CUSTAPBERRY
@@ -2674,8 +2669,7 @@ fn moves_first(
                 .instruction_list
                 .push(Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: SideReference::SideTwo,
-                    new_item: Items::NONE,
-                    current_item: Items::CUSTAPBERRY,
+                    item_change: Items::NONE as i16 - Items::CUSTAPBERRY as i16,
                 }));
             return SideMovesFirst::SideTwo;
         }
@@ -2788,8 +2782,7 @@ fn on_weather_end(
                                 .instruction_list
                                 .push(Instruction::ChangeItem(ChangeItemInstruction {
                                     side_ref: *side_ref,
-                                    current_item: Items::BOOSTERENERGY,
-                                    new_item: Items::NONE,
+                                    item_change: Items::NONE as i16 - Items::BOOSTERENERGY as i16,
                                 }));
                             active.item = Items::NONE;
                         } else {
@@ -2828,8 +2821,7 @@ fn on_terrain_end(
                                 .instruction_list
                                 .push(Instruction::ChangeItem(ChangeItemInstruction {
                                     side_ref: *side_ref,
-                                    current_item: Items::BOOSTERENERGY,
-                                    new_item: Items::NONE,
+                                    item_change: Items::NONE as i16 - Items::BOOSTERENERGY as i16,
                                 }));
                             active.item = Items::NONE;
                         } else {
@@ -3833,8 +3825,7 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
                         .instruction_list
                         .push(Instruction::ChangeItem(ChangeItemInstruction {
                             side_ref,
-                            current_item: Items::WHITEHERB,
-                            new_item: Items::NONE,
+                            item_change: Items::NONE as i16 - Items::WHITEHERB as i16,
                         }));
                 }
             }
@@ -7593,8 +7584,7 @@ mod tests {
                 }),
                 Instruction::ChangeItem(ChangeItemInstruction {
                     side_ref: SideReference::SideTwo,
-                    current_item: Items::HEAVYDUTYBOOTS,
-                    new_item: Items::NONE,
+                    item_change: Items::NONE as i16 - Items::HEAVYDUTYBOOTS as i16,
                 }),
             ],
         };
@@ -7630,8 +7620,7 @@ mod tests {
                     }),
                     Instruction::ChangeItem(ChangeItemInstruction {
                         side_ref: SideReference::SideOne,
-                        current_item: Items::BLUNDERPOLICY,
-                        new_item: Items::NONE,
+                        item_change: Items::NONE as i16 - Items::BLUNDERPOLICY as i16,
                     }),
                 ],
             },

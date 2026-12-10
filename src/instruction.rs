@@ -1,5 +1,4 @@
 use crate::choices::{Choices, MoveCategory};
-use crate::engine::items::Items;
 use crate::engine::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::state::{
     LastUsedMove, PokemonBoostableStat, PokemonIndex, PokemonMoveIndex, PokemonSideCondition,
@@ -193,11 +192,7 @@ impl fmt::Debug for Instruction {
                 )
             }
             Instruction::ChangeItem(c) => {
-                write!(
-                    f,
-                    "ChangeItem {:?}: {:?} -> {:?}",
-                    c.side_ref, c.current_item, c.new_item
-                )
+                write!(f, "ChangeItem {:?}: {:?}", c.side_ref, c.item_change)
             }
             Instruction::ChangeAttack(c) => {
                 write!(f, "ChangeAttack {:?}: {}", c.side_ref, c.amount)
@@ -455,8 +450,8 @@ pub struct DisableMoveInstruction {
 #[derive(Debug, PartialEq, Clone)]
 pub struct ChangeItemInstruction {
     pub side_ref: SideReference,
-    pub current_item: Items,
-    pub new_item: Items,
+    // This is the amount the item has changed by, as for abilities: it keeps the instruction small
+    pub item_change: i16,
 }
 
 #[derive(Debug, PartialEq, Clone)]

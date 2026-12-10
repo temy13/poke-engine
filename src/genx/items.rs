@@ -20,7 +20,7 @@ use std::cmp;
 use super::state::PokemonVolatileStatus;
 
 define_enum_with_from_str! {
-    #[repr(u8)]
+    #[repr(i16)]
     #[derive(Debug, PartialEq, Clone, Copy)]
     Items {
         NONE,
@@ -316,8 +316,7 @@ fn damage_reduction_berry(
             .instruction_list
             .push(Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: attacking_side_ref.get_other_side(),
-                current_item: berry,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - berry as i16,
             }));
         defending_pkmn.item = Items::NONE;
         choice.base_power /= 2.0;
@@ -348,8 +347,7 @@ fn power_up_gem(
             .instruction_list
             .push(Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: *attacking_side_ref,
-                current_item: attacking_pkmn.item,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - attacking_pkmn.item as i16,
             }));
         attacking_pkmn.item = Items::NONE;
     }
@@ -382,8 +380,7 @@ fn lum_berry(
         .instruction_list
         .push(Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: *side_ref,
-            current_item: Items::LUMBERRY,
-            new_item: Items::NONE,
+            item_change: Items::NONE as i16 - Items::LUMBERRY as i16,
         }));
     active_pkmn.item = Items::NONE;
 }
@@ -406,8 +403,7 @@ fn sitrus_berry(
         .instruction_list
         .push(Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: *side_ref,
-            current_item: Items::SITRUSBERRY,
-            new_item: Items::NONE,
+            item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
         }));
     active_pkmn.item = Items::NONE;
 }
@@ -427,8 +423,7 @@ fn status_cure_berry(
         .instruction_list
         .push(Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: *side_ref,
-            current_item: berry,
-            new_item: Items::NONE,
+            item_change: Items::NONE as i16 - berry as i16,
         }));
     active_pkmn.item = Items::NONE;
     add_remove_status_instructions(instructions, active_index, *side_ref, attacking_side);
@@ -453,8 +448,7 @@ fn boost_berry(
         .instruction_list
         .push(Instruction::ChangeItem(ChangeItemInstruction {
             side_ref: *side_ref,
-            current_item: attacker.item,
-            new_item: Items::NONE,
+            item_change: Items::NONE as i16 - attacker.item as i16,
         }));
     attacker.item = Items::NONE;
 }
@@ -499,8 +493,7 @@ pub fn item_before_move(
                 instructions.instruction_list.push(Instruction::ChangeItem(
                     ChangeItemInstruction {
                         side_ref: side_ref.get_other_side(),
-                        current_item: Items::CHILANBERRY,
-                        new_item: Items::NONE,
+                        item_change: Items::NONE as i16 - Items::CHILANBERRY as i16,
                     },
                 ));
                 defending_pkmn.item = Items::NONE;
@@ -827,8 +820,7 @@ pub fn item_on_switch_in(
                     instructions.instruction_list.push(Instruction::ChangeItem(
                         ChangeItemInstruction {
                             side_ref: side_ref.clone(),
-                            current_item: Items::ELECTRICSEED,
-                            new_item: Items::NONE,
+                            item_change: Items::NONE as i16 - Items::ELECTRICSEED as i16,
                         },
                     ));
                 }
@@ -848,8 +840,7 @@ pub fn item_on_switch_in(
                     instructions.instruction_list.push(Instruction::ChangeItem(
                         ChangeItemInstruction {
                             side_ref: side_ref.clone(),
-                            current_item: Items::GRASSYSEED,
-                            new_item: Items::NONE,
+                            item_change: Items::NONE as i16 - Items::GRASSYSEED as i16,
                         },
                     ));
                 }
@@ -869,8 +860,7 @@ pub fn item_on_switch_in(
                     instructions.instruction_list.push(Instruction::ChangeItem(
                         ChangeItemInstruction {
                             side_ref: side_ref.clone(),
-                            current_item: Items::MISTYSEED,
-                            new_item: Items::NONE,
+                            item_change: Items::NONE as i16 - Items::MISTYSEED as i16,
                         },
                     ));
                 }
@@ -890,8 +880,7 @@ pub fn item_on_switch_in(
                     instructions.instruction_list.push(Instruction::ChangeItem(
                         ChangeItemInstruction {
                             side_ref: side_ref.clone(),
-                            current_item: Items::PSYCHICSEED,
-                            new_item: Items::NONE,
+                            item_change: Items::NONE as i16 - Items::PSYCHICSEED as i16,
                         },
                     ));
                 }

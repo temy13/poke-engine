@@ -1647,8 +1647,9 @@ impl State {
         self.get_side(side_reference).get_active().types = new_types;
     }
 
-    fn change_item(&mut self, side_reference: &SideReference, new_item: Items) {
-        self.get_side(side_reference).get_active().item = new_item;
+    fn change_item(&mut self, side_reference: &SideReference, item_change: i16) {
+        let active = self.get_side(side_reference).get_active();
+        active.item = Items::from(active.item as i16 + item_change);
     }
 
     fn change_weather(&mut self, weather_type: Weather, turns_remaining: i8) {
@@ -1857,7 +1858,7 @@ impl State {
                 self.heal(&instruction.side_ref, instruction.heal_amount)
             }
             Instruction::ChangeItem(instruction) => {
-                self.change_item(&instruction.side_ref, instruction.new_item)
+                self.change_item(&instruction.side_ref, instruction.item_change)
             }
             Instruction::ChangeAttack(instruction) => {
                 self.get_side(&instruction.side_ref).get_active().attack += instruction.amount;
@@ -2067,7 +2068,7 @@ impl State {
                 self.damage(&instruction.side_ref, instruction.heal_amount)
             }
             Instruction::ChangeItem(instruction) => {
-                self.change_item(&instruction.side_ref, instruction.current_item)
+                self.change_item(&instruction.side_ref, -instruction.item_change)
             }
             Instruction::ChangeAttack(instruction) => {
                 self.get_side(&instruction.side_ref).get_active().attack -= instruction.amount;

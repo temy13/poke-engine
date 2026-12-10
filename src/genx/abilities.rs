@@ -495,8 +495,7 @@ fn protosynthesus_or_quarkdrive_on_switch_in(
             .instruction_list
             .push(Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: *side_ref,
-                current_item: Items::BOOSTERENERGY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::BOOSTERENERGY as i16,
             }));
         instructions
             .instruction_list
@@ -756,16 +755,14 @@ pub fn ability_after_damage_hit(
                 instructions.instruction_list.push(Instruction::ChangeItem(
                     ChangeItemInstruction {
                         side_ref: *side_ref,
-                        current_item: active_pkmn.item,
-                        new_item: defending_pkmn.item,
+                        item_change: defending_pkmn.item as i16 - active_pkmn.item as i16,
                     },
                 ));
                 active_pkmn.item = defending_pkmn.item;
                 instructions.instruction_list.push(Instruction::ChangeItem(
                     ChangeItemInstruction {
                         side_ref: side_ref.get_other_side(),
-                        current_item: defending_pkmn.item,
-                        new_item: Items::NONE,
+                        item_change: Items::NONE as i16 - defending_pkmn.item as i16,
                     },
                 ));
                 defending_pkmn.item = Items::NONE;
@@ -1641,8 +1638,7 @@ pub fn ability_on_switch_in(
                             let adrenaline_orb_item_instruction =
                                 Instruction::ChangeItem(ChangeItemInstruction {
                                     side_ref: side_ref.get_other_side(),
-                                    current_item: Items::ADRENALINEORB,
-                                    new_item: Items::NONE,
+                                    item_change: Items::NONE as i16 - Items::ADRENALINEORB as i16,
                                 });
                             state.apply_one_instruction(&adrenaline_orb_item_instruction);
                             instructions
