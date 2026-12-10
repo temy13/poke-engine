@@ -22963,15 +22963,24 @@ fn test_shedskin_end_of_turn() {
         Choices::SPLASH,
     );
 
-    let expected_instructions = vec![StateInstructions {
-        percentage: 100.0,
-        instruction_list: vec![Instruction::ChangeStatus(ChangeStatusInstruction {
-            side_ref: SideReference::SideTwo,
-            pokemon_index: PokemonIndex::P0,
-            old_status: PokemonStatus::POISON,
-            new_status: PokemonStatus::NONE,
-        })],
-    }];
+    let expected_instructions = vec![
+        StateInstructions {
+            percentage: 33.0,
+            instruction_list: vec![Instruction::ChangeStatus(ChangeStatusInstruction {
+                side_ref: SideReference::SideTwo,
+                pokemon_index: PokemonIndex::P0,
+                old_status: PokemonStatus::POISON,
+                new_status: PokemonStatus::NONE,
+            })],
+        },
+        StateInstructions {
+            percentage: 100.0 * (1.0 - 0.33),
+            instruction_list: vec![Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 12,
+            })],
+        },
+    ];
     assert_eq!(expected_instructions, vec_of_instructions);
 }
 
@@ -23098,6 +23107,12 @@ fn test_using_rest_with_existing_status_condition_and_shedskin() {
             }),
         ],
     }];
+    let mut rested = expected_instructions[0].clone();
+    rested.percentage = 100.0 * (1.0 - 0.33);
+    rested.instruction_list.truncate(3);
+    let mut expected_instructions = expected_instructions;
+    expected_instructions[0].percentage = 33.0;
+    expected_instructions.push(rested);
     assert_eq!(expected_instructions, vec_of_instructions);
 }
 
@@ -27678,4 +27693,31 @@ fn test_a_later_life_orb_knocks_out_its_holder_on_only_the_rolls_that_leave_too_
         .map(|b| b.percentage)
         .sum();
     assert!(survived > 10.0 && survived < 90.0, "{}", survived);
+}
+
+#[test]
+fn test_shed_skin_cures_a_third_of_the_time_before_poison_damage() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::SHEDSKIN;
+    state.side_one.get_active().status = PokemonStatus::POISON;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    assert_eq!(2, vec_of_instructions.len());
+    let cured: Vec<&StateInstructions> = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            let mut after = state.clone();
+            after.apply_instructions(&b.instruction_list);
+            after.side_one.get_active().status == PokemonStatus::NONE
+        })
+        .collect();
+    assert_eq!(1, cured.len());
+    assert!((cured[0].percentage - 33.0).abs() < 0.01);
+    let mut after = state.clone();
+    after.apply_instructions(&cured[0].instruction_list);
+    let pkmn = after.side_one.get_active();
+    assert_eq!(pkmn.maxhp, pkmn.hp);
 }

@@ -3989,10 +3989,63 @@ fn on_terrain_end(
     }
 }
 
+/// Shed Skin cures its holder's status a third of the time at the end of the turn
+#[cfg(feature = "gen4")]
+const SHED_SKIN_CHANCE: f32 = 0.3;
+#[cfg(not(feature = "gen4"))]
+const SHED_SKIN_CHANCE: f32 = 0.33;
+
+/// Adds the end of the turn to each branch, splitting a branch on whether each Shed Skin cures
+fn end_the_turn(
+    state: &mut State,
+    branches: &mut Vec<StateInstructions>,
+    first_move_side: &SideReference,
+) {
+    let mut ended = Vec::with_capacity(branches.len());
+    for branch in branches.drain(..) {
+        state.apply_instructions(&branch.instruction_list);
+        let mut outcomes = vec![(branch.clone(), vec![])];
+        for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+            let (side, other_side) = state.get_both_sides_immutable(&side_ref);
+            let pkmn = side.get_active_immutable();
+            let may_shed = !state.side_one.force_switch
+                && !state.side_two.force_switch
+                && pkmn.ability == Abilities::SHEDSKIN
+                && pkmn.hp > 0
+                && pkmn.status != PokemonStatus::NONE
+                && other_side.get_active_immutable().ability != Abilities::NEUTRALIZINGGAS;
+            if !may_shed {
+                continue;
+            }
+            let mut split = Vec::with_capacity(outcomes.len() * 2);
+            for (outcome, cured) in outcomes {
+                let mut shed = outcome.clone();
+                shed.update_percentage(SHED_SKIN_CHANCE);
+                let mut shed_sides = cured.clone();
+                shed_sides.push(side_ref);
+                split.push((shed, shed_sides));
+                let mut kept = outcome;
+                kept.update_percentage(1.0 - SHED_SKIN_CHANCE);
+                split.push((kept, cured));
+            }
+            outcomes = split;
+        }
+        let before = branch.instruction_list.len();
+        for (mut outcome, cured) in outcomes {
+            add_end_of_turn_instructions(state, &mut outcome, first_move_side, &cured);
+            state.reverse_instructions(&outcome.instruction_list[before..].to_vec());
+            ended.push(outcome);
+        }
+        state.reverse_instructions(&branch.instruction_list);
+    }
+    *branches = ended;
+}
+
 fn add_end_of_turn_instructions(
     state: &mut State,
     mut incoming_instructions: &mut StateInstructions,
     first_move_side: &SideReference,
+    shed_skin_cures: &[SideReference],
 ) {
     if state.side_one.force_switch || state.side_two.force_switch {
         return;
@@ -4273,7 +4326,12 @@ fn add_end_of_turn_instructions(
             continue;
         }
         item_end_of_turn(state, side_ref, &mut incoming_instructions);
-        ability_end_of_turn(state, side_ref, &mut incoming_instructions);
+        ability_end_of_turn(
+            state,
+            side_ref,
+            shed_skin_cures.contains(side_ref),
+            &mut incoming_instructions,
+        );
     }
 
     // leechseed sap
@@ -6060,16 +6118,8 @@ fn move_pair_instructions(
                 branch_on_damage,
             );
 
-            for state_instruction in state_instructions_vec.iter_mut() {
-                state.apply_instructions(&state_instruction.instruction_list);
-                if !(s1_replacing_fainted_pkmn
-                    || s2_replacing_fainted_pkmn
-                    || state.side_one.force_switch
-                    || state.side_two.force_switch)
-                {
-                    add_end_of_turn_instructions(state, state_instruction, &SideReference::SideOne);
-                }
-                state.reverse_instructions(&state_instruction.instruction_list);
+            if !(s1_replacing_fainted_pkmn || s2_replacing_fainted_pkmn) {
+                end_the_turn(state, &mut state_instructions_vec, &SideReference::SideOne);
             }
         }
         SideMovesFirst::SideTwo => {
@@ -6082,16 +6132,8 @@ fn move_pair_instructions(
                 &mut state_instructions_vec,
                 branch_on_damage,
             );
-            for state_instruction in state_instructions_vec.iter_mut() {
-                state.apply_instructions(&state_instruction.instruction_list);
-                if !(s1_replacing_fainted_pkmn
-                    || s2_replacing_fainted_pkmn
-                    || state.side_one.force_switch
-                    || state.side_two.force_switch)
-                {
-                    add_end_of_turn_instructions(state, state_instruction, &SideReference::SideTwo);
-                }
-                state.reverse_instructions(&state_instruction.instruction_list);
+            if !(s1_replacing_fainted_pkmn || s2_replacing_fainted_pkmn) {
+                end_the_turn(state, &mut state_instructions_vec, &SideReference::SideTwo);
             }
         }
         // a speed tie, or a Quick Claw that may or may not activate
@@ -6111,16 +6153,8 @@ fn move_pair_instructions(
                 &mut state_instructions_vec,
                 branch_on_damage,
             );
-            for state_instruction in state_instructions_vec.iter_mut() {
-                state.apply_instructions(&state_instruction.instruction_list);
-                if !(s1_replacing_fainted_pkmn
-                    || s2_replacing_fainted_pkmn
-                    || state.side_one.force_switch
-                    || state.side_two.force_switch)
-                {
-                    add_end_of_turn_instructions(state, state_instruction, &SideReference::SideOne);
-                }
-                state.reverse_instructions(&state_instruction.instruction_list);
+            if !(s1_replacing_fainted_pkmn || s2_replacing_fainted_pkmn) {
+                end_the_turn(state, &mut state_instructions_vec, &SideReference::SideOne);
             }
 
             // side_two moves first
@@ -6134,16 +6168,8 @@ fn move_pair_instructions(
                 &mut side_two_moves_first_si,
                 branch_on_damage,
             );
-            for state_instruction in side_two_moves_first_si.iter_mut() {
-                state.apply_instructions(&state_instruction.instruction_list);
-                if !(s1_replacing_fainted_pkmn
-                    || s2_replacing_fainted_pkmn
-                    || state.side_one.force_switch
-                    || state.side_two.force_switch)
-                {
-                    add_end_of_turn_instructions(state, state_instruction, &SideReference::SideTwo);
-                }
-                state.reverse_instructions(&state_instruction.instruction_list);
+            if !(s1_replacing_fainted_pkmn || s2_replacing_fainted_pkmn) {
+                end_the_turn(state, &mut side_two_moves_first_si, &SideReference::SideTwo);
             }
 
             // combine both vectors into the final vector
@@ -6219,11 +6245,7 @@ fn get_instructions_from_pursuit_hitting_switching_target(
         i += 1;
     }
 
-    for state_instruction in state_instructions_vec.iter_mut() {
-        state.apply_instructions(&state_instruction.instruction_list);
-        add_end_of_turn_instructions(state, state_instruction, &SideReference::SideOne);
-        state.reverse_instructions(&state_instruction.instruction_list);
-    }
+    end_the_turn(state, state_instructions_vec, &SideReference::SideOne);
 }
 
 pub fn calculate_damage_rolls(
@@ -11681,6 +11703,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11711,6 +11734,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11737,6 +11761,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11767,6 +11792,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11793,6 +11819,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11823,6 +11850,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11848,6 +11876,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11877,6 +11906,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11906,6 +11936,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11929,6 +11960,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11952,6 +11984,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11975,6 +12008,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -11999,6 +12033,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12023,6 +12058,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12044,6 +12080,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12066,6 +12103,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12090,6 +12128,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12115,6 +12154,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12138,6 +12178,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12163,6 +12204,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12183,6 +12225,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12209,6 +12252,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12231,6 +12275,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12256,6 +12301,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12288,6 +12334,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12312,6 +12359,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12332,6 +12380,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12357,6 +12406,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12377,6 +12427,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12401,6 +12452,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12430,6 +12482,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12454,6 +12507,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12478,6 +12532,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12503,6 +12558,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12523,6 +12579,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12558,6 +12615,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12592,6 +12650,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12620,6 +12679,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12654,6 +12714,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12686,6 +12747,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12716,6 +12778,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12745,6 +12808,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_instructions = StateInstructions {
@@ -12773,6 +12837,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         #[cfg(any(feature = "gen4", feature = "gen5"))]
@@ -12816,6 +12881,7 @@ mod tests {
             &mut state,
             &mut incoming_instructions,
             &SideReference::SideOne,
+            &[],
         );
 
         let expected_damage = (2.0 * (100.0 / SALT_CURE_DAMAGE_DIVISOR)) as i16;

@@ -1283,6 +1283,7 @@ pub fn ability_on_switch_out(
 pub fn ability_end_of_turn(
     state: &mut State,
     side_ref: &SideReference,
+    shed_skin_cures: bool,
     instructions: &mut StateInstructions,
 ) {
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
@@ -1389,10 +1390,9 @@ pub fn ability_end_of_turn(
                 );
             }
         }
-        // Shed skin only has a 1/3 chance of activating at the end of the turn
-        // but I'm not going to branch on that here
+        // whether it cures this turn is a branch of the end of the turn
         Abilities::SHEDSKIN => {
-            if active_pkmn.status != PokemonStatus::NONE {
+            if shed_skin_cures && active_pkmn.status != PokemonStatus::NONE {
                 let attacking_side = state.get_side(side_ref);
                 let active_index = attacking_side.active_index;
                 let active_pkmn = attacking_side.get_active();
