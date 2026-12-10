@@ -27396,3 +27396,25 @@ fn test_rage_fist_gains_power_from_a_hit_taken_earlier_in_the_turn() {
     let hit = damage_to_side_two(true);
     assert!(hit as f32 > unhit as f32 * 1.8, "{} {}", hit, unhit);
 }
+
+#[test]
+fn test_a_hit_that_triggers_red_card_still_rolls_its_flinch() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().item = Items::REDCARD;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::IRONHEAD,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions
+        .iter()
+        .any(|b| b
+            .instruction_list
+            .contains(&Instruction::ApplyVolatileStatus(
+                ApplyVolatileStatusInstruction {
+                    side_ref: SideReference::SideTwo,
+                    volatile_status: PokemonVolatileStatus::FLINCH,
+                }
+            ))));
+}

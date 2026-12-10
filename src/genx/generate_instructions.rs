@@ -4870,6 +4870,41 @@ fn red_card_after_hit(
     true
 }
 
+/// Roll the hit's secondary effects, then drag `dragged_side` out in each outcome
+fn secondaries_then_drag(
+    state: &mut State,
+    choice: &Choice,
+    attacking_side: &SideReference,
+    dragged_side: &SideReference,
+    instructions: StateInstructions,
+    hit_sub: bool,
+    final_instructions: &mut Vec<StateInstructions>,
+) {
+    let defender_has_covert_cloak = state
+        .get_side_immutable(&attacking_side.get_other_side())
+        .get_active_immutable()
+        .item
+        == Items::COVERTCLOAK;
+    match &choice.secondaries {
+        Some(secondaries_vec) if !defender_has_covert_cloak => {
+            state.reverse_instructions(&instructions.instruction_list);
+            let branches = get_instructions_from_secondaries(
+                state,
+                choice,
+                secondaries_vec,
+                attacking_side,
+                instructions,
+                hit_sub,
+            );
+            for branch in branches {
+                state.apply_instructions(&branch.instruction_list);
+                get_instructions_from_drag(state, dragged_side, branch, final_instructions);
+            }
+        }
+        _ => get_instructions_from_drag(state, dragged_side, instructions, final_instructions),
+    }
+}
+
 /// Makes a side switch out right after a hit, as Emergency Exit and Eject Button do. The opponent
 /// keeps `opponent_next_move` to use once the replacement is in.
 fn force_switch_after_hit(
@@ -5008,29 +5043,15 @@ fn run_move(
             != Abilities::GUARDDOG
     {
         // the hit's secondary effects (Rocky Helmet on Dragon Tail) come before the drag
-        let defender_has_covert_cloak = state
-            .get_side_immutable(&attacking_side.get_other_side())
-            .get_active_immutable()
-            .item
-            == Items::COVERTCLOAK;
-        match &choice.secondaries {
-            Some(secondaries_vec) if !defender_has_covert_cloak => {
-                state.reverse_instructions(&instructions.instruction_list);
-                let branches = get_instructions_from_secondaries(
-                    state,
-                    &choice,
-                    secondaries_vec,
-                    &attacking_side,
-                    instructions,
-                    hit_sub,
-                );
-                for branch in branches {
-                    state.apply_instructions(&branch.instruction_list);
-                    get_instructions_from_drag(state, &dragged_side, branch, final_instructions);
-                }
-            }
-            _ => get_instructions_from_drag(state, &dragged_side, instructions, final_instructions),
-        }
+        secondaries_then_drag(
+            state,
+            &choice,
+            &attacking_side,
+            &dragged_side,
+            instructions,
+            hit_sub,
+            final_instructions,
+        );
         return;
     }
 
@@ -5062,10 +5083,14 @@ fn run_move(
                 defender_hp_before_move,
                 &mut instructions,
             ) {
-                get_instructions_from_drag(
+                // the hit's secondary effects come before Red Card
+                secondaries_then_drag(
                     state,
+                    &choice,
+                    &attacking_side,
                     &attacking_side,
                     instructions,
+                    hit_sub,
                     final_instructions,
                 );
                 return;
