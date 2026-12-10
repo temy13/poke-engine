@@ -1502,12 +1502,23 @@ fn generate_instructions_from_damage(
             let mut knocked_out = false;
             damage_dealt = cmp::min(calculated_damage, defending_pokemon.hp);
             if damage_dealt != 0 {
-                if has_endure
-                    || ((defending_pokemon.ability == Abilities::STURDY
-                        || defending_pokemon.item == Items::FOCUSSASH)
-                        && defending_pokemon.maxhp == defending_pokemon.hp)
-                {
+                // A hit that would knock out leaves 1 HP with Endure, or at full HP with Sturdy or a
+                // Focus Sash. They are checked in that order, and only a Focus Sash that saved its
+                // holder is used up.
+                let full_hp = defending_pokemon.maxhp == defending_pokemon.hp;
+                let sturdy = defending_pokemon.ability == Abilities::STURDY && full_hp;
+                let sash = defending_pokemon.item == Items::FOCUSSASH && full_hp;
+                if damage_dealt >= defending_pokemon.hp && (has_endure || sturdy || sash) {
                     damage_dealt -= 1;
+                    if !has_endure && !sturdy {
+                        incoming_instructions
+                            .instruction_list
+                            .push(Instruction::ChangeItem(ChangeItemInstruction {
+                                side_ref: attacking_side_ref.get_other_side(),
+                                item_change: Items::NONE as i16 - Items::FOCUSSASH as i16,
+                            }));
+                        defending_pokemon.item = Items::NONE;
+                    }
                 }
 
                 if damage_dealt >= defending_pokemon.hp {
@@ -7122,13 +7133,70 @@ mod tests {
 
         let expected_instructions: StateInstructions = StateInstructions {
             percentage: 100.0,
+            instruction_list: vec![
+                Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: SideReference::SideTwo,
+                    item_change: Items::NONE as i16 - Items::FOCUSSASH as i16,
+                }),
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideTwo,
+                    damage_amount: 49,
+                }),
+            ],
+        };
+
+        assert_eq!(instructions, vec![expected_instructions])
+    }
+
+    fn earthquake_against_side_two(state: &mut State) -> Vec<StateInstructions> {
+        let mut choice = MOVES.get(&Choices::EARTHQUAKE).unwrap().to_owned();
+        let mut instructions = vec![];
+        generate_instructions_from_move(
+            state,
+            &mut choice,
+            &MOVES.get(&Choices::TACKLE).unwrap(),
+            SideReference::SideOne,
+            StateInstructions::default(),
+            &mut instructions,
+            false,
+        );
+        instructions
+    }
+
+    #[test]
+    fn test_sash_keeps_its_item_and_takes_full_damage_from_a_hit_that_does_not_knock_out() {
+        let mut without_sash: State = State::default();
+        without_sash.side_two.get_active().hp = 400;
+        without_sash.side_two.get_active().maxhp = 400;
+        let mut with_sash = without_sash.clone();
+        with_sash.side_two.get_active().item = Items::FOCUSSASH;
+
+        assert_eq!(
+            earthquake_against_side_two(&mut with_sash),
+            earthquake_against_side_two(&mut without_sash)
+        );
+        assert_eq!(with_sash.side_two.get_active().item, Items::FOCUSSASH);
+    }
+
+    #[test]
+    fn test_sturdy_saves_before_sash_so_the_sash_is_kept() {
+        let mut state: State = State::default();
+        state.side_two.get_active().ability = Abilities::STURDY;
+        state.side_two.get_active().item = Items::FOCUSSASH;
+        state.side_two.get_active().hp = 50;
+        state.side_two.get_active().maxhp = 50;
+
+        let expected_instructions = vec![StateInstructions {
+            percentage: 100.0,
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 49,
             })],
-        };
-
-        assert_eq!(instructions, vec![expected_instructions])
+        }];
+        assert_eq!(
+            earthquake_against_side_two(&mut state),
+            expected_instructions
+        );
     }
 
     #[test]
