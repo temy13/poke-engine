@@ -24720,6 +24720,30 @@ fn test_oblivious_blocks_taunt() {
 }
 
 #[test]
+fn test_a_trapping_move_does_not_trap_through_a_substitute() {
+    let mut state = State::default();
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::SUBSTITUTE);
+    state.side_two.substitute_health = 100;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::THUNDERCAGE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+                volatile_status: PokemonVolatileStatus::PARTIALLYTRAPPED,
+                ..
+            })
+        )));
+    }
+}
+
+#[test]
 fn test_non_ghost_curse_is_not_blocked_by_good_as_gold() {
     let mut state = State::default();
     state.side_two.get_active().ability = Abilities::GOODASGOLD;

@@ -5344,7 +5344,12 @@ fn run_move(
             );
         }
         choice_hazard_clear(state, &choice, &attacking_side, &mut instructions);
-        if let Some(volatile_status) = &choice.volatile_status {
+        // a hit that struck a Substitute does not trap, nor otherwise affect, the target behind it
+        if let Some(volatile_status) = choice
+            .volatile_status
+            .as_ref()
+            .filter(|v| !(hit_sub && v.target == MoveTarget::Opponent))
+        {
             get_instructions_from_volatile_statuses(
                 state,
                 &choice,
