@@ -6,7 +6,7 @@ use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use super::transform::transform_into;
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, MultiHitMove, Secondary,
-    StatBoosts, VolatileStatus,
+    StatBoosts, VolatileStatus, MOVES,
 };
 use crate::define_enum_with_from_str;
 use crate::instruction::{
@@ -3115,6 +3115,10 @@ pub fn ability_modify_attack_against(
                 return;
             }
             if attacker_choice.flags.reflectable {
+                // the bounced move is the holder's: its first user's accuracy boosts do not apply
+                if let Some(base) = MOVES.get(&attacker_choice.move_id) {
+                    attacker_choice.accuracy = base.accuracy;
+                }
                 attacker_choice.target = MoveTarget::User;
                 if let Some(side_condition) = &mut attacker_choice.side_condition {
                     if side_condition.target == MoveTarget::Opponent {

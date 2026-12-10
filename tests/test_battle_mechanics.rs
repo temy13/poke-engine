@@ -24738,6 +24738,28 @@ fn test_libero_does_not_change_type_for_a_sucker_punch_that_fails() {
 }
 
 #[test]
+fn test_a_move_bounced_by_magic_bounce_loses_its_users_compound_eyes() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::MAGICBOUNCE;
+    state.side_two.get_active().ability = Abilities::COMPOUNDEYES;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SLEEPPOWDER,
+    );
+    let slept: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .any(|i| matches!(i, Instruction::ChangeStatus(_)))
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!((slept - 75.0).abs() < 0.1, "{}", slept);
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;
