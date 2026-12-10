@@ -2884,9 +2884,21 @@ fn hit_with_damage(
         } else {
             damage
         };
+        // each hit rolls the secondary effects, the defender's contact abilities' included
+        let mut per_hit_choice;
+        let hit_choice = if hit_count > 1 && choice.secondaries.is_some() {
+            per_hit_choice = choice.clone();
+            for secondary in per_hit_choice.secondaries.as_mut().unwrap().iter_mut() {
+                let miss_every_hit = (1.0 - secondary.chance / 100.0).powi(hit_count as i32);
+                secondary.chance = 100.0 * (1.0 - miss_every_hit);
+            }
+            &mut per_hit_choice
+        } else {
+            &mut *choice
+        };
         hit_with_damage_times(
             state,
-            choice,
+            hit_choice,
             defender_choice,
             attacking_side,
             instructions,

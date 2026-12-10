@@ -26158,3 +26158,94 @@ fn test_disable_gives_its_move_back_when_it_ends() {
             }
         )));
 }
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_a_choice_locked_pokemon_whose_move_is_disabled_can_only_switch() {
+    let mut state = State::default();
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::DISABLE);
+    state.side_one.volatile_status_durations.disable = 3;
+    for move_index in [
+        PokemonMoveIndex::M0,
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ] {
+        state.side_one.get_active().moves[&move_index].disabled = true;
+    }
+    let (side_one_options, _) = state.get_all_options();
+    assert!(!side_one_options.is_empty());
+    assert!(side_one_options
+        .iter()
+        .all(|o| matches!(o, MoveChoice::Switch(_))));
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_cursed_body_rolls_on_each_hit_of_parental_bond() {
+    let mut state = State::default();
+    state.use_last_used_move = true;
+    state.side_one.get_active().ability = Abilities::PARENTALBOND;
+    state.side_two.get_active().ability = Abilities::CURSEDBODY;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let chance: f32 = vec_of_instructions
+        .iter()
+        .filter(|i| {
+            i.instruction_list
+                .contains(&Instruction::DisableMove(DisableMoveInstruction {
+                    side_ref: SideReference::SideOne,
+                    move_index: PokemonMoveIndex::M0,
+                }))
+        })
+        .map(|i| i.percentage)
+        .sum();
+    assert!((chance - 51.0).abs() < 0.01, "{}", chance);
+}
+
+#[test]
+fn test_heavy_slam_does_double_damage_to_a_minimized_target() {
+    let damage_dealt = |minimized: bool| -> i16 {
+        let mut state = State::default();
+        state.side_one.get_active().weight_kg = 400.0;
+        state.side_two.get_active().weight_kg = 10.0;
+        state.side_two.get_active().hp = 1000;
+        state.side_two.get_active().maxhp = 1000;
+        if minimized {
+            state
+                .side_two
+                .volatile_statuses
+                .insert(PokemonVolatileStatus::MINIMIZE);
+        }
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::HEAVYSLAM,
+            Choices::SPLASH,
+        );
+        vec_of_instructions[0]
+            .instruction_list
+            .iter()
+            .find_map(|i| match i {
+                Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => {
+                    Some(d.damage_amount)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (normal, minimized) = (damage_dealt(false), damage_dealt(true));
+    assert!(
+        minimized >= 2 * normal - 2 && minimized > normal,
+        "{} {}",
+        normal,
+        minimized
+    );
+}

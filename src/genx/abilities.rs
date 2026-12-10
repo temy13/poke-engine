@@ -2197,13 +2197,6 @@ pub fn ability_modify_attack_being_used(
         Abilities::PARENTALBOND if parental_bond_applies(attacker_choice) => {
             attacker_choice.base_power *= PARENTAL_BOND_MULTIPLIER / 2.0;
             attacker_choice.hits_twice = true;
-            // each of the two hits rolls the secondary effects
-            if let Some(secondaries) = &mut attacker_choice.secondaries {
-                for secondary in secondaries.iter_mut() {
-                    let miss_both = (1.0 - secondary.chance / 100.0).powi(2);
-                    secondary.chance = 100.0 * (1.0 - miss_both);
-                }
-            }
         }
         Abilities::TECHNICIAN => {
             if attacker_choice.base_power <= 60.0 {
