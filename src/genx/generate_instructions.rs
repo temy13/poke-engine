@@ -2189,6 +2189,11 @@ fn before_move(
         choice.remove_all_effects();
     }
 
+    // Counter and its kin with nothing to return fail before a King's Shield can answer them
+    if counter_damage(choice, defending_side) == Some(0) {
+        choice.remove_all_effects();
+    }
+
     // modify choice if defender has protect active
     if (defending_side
         .volatile_statuses
