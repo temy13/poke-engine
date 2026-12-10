@@ -26265,3 +26265,136 @@ fn test_an_unaware_target_ignores_the_attackers_accuracy_stages() {
     let chance = chance_side_one_hits_first(&vec_of_instructions);
     assert!((chance - 70.0).abs() < 0.01, "{}", chance);
 }
+
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn state_with_imposter_ditto_in_reserve() -> State {
+    let mut state = State::default();
+    let ditto = &mut state.side_one.pokemon[PokemonIndex::P1];
+    ditto.id = PokemonName::DITTO;
+    ditto.ability = Abilities::IMPOSTER;
+    ditto.base_ability = Abilities::IMPOSTER;
+    ditto.types = (PokemonType::NORMAL, PokemonType::TYPELESS);
+    ditto.base_types = ditto.types;
+    ditto.weight_kg = 4.0;
+    let (_, attack, defense, special_attack, special_defense, speed) =
+        ditto.calculate_stats_from_base_stats();
+    (ditto.attack, ditto.defense, ditto.special_attack) = (attack, defense, special_attack);
+    (ditto.special_defense, ditto.speed) = (special_defense, speed);
+    ditto.replace_move(PokemonMoveIndex::M0, Choices::TRANSFORM);
+    ditto.moves[&PokemonMoveIndex::M0].pp = 10;
+    for move_index in [
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ] {
+        ditto.replace_move(move_index, Choices::NONE);
+        ditto.moves[&move_index].pp = 0;
+    }
+
+    let target = state.side_two.get_active();
+    target.id = PokemonName::GARCHOMP;
+    target.ability = Abilities::ROUGHSKIN;
+    target.types = (PokemonType::DRAGON, PokemonType::GROUND);
+    target.weight_kg = 95.0;
+    target.attack = 280;
+    target.speed = 240;
+    target.replace_move(PokemonMoveIndex::M0, Choices::EARTHQUAKE);
+    target.replace_move(PokemonMoveIndex::M1, Choices::DRAGONCLAW);
+    state.side_two.attack_boost = 2;
+    state
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_imposter_copies_the_target_on_switch_in() {
+    let mut state = state_with_imposter_ditto_in_reserve();
+    let vec_of_instructions = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::None,
+    );
+    assert_eq!(1, vec_of_instructions.len());
+    let target = state.side_two.get_active_immutable().clone();
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+
+    let ditto = state.side_one.get_active_immutable();
+    assert_eq!(PokemonName::GARCHOMP, ditto.id);
+    assert_eq!(Abilities::ROUGHSKIN, ditto.ability);
+    assert_eq!(target.types, ditto.types);
+    assert_eq!(95.0, ditto.weight_kg);
+    assert_eq!(
+        (target.attack, target.defense, target.speed),
+        (ditto.attack, ditto.defense, ditto.speed)
+    );
+    assert_ne!(target.hp, 0);
+    assert_eq!(Choices::EARTHQUAKE, ditto.moves[&PokemonMoveIndex::M0].id);
+    assert_eq!(Choices::DRAGONCLAW, ditto.moves[&PokemonMoveIndex::M1].id);
+    assert_eq!(5, ditto.moves[&PokemonMoveIndex::M0].pp);
+    assert_eq!(2, state.side_one.attack_boost);
+    assert!(state
+        .side_one
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::TRANSFORM));
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_a_transformed_ditto_turns_back_into_ditto_when_it_switches_out() {
+    let mut state = state_with_imposter_ditto_in_reserve();
+    let ditto_before = state.side_one.pokemon[PokemonIndex::P1].clone();
+    let switch_in = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::None,
+    );
+    state.apply_instructions(&switch_in[0].instruction_list);
+    let switch_out = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P0),
+        &MoveChoice::None,
+    );
+    state.apply_instructions(&switch_out[0].instruction_list);
+
+    let ditto = &state.side_one.pokemon[PokemonIndex::P1];
+    assert_eq!(format!("{:?}", ditto_before), format!("{:?}", ditto));
+    assert!(!state
+        .side_one
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::TRANSFORM));
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_imposter_cannot_copy_a_target_behind_a_substitute() {
+    let mut state = state_with_imposter_ditto_in_reserve();
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::SUBSTITUTE);
+    let vec_of_instructions = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::None,
+    );
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(PokemonName::DITTO, state.side_one.get_active_immutable().id);
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_the_transform_move_copies_the_target() {
+    let mut state = state_with_imposter_ditto_in_reserve();
+    state.side_one.active_index = PokemonIndex::P1;
+    state.side_one.get_active().ability = Abilities::LIMBER;
+    state.side_one.get_active().base_ability = Abilities::LIMBER;
+    let vec_of_instructions = generate_instructions_with_state_assertion(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::None,
+    );
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    let ditto = state.side_one.get_active_immutable();
+    assert_eq!(PokemonName::GARCHOMP, ditto.id);
+    assert_eq!(Abilities::ROUGHSKIN, ditto.ability);
+    assert_eq!(Choices::EARTHQUAKE, ditto.moves[&PokemonMoveIndex::M0].id);
+}

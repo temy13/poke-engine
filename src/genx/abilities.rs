@@ -3,6 +3,7 @@ use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
 use super::items::{get_choice_move_disable_instructions, terrain_turns, weather_turns, Items};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
+use super::transform::transform_into;
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, MultiHitMove, Secondary,
     StatBoosts, VolatileStatus,
@@ -1523,12 +1524,18 @@ pub fn ability_on_switch_in(
     side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) {
+    let (attacking_side, defending_side) = state.get_both_sides_immutable(side_ref);
+    if defending_side.get_active_immutable().ability == Abilities::NEUTRALIZINGGAS {
+        return;
+    }
+    // Imposter transforms before the copied ability's own switch-in effect, which then runs
+    if attacking_side.get_active_immutable().ability == Abilities::IMPOSTER {
+        transform_into(state, side_ref, instructions);
+    }
+
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
     let active_pkmn = attacking_side.get_active();
     let defending_pkmn = defending_side.get_active_immutable();
-    if defending_pkmn.ability == Abilities::NEUTRALIZINGGAS {
-        return;
-    }
 
     // trace copying an ability needs to happen before the ability check to activate on switch-in
     // e.g. tracing intimidate will activate intimidate

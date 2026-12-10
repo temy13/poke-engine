@@ -1,4 +1,4 @@
-use super::abilities::{ignores_target_ability, Abilities};
+use super::abilities::{ability_on_switch_in, ignores_target_ability, Abilities};
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
 use super::items::{
@@ -6,6 +6,7 @@ use super::items::{
     terrain_turns, weather_turns, Items, BIG_ROOT_MULTIPLIER,
 };
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
+use super::transform::transform_into;
 use crate::choices::{
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, Secondary, StatBoosts,
     VolatileStatus,
@@ -1620,6 +1621,10 @@ pub fn choice_special_effect(
                     );
                 }
             }
+        }
+        Choices::TRANSFORM => {
+            transform_into(state, attacking_side_ref, instructions);
+            ability_on_switch_in(state, attacking_side_ref, instructions);
         }
         Choices::HAZE => {
             state.reset_boosts(&SideReference::SideOne, &mut instructions.instruction_list);

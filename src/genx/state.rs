@@ -265,6 +265,7 @@ define_enum_with_from_str! {
         UPROAR,
         YAWN,
         TRAPPED,
+        TRANSFORM,
     },
     default = NONE
 }

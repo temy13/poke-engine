@@ -90,6 +90,8 @@ pub enum Instruction {
     ToggleSideTwoForceSwitch,
     ToggleTerastallized(ToggleTerastallizedInstruction),
     ToggleMegaEvolved(ToggleMegaEvolvedInstruction),
+    ChangeMove(ChangeMoveInstruction),
+    ChangeWeight(ChangeWeightInstruction),
     TeamPreviewFaintIndex(SideReference, PokemonIndex),
     ToggleTeamPreview,
 }
@@ -291,6 +293,16 @@ impl fmt::Debug for Instruction {
             Instruction::ToggleMegaEvolved(s) => {
                 write!(f, "ToggleMegaEvolved {:?}", s.side_ref)
             }
+            Instruction::ChangeMove(c) => {
+                write!(
+                    f,
+                    "ChangeMove {:?} {:?}: id {:+}",
+                    c.side_ref, c.move_index, c.move_change
+                )
+            }
+            Instruction::ChangeWeight(c) => {
+                write!(f, "ChangeWeight {:?}: {:+} hg", c.side_ref, c.change_hg)
+            }
             Instruction::SetLastUsedMove(s) => {
                 write!(
                     f,
@@ -439,6 +451,22 @@ pub struct DecrementFutureSightInstruction {
 pub struct EnableMoveInstruction {
     pub side_ref: SideReference,
     pub move_index: PokemonMoveIndex,
+}
+
+/// Replaces the move in a slot, as Transform does. The move is held as the change in its id, as
+/// FormeChange holds a species, to keep Instruction small.
+#[derive(Debug, PartialEq, Clone)]
+pub struct ChangeMoveInstruction {
+    pub side_ref: SideReference,
+    pub move_index: PokemonMoveIndex,
+    pub move_change: i16,
+}
+
+/// Weight changes on Showdown's 0.1 kg (hectogram) grid, so applying and reversing it is exact
+#[derive(Debug, PartialEq, Clone)]
+pub struct ChangeWeightInstruction {
+    pub side_ref: SideReference,
+    pub change_hg: i16,
 }
 
 #[derive(Debug, PartialEq, Clone)]

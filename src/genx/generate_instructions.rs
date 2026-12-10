@@ -8,6 +8,7 @@ use super::choice_effects::{
     charge_choice_to_volatile, choice_after_damage_hit, choice_before_move, choice_hazard_clear,
     choice_hp_cost_on_use, choice_special_effect, counter_damage, modify_choice,
 };
+use super::transform::revert_transform;
 use crate::choices::{
     Boost, Choices, Effect, Heal, MoveTarget, MultiHitMove, Secondary, SideCondition, StatBoosts,
     Status, VolatileStatus, MOVES,
@@ -430,6 +431,11 @@ fn generate_instructions_from_switch(
             .remove(&PokemonVolatileStatus::TRAPPED);
     }
 
+    revert_transform(
+        state,
+        &switching_side_ref,
+        &mut incoming_instructions.instruction_list,
+    );
     state.re_enable_disabled_moves(
         &switching_side_ref,
         &mut incoming_instructions.instruction_list,

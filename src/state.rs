@@ -1968,6 +1968,17 @@ impl State {
                 SideReference::SideOne => self.side_one.get_active().mega_evolved ^= true,
                 SideReference::SideTwo => self.side_two.get_active().mega_evolved ^= true,
             },
+            Instruction::ChangeMove(instruction) => {
+                let active = self.get_side(&instruction.side_ref).get_active();
+                let move_id =
+                    active.moves[&instruction.move_index].id as i16 + instruction.move_change;
+                active.replace_move(instruction.move_index, Choices::from(move_id as u16));
+            }
+            Instruction::ChangeWeight(instruction) => {
+                let active = self.get_side(&instruction.side_ref).get_active();
+                let weight_hg = (active.weight_kg * 10.0).round() as i16 + instruction.change_hg;
+                active.weight_kg = weight_hg as f32 / 10.0;
+            }
             Instruction::SetLastUsedMove(instruction) => {
                 self.set_last_used_move(&instruction.side_ref, instruction.last_used_move)
             }
@@ -2170,6 +2181,17 @@ impl State {
                 SideReference::SideOne => self.side_one.get_active().mega_evolved ^= true,
                 SideReference::SideTwo => self.side_two.get_active().mega_evolved ^= true,
             },
+            Instruction::ChangeMove(instruction) => {
+                let active = self.get_side(&instruction.side_ref).get_active();
+                let move_id =
+                    active.moves[&instruction.move_index].id as i16 - instruction.move_change;
+                active.replace_move(instruction.move_index, Choices::from(move_id as u16));
+            }
+            Instruction::ChangeWeight(instruction) => {
+                let active = self.get_side(&instruction.side_ref).get_active();
+                let weight_hg = (active.weight_kg * 10.0).round() as i16 - instruction.change_hg;
+                active.weight_kg = weight_hg as f32 / 10.0;
+            }
             Instruction::SetLastUsedMove(instruction) => {
                 self.set_last_used_move(&instruction.side_ref, instruction.previous_last_used_move)
             }
