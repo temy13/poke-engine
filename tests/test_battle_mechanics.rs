@@ -27250,3 +27250,44 @@ fn test_sunny_day_turns_an_active_castform_sunny() {
             name_change: PokemonName::CASTFORMSUNNY as i16 - PokemonName::CASTFORM as i16,
         })));
 }
+
+#[test]
+fn test_spirit_shackle_traps_its_target() {
+    let mut state = State::default();
+    state.side_two.get_active().types = (PokemonType::PSYCHIC, PokemonType::TYPELESS);
+    state.side_two.get_active().hp = 300;
+    state.side_two.get_active().maxhp = 300;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPIRITSHACKLE,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::ApplyVolatileStatus(
+            ApplyVolatileStatusInstruction {
+                side_ref: SideReference::SideTwo,
+                volatile_status: PokemonVolatileStatus::TRAPPED,
+            }
+        )));
+}
+
+#[test]
+fn test_jaw_lock_traps_both_pokemon() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 300;
+    state.side_two.get_active().maxhp = 300;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::JAWLOCK,
+        Choices::SPLASH,
+    );
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        assert!(vec_of_instructions[0].instruction_list.contains(
+            &Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+                side_ref,
+                volatile_status: PokemonVolatileStatus::TRAPPED,
+            })
+        ));
+    }
+}

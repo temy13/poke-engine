@@ -434,6 +434,11 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 protect: true,
                 ..Default::default()
             },
+            secondaries: Some(vec![Secondary {
+                chance: 100.0,
+                target: MoveTarget::Opponent,
+                effect: Effect::VolatileStatus(PokemonVolatileStatus::TRAPPED),
+            }]),
             ..Default::default()
         },
     );
@@ -9072,6 +9077,19 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 protect: true,
                 ..Default::default()
             },
+            // both Pokemon are trapped
+            secondaries: Some(vec![
+                Secondary {
+                    chance: 100.0,
+                    target: MoveTarget::Opponent,
+                    effect: Effect::VolatileStatus(PokemonVolatileStatus::TRAPPED),
+                },
+                Secondary {
+                    chance: 100.0,
+                    target: MoveTarget::User,
+                    effect: Effect::VolatileStatus(PokemonVolatileStatus::TRAPPED),
+                },
+            ]),
             ..Default::default()
         },
     );
@@ -16087,6 +16105,11 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 protect: true,
                 ..Default::default()
             },
+            secondaries: Some(vec![Secondary {
+                chance: 100.0,
+                target: MoveTarget::Opponent,
+                effect: Effect::VolatileStatus(PokemonVolatileStatus::TRAPPED),
+            }]),
             ..Default::default()
         },
     );
