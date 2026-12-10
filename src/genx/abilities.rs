@@ -2018,6 +2018,22 @@ pub fn sheer_force_applies(choice: &Choice) -> bool {
     choice.secondaries.is_some() || volatile_effect
 }
 
+/// Parental Bond makes this move hit twice
+pub fn parental_bond_applies(choice: &Choice) -> bool {
+    choice.category != MoveCategory::Status
+        && choice.multi_hit() == MultiHitMove::None
+        && !choice.flags.charge
+        && !matches!(
+            choice.move_id,
+            Choices::ENDEAVOR
+                | Choices::EXPLOSION
+                | Choices::FINALGAMBIT
+                | Choices::FLING
+                | Choices::SELFDESTRUCT
+                | Choices::DRAGONDARTS
+        )
+}
+
 /// Whether a move aims at the opposing Pokemon itself, as Prankster's Dark immunity and a
 /// semi-invulnerable target care about. Moves on a side or the whole field are not, though several
 /// of them carry `MoveTarget::Opponent` in the move data.
@@ -2176,24 +2192,12 @@ pub fn ability_modify_attack_being_used(
                 attacker_choice.base_power *= 2.0;
             }
         }
-        // The second hit, at a quarter of the first (half in gen 6), is folded into one hit: it does
-        // not break a Focus Sash, Sturdy or Disguise left by the first, nor trigger contact twice,
-        // nor feel a stat change the first caused (Weak Armor, Stamina).
-        Abilities::PARENTALBOND
-            if attacker_choice.category != MoveCategory::Status
-                && attacker_choice.multi_hit() == MultiHitMove::None
-                && !attacker_choice.flags.charge
-                && !matches!(
-                    attacker_choice.move_id,
-                    Choices::ENDEAVOR
-                        | Choices::EXPLOSION
-                        | Choices::FINALGAMBIT
-                        | Choices::FLING
-                        | Choices::SELFDESTRUCT
-                        | Choices::DRAGONDARTS
-                ) =>
-        {
-            attacker_choice.base_power *= PARENTAL_BOND_MULTIPLIER;
+        // The two hits (the second at a quarter of the first, half in gen 6) are dealt as two equal
+        // halves of their total. The HP left is the same through a Focus Sash or Sturdy, since the
+        // second hit finishes what the first leaves at 1 HP.
+        Abilities::PARENTALBOND if parental_bond_applies(attacker_choice) => {
+            attacker_choice.base_power *= PARENTAL_BOND_MULTIPLIER / 2.0;
+            attacker_choice.hits_twice = true;
             // each of the two hits rolls the secondary effects
             if let Some(secondaries) = &mut attacker_choice.secondaries {
                 for secondary in secondaries.iter_mut() {

@@ -20725,6 +20725,8 @@ pub struct Choice {
     // an effect made this move skip the accuracy check (Showdown's `accuracy: true`): accuracy
     // stages, Bright Powder and evasion abilities do not apply
     pub always_hits: bool,
+    // Parental Bond made this move hit twice
+    pub hits_twice: bool,
 }
 
 impl fmt::Debug for Choice {
@@ -20859,6 +20861,7 @@ impl Default for Choice {
             first_move: true,
             sleep_talk_move: false,
             always_hits: false,
+            hits_twice: false,
         }
     }
 }

@@ -2759,6 +2759,7 @@ fn hit_counts(state: &State, choice: &Choice, attacking_side: &SideReference) ->
     let skill_link = attacker.ability == Abilities::SKILLLINK;
     let loaded_dice = attacker.item == Items::LOADEDDICE;
     match choice.multi_hit() {
+        MultiHitMove::None if choice.hits_twice => vec![(2, 1.0)],
         MultiHitMove::None => vec![(1, 1.0)],
         MultiHitMove::DoubleHit => vec![(2, 1.0)],
         MultiHitMove::TripleHit => vec![(3, 1.0)],
@@ -2806,14 +2807,16 @@ fn hit_with_damage_times(
         does_damage = true;
         let avg_damage_dealt = (max_damage_dealt as f32 * 0.925) as i16;
         let min_damage_dealt = (max_damage_dealt as f32 * 0.85) as i16;
+        // the damage one hit must do for all of them together to knock out
+        let kill_damage_per_hit = (defender_active.hp + hit_count as i16 - 1) / hit_count as i16;
         if fixed_damage.is_some() {
             regular_damage = max_damage_dealt;
         } else if branch_on_damage
-            && max_damage_dealt >= defender_active.hp
-            && min_damage_dealt < defender_active.hp
+            && max_damage_dealt >= kill_damage_per_hit
+            && min_damage_dealt < kill_damage_per_hit
         {
             let ((average_non_kill_damage, _), (_, num_kill_rolls)) =
-                split_damage_rolls(max_damage_dealt, defender_active.hp);
+                split_damage_rolls(max_damage_dealt, kill_damage_per_hit);
 
             let crit_rate = crit_chance(attacker_side, defender_active, choice);
 
@@ -2822,11 +2825,11 @@ fn hit_with_damage_times(
 
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(branch_chance);
-            branches.push((branch_ins, defender_active.hp));
+            branches.push((branch_ins, kill_damage_per_hit));
 
             incoming_instructions.update_percentage(1.0 - branch_chance);
             regular_damage = average_non_kill_damage;
-        } else if branch_on_damage && max_damage_dealt < defender_active.hp {
+        } else if branch_on_damage && max_damage_dealt < kill_damage_per_hit {
             let crit_rate = crit_chance(attacker_side, defender_active, choice);
             let mut branch_ins = incoming_instructions.clone();
             branch_ins.update_percentage(crit_rate);

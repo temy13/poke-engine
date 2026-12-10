@@ -15604,16 +15604,17 @@ fn test_parental_bond_adds_a_second_hit_at_a_quarter_power() {
         state.side_two.get_active().maxhp = 500;
         let vec_of_instructions =
             set_moves_on_pkmn_and_call_generate_instructions(&mut state, move_one, Choices::SPLASH);
+        // both hits together
         vec_of_instructions[0]
             .instruction_list
             .iter()
-            .find_map(|i| match i {
+            .filter_map(|i| match i {
                 Instruction::Damage(DamageInstruction { damage_amount, .. }) => {
                     Some(*damage_amount)
                 }
                 _ => None,
             })
-            .unwrap() as f32
+            .sum::<i16>() as f32
     };
     let multiplier = if cfg!(feature = "gen6") { 1.5 } else { 1.25 };
     let ratio =
@@ -25644,7 +25645,12 @@ fn test_a_two_to_five_hit_move_branches_on_its_hit_count() {
         Choices::BULLETSEED,
         Choices::SPLASH,
     );
-    for (hits, chance) in [(2, 35.0), (3, 35.0), (4, 15.0), (5, 15.0)] {
+    let chances = if cfg!(feature = "gen4") {
+        [(2, 37.5), (3, 37.5), (4, 12.5), (5, 12.5)]
+    } else {
+        [(2, 35.0), (3, 35.0), (4, 15.0), (5, 15.0)]
+    };
+    for (hits, chance) in chances {
         let got = chance_of_damage_hits(&vec_of_instructions, hits);
         assert!((got - chance).abs() < 0.01, "{} hits: {}", hits, got);
     }
@@ -25678,5 +25684,36 @@ fn test_triple_axel_rolls_accuracy_for_each_hit() {
     for (hits, chance) in [(0, 10.0), (1, 9.0), (2, 8.1), (3, 72.9)] {
         let got = chance_of_damage_hits(&vec_of_instructions, hits);
         assert!((got - chance).abs() < 0.01, "{} hits: {}", hits, got);
+    }
+}
+
+#[test]
+fn test_parental_bond_second_hit_knocks_out_through_a_focus_sash() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PARENTALBOND;
+    state.side_two.get_active().item = Items::FOCUSSASH;
+    state.side_two.get_active().hp = 20;
+    state.side_two.get_active().maxhp = 20;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter().filter(|b| {
+        b.instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::Damage(_)))
+    }) {
+        let dealt: i16 = branch
+            .instruction_list
+            .iter()
+            .filter_map(|i| match i {
+                Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => {
+                    Some(d.damage_amount)
+                }
+                _ => None,
+            })
+            .sum();
+        assert_eq!(20, dealt, "{:?}", branch.instruction_list);
     }
 }
