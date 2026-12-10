@@ -4085,6 +4085,36 @@ fn eject_button_after_hit(
     force_switch_after_hit(state, side_ref, Choices::NONE, instructions);
 }
 
+/// Red Card, held by the Pokemon just hit, is used up to drag its attacker out: true when it does,
+/// and the caller then drags `attacking_side_ref`
+fn red_card_after_hit(
+    state: &mut State,
+    attacking_side_ref: &SideReference,
+    hp_before_hit: i16,
+    instructions: &mut StateInstructions,
+) -> bool {
+    let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
+    let holder = defending_side.get_active_immutable();
+    if holder.item != Items::REDCARD
+        || holder.hp == 0
+        || holder.hp >= hp_before_hit
+        || defending_side.force_switch
+        || attacking_side.force_switch
+        || attacking_side.get_active_immutable().hp == 0
+        || attacking_side.visible_alive_pkmn() <= 1
+    {
+        return false;
+    }
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: attacking_side_ref.get_other_side(),
+            item_change: Items::NONE as i16 - Items::REDCARD as i16,
+        }));
+    defending_side.get_active().item = Items::NONE;
+    true
+}
+
 /// Makes a side switch out right after a hit, as Emergency Exit and Eject Button do. The opponent
 /// keeps `opponent_next_move` to use once the replacement is in.
 fn force_switch_after_hit(
@@ -4219,6 +4249,20 @@ fn run_move(
                 defender_hp_before_move,
                 &mut instructions,
             );
+            if red_card_after_hit(
+                state,
+                &attacking_side,
+                defender_hp_before_move,
+                &mut instructions,
+            ) {
+                get_instructions_from_drag(
+                    state,
+                    &attacking_side,
+                    instructions,
+                    final_instructions,
+                );
+                return;
+            }
         }
     }
 

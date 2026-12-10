@@ -25391,3 +25391,31 @@ fn test_eject_button_switches_its_holder_out_after_a_hit() {
     });
     assert!(!side_one_hit);
 }
+
+#[test]
+fn test_red_card_drags_the_attacker_out() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().item = Items::REDCARD;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions.len() > 1);
+    for branch in vec_of_instructions.iter() {
+        assert!(branch.instruction_list.contains(&Instruction::ChangeItem(
+            ChangeItemInstruction {
+                side_ref: SideReference::SideTwo,
+                item_change: Items::NONE as i16 - Items::REDCARD as i16,
+            }
+        )));
+        assert!(branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Switch(SwitchInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )));
+    }
+}
