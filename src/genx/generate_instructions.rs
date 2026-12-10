@@ -5,7 +5,7 @@ use super::abilities::{
 };
 use super::choice_effects::{
     charge_choice_to_volatile, choice_after_damage_hit, choice_before_move, choice_hazard_clear,
-    choice_special_effect, modify_choice,
+    choice_hp_cost_on_use, choice_special_effect, modify_choice,
 };
 use crate::choices::{
     Boost, Choices, Effect, Heal, MoveTarget, MultiHitMove, Secondary, SideCondition, StatBoosts,
@@ -2478,6 +2478,7 @@ pub fn generate_instructions_from_move(
         return;
     }
 
+    choice_hp_cost_on_use(state, choice, &attacking_side, &mut incoming_instructions);
     if move_has_no_effect(state, &choice, &attacking_side) {
         // a crash move (High Jump Kick, Supercell Slam) crashes into a target it cannot affect
         if let Some(crash_fraction) = choice.crash {

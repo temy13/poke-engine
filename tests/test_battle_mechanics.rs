@@ -24773,3 +24773,86 @@ fn test_speed_boost_does_not_activate_on_the_turn_its_holder_switches_in() {
     });
     assert!(!boosted);
 }
+
+#[test]
+fn test_pain_split_does_not_heal_past_max_hp() {
+    let mut state = State::default();
+    state.side_one.get_active().hp = 50;
+    state.side_one.get_active().maxhp = 50;
+    state.side_two.get_active().hp = 150;
+    state.side_two.get_active().maxhp = 150;
+    assert_single_outcome(
+        &mut state,
+        Choices::PAINSPLIT,
+        Choices::SPLASH,
+        vec![
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                damage_amount: 0,
+            }),
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 50,
+            }),
+        ],
+    );
+}
+
+#[test]
+fn test_explosion_does_not_faint_a_user_that_cannot_move() {
+    let mut state = State::default();
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::FLINCH);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::EXPLOSION,
+        Choices::SPLASH,
+    );
+    let user_hurt = vec_of_instructions.iter().any(|branch| {
+        branch.instruction_list.iter().any(|instruction| {
+            matches!(
+                instruction,
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    ..
+                })
+            )
+        })
+    });
+    assert!(!user_hurt);
+}
+
+#[test]
+fn test_parental_bond_rolls_a_secondary_effect_on_each_hit() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PARENTALBOND;
+    state.side_two.get_active().hp = 300;
+    state.side_two.get_active().maxhp = 300;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::BODYSLAM,
+        Choices::SPLASH,
+    );
+    let paralysis_chance: f32 = vec_of_instructions
+        .iter()
+        .filter(|branch| {
+            branch.instruction_list.iter().any(|instruction| {
+                matches!(
+                    instruction,
+                    Instruction::ChangeStatus(ChangeStatusInstruction {
+                        new_status: PokemonStatus::PARALYZE,
+                        ..
+                    })
+                )
+            })
+        })
+        .map(|branch| branch.percentage)
+        .sum();
+    assert!(
+        (paralysis_chance - 51.0).abs() < 0.01,
+        "{}",
+        paralysis_chance
+    );
+}

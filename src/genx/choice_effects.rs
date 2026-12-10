@@ -1029,44 +1029,18 @@ fn destinybond_before_move(
     }
 }
 
-pub fn choice_before_move(
+/// The HP a move costs its user once it is used, whether or not it then hits: Explosion and its
+/// like faint the user, Mind Blown takes half its HP. Not paid when the user cannot move.
+pub fn choice_hp_cost_on_use(
     state: &mut State,
-    choice: &mut Choice,
+    choice: &Choice,
     attacking_side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) {
     let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
-
-    destinybond_before_move(attacking_side, attacking_side_ref, choice, instructions);
-
-    if attacking_side.get_active_immutable().status == PokemonStatus::FREEZE
-        && CHOICE_THAWS_USER.contains(&choice.move_id)
-    {
-        add_remove_status_instructions(
-            instructions,
-            attacking_side.active_index,
-            *attacking_side_ref,
-            attacking_side,
-        );
-    }
-
     let attacker = attacking_side.get_active();
     let defender = defending_side.get_active_immutable();
-
     match choice.move_id {
-        Choices::FUTURESIGHT => {
-            choice.remove_all_effects();
-            if attacking_side.future_sight.0 == 0 {
-                instructions
-                    .instruction_list
-                    .push(Instruction::SetFutureSight(SetFutureSightInstruction {
-                        side_ref: *attacking_side_ref,
-                        pokemon_index: attacking_side.active_index,
-                        previous_pokemon_index: attacking_side.future_sight.1,
-                    }));
-                attacking_side.future_sight = (3, attacking_side.active_index);
-            }
-        }
         Choices::EXPLOSION | Choices::SELFDESTRUCT | Choices::MISTYEXPLOSION
             if defender.ability != Abilities::DAMP =>
         {
@@ -1088,6 +1062,45 @@ pub fn choice_before_move(
                     damage_amount,
                 }));
             attacker.hp -= damage_amount;
+        }
+        _ => {}
+    }
+}
+
+pub fn choice_before_move(
+    state: &mut State,
+    choice: &mut Choice,
+    attacking_side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let attacking_side = state.get_side(attacking_side_ref);
+
+    destinybond_before_move(attacking_side, attacking_side_ref, choice, instructions);
+
+    if attacking_side.get_active_immutable().status == PokemonStatus::FREEZE
+        && CHOICE_THAWS_USER.contains(&choice.move_id)
+    {
+        add_remove_status_instructions(
+            instructions,
+            attacking_side.active_index,
+            *attacking_side_ref,
+            attacking_side,
+        );
+    }
+
+    match choice.move_id {
+        Choices::FUTURESIGHT => {
+            choice.remove_all_effects();
+            if attacking_side.future_sight.0 == 0 {
+                instructions
+                    .instruction_list
+                    .push(Instruction::SetFutureSight(SetFutureSightInstruction {
+                        side_ref: *attacking_side_ref,
+                        pokemon_index: attacking_side.active_index,
+                        previous_pokemon_index: attacking_side.future_sight.1,
+                    }));
+                attacking_side.future_sight = (3, attacking_side.active_index);
+            }
         }
         Choices::METEORBEAM | Choices::ELECTROSHOT if choice.flags.charge => {
             apply_boost_instruction(
@@ -1642,24 +1655,23 @@ pub fn choice_special_effect(
                 .volatile_statuses
                 .contains(&PokemonVolatileStatus::SUBSTITUTE)
             {
-                let target_hp = (attacking_side.get_active_immutable().hp
+                let average_hp = (attacking_side.get_active_immutable().hp
                     + defending_side.get_active_immutable().hp)
                     / 2;
-                instructions
-                    .instruction_list
-                    .push(Instruction::Damage(DamageInstruction {
-                        side_ref: *attacking_side_ref,
-                        damage_amount: attacking_side.get_active_immutable().hp - target_hp,
-                    }));
-                instructions
-                    .instruction_list
-                    .push(Instruction::Damage(DamageInstruction {
-                        side_ref: attacking_side_ref.get_other_side(),
-                        damage_amount: defending_side.get_active_immutable().hp - target_hp,
-                    }));
-
-                attacking_side.get_active().hp = target_hp;
-                defending_side.get_active().hp = target_hp;
+                for (side, side_ref) in [
+                    (attacking_side, *attacking_side_ref),
+                    (defending_side, attacking_side_ref.get_other_side()),
+                ] {
+                    let pkmn = side.get_active();
+                    let new_hp = cmp::min(average_hp, pkmn.maxhp);
+                    instructions
+                        .instruction_list
+                        .push(Instruction::Damage(DamageInstruction {
+                            side_ref,
+                            damage_amount: pkmn.hp - new_hp,
+                        }));
+                    pkmn.hp = new_hp;
+                }
             }
         }
         Choices::SUBSTITUTE | Choices::SHEDTAIL => {

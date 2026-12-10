@@ -2088,7 +2088,8 @@ pub fn ability_modify_attack_being_used(
             }
         }
         // The second hit, at a quarter of the first (half in gen 6), is folded into one hit: it does
-        // not break a Focus Sash, Sturdy or Disguise left by the first, nor trigger contact twice.
+        // not break a Focus Sash, Sturdy or Disguise left by the first, nor trigger contact twice,
+        // nor feel a stat change the first caused (Weak Armor, Stamina).
         Abilities::PARENTALBOND
             if attacker_choice.category != MoveCategory::Status
                 && attacker_choice.multi_hit() == MultiHitMove::None
@@ -2104,6 +2105,13 @@ pub fn ability_modify_attack_being_used(
                 ) =>
         {
             attacker_choice.base_power *= PARENTAL_BOND_MULTIPLIER;
+            // each of the two hits rolls the secondary effects
+            if let Some(secondaries) = &mut attacker_choice.secondaries {
+                for secondary in secondaries.iter_mut() {
+                    let miss_both = (1.0 - secondary.chance / 100.0).powi(2);
+                    secondary.chance = 100.0 * (1.0 - miss_both);
+                }
+            }
         }
         Abilities::TECHNICIAN => {
             if attacker_choice.base_power <= 60.0 {
