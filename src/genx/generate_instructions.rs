@@ -3681,15 +3681,23 @@ fn add_end_of_turn_instructions(
     } // end volatile statuses
 }
 
-/// Emergency Exit and Wimp Out switch their holder out when a hit takes it from above half its HP
-/// to half or below. Against a pivoting move only the attacker switches: the engine holds one
-/// pending switch, though in Champions both would switch.
+/// Emergency Exit and Wimp Out switch their holder out when a move takes it from above half its HP
+/// to half or below. `opponent_next_move` is what the other side does after the switch-in.
+/// The engine holds one pending switch, so this does nothing if either side already has one,
+/// though in Champions both would switch.
 fn emergency_exit_after_hit(
     state: &mut State,
     side_ref: &SideReference,
     hp_before_hit: i16,
+    opponent_next_move: Choices,
     instructions: &mut StateInstructions,
 ) {
+    if state
+        .get_side_immutable(&side_ref.get_other_side())
+        .force_switch
+    {
+        return;
+    }
     let side = state.get_side(side_ref);
     let pkmn = side.get_active_immutable();
     let half = pkmn.maxhp / 2;
@@ -3708,13 +3716,12 @@ fn emergency_exit_after_hit(
         SideReference::SideTwo => Instruction::ToggleSideTwoForceSwitch,
     });
 
-    // the attacker has already moved, so it has no move to make after the switch
-    let attacker_side = state.get_side(&side_ref.get_other_side());
+    let opponent_side = state.get_side(&side_ref.get_other_side());
     let saved_move = SetSecondMoveSwitchOutMoveInstruction {
-        new_choice: Choices::NONE,
-        previous_choice: attacker_side.switch_out_move_second_saved_move,
+        new_choice: opponent_next_move,
+        previous_choice: opponent_side.switch_out_move_second_saved_move,
     };
-    attacker_side.switch_out_move_second_saved_move = Choices::NONE;
+    opponent_side.switch_out_move_second_saved_move = opponent_next_move;
     instructions.instruction_list.push(match side_ref {
         SideReference::SideOne => Instruction::SetSideTwoMoveSecondSwitchOutMove(saved_move),
         SideReference::SideTwo => Instruction::SetSideOneMoveSecondSwitchOutMove(saved_move),
@@ -3734,6 +3741,10 @@ fn run_move(
 ) {
     let defender_hp_before_move = state
         .get_side_immutable(&attacking_side.get_other_side())
+        .get_active_immutable()
+        .hp;
+    let attacker_hp_before_move = state
+        .get_side_immutable(&attacking_side)
         .get_active_immutable()
         .hp;
     let mut hit_sub = false;
@@ -3808,6 +3819,7 @@ fn run_move(
             state,
             &attacking_side.get_other_side(),
             defender_hp_before_move,
+            Choices::NONE,
             &mut instructions,
         );
     }
@@ -3926,6 +3938,7 @@ fn run_move(
         }
     }
 
+    let first_branch = final_instructions.len();
     if state
         .get_side_immutable(&attacking_side.get_other_side())
         .get_active_immutable()
@@ -3948,6 +3961,25 @@ fn run_move(
     } else {
         state.reverse_instructions(&instructions.instruction_list);
         final_instructions.push(instructions);
+    }
+
+    // recoil, Life Orb, Rocky Helmet or Rough Skin can take the attacker itself below half; like a
+    // pivot, it switches out and a defender that has not moved yet still moves
+    let defender_next_move = if choice.first_move {
+        defender_choice.move_id
+    } else {
+        Choices::NONE
+    };
+    for branch in final_instructions[first_branch..].iter_mut() {
+        state.apply_instructions(&branch.instruction_list);
+        emergency_exit_after_hit(
+            state,
+            &attacking_side,
+            attacker_hp_before_move,
+            defender_next_move,
+            branch,
+        );
+        state.reverse_instructions(&branch.instruction_list);
     }
 }
 

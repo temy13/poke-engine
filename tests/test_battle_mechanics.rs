@@ -15241,6 +15241,49 @@ fn test_emergency_exit_triggers_against_a_uturn_with_nobody_to_switch_to() {
     }
 }
 
+/// Side one, with Emergency Exit at 60 of 100 HP, Tackles a side two holding a Rocky Helmet.
+fn emergency_exit_tackles_rocky_helmet(side_one_speed: i16) -> State {
+    let mut state = State::default();
+    state.side_one.get_active().speed = side_one_speed;
+    state.side_one.get_active().ability = Abilities::EMERGENCYEXIT;
+    state.side_one.get_active().hp = 60;
+    state.side_two.get_active().hp = 300;
+    state.side_two.get_active().maxhp = 300;
+    state.side_two.get_active().item = Items::ROCKYHELMET;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    for instructions in vec_of_instructions.iter() {
+        assert!(instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideOneForceSwitch));
+    }
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    state
+}
+
+#[test]
+fn test_emergency_exit_on_the_attacker_moving_first_saves_the_defenders_move() {
+    let state = emergency_exit_tackles_rocky_helmet(200);
+    let (side_one_options, side_two_options) = state.get_all_options();
+    assert!(side_one_options
+        .iter()
+        .all(|o| matches!(o, MoveChoice::Switch(_))));
+    assert_eq!(
+        vec![MoveChoice::Move(PokemonMoveIndex::M0)],
+        side_two_options
+    );
+}
+
+#[test]
+fn test_emergency_exit_on_the_attacker_moving_second_leaves_no_move_to_make() {
+    let state = emergency_exit_tackles_rocky_helmet(50);
+    let (_, side_two_options) = state.get_all_options();
+    assert_eq!(vec![MoveChoice::None], side_two_options);
+}
+
 #[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
