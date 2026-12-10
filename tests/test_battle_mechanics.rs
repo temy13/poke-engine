@@ -27895,3 +27895,19 @@ fn test_sand_rush_sand_veil_and_sand_force_take_no_sandstorm_damage() {
             .any(|i| matches!(i, Instruction::Damage(d) if d.side_ref == SideReference::SideOne)));
     }
 }
+
+#[test]
+fn test_an_intimidate_wandering_spirit_takes_starts_for_its_new_holder() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::INTIMIDATE;
+    state.side_two.get_active().ability = Abilities::WANDERINGSPIRIT;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let mut after = state.clone();
+    after.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(Abilities::INTIMIDATE, after.side_two.get_active().ability);
+    assert_eq!(-1, after.side_one.attack_boost);
+}

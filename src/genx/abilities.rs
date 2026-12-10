@@ -378,6 +378,39 @@ define_enum_with_from_str! {
     default = NONE
 }
 
+/// Abilities Skill Swap and Wandering Spirit can neither take nor give
+pub const CANNOT_SKILL_SWAP: [Abilities; 29] = [
+    Abilities::ASONEGLASTRIER,
+    Abilities::ASONESPECTRIER,
+    Abilities::BATTLEBOND,
+    Abilities::COMATOSE,
+    Abilities::COMMANDER,
+    Abilities::DISGUISE,
+    Abilities::EMBODYASPECTCORNERSTONE,
+    Abilities::EMBODYASPECTHEARTHFLAME,
+    Abilities::EMBODYASPECTTEAL,
+    Abilities::EMBODYASPECTWELLSPRING,
+    Abilities::HUNGERSWITCH,
+    Abilities::ICEFACE,
+    Abilities::ILLUSION,
+    Abilities::MULTITYPE,
+    Abilities::NEUTRALIZINGGAS,
+    Abilities::POISONPUPPETEER,
+    Abilities::POWERCONSTRUCT,
+    Abilities::PROTOSYNTHESIS,
+    Abilities::QUARKDRIVE,
+    Abilities::RKSSYSTEM,
+    Abilities::SCHOOLING,
+    Abilities::SHIELDSDOWN,
+    Abilities::STANCECHANGE,
+    Abilities::TERAFORMZERO,
+    Abilities::TERASHELL,
+    Abilities::TERASHIFT,
+    Abilities::WONDERGUARD,
+    Abilities::ZENMODE,
+    Abilities::ZEROTOHERO,
+];
+
 // whether the attacker's ability or move ignores the target's ability, e.g. mold breaker or sunsteel strike
 /// Disguise takes a damaging hit that lands on Mimikyu in its place: the disguise breaks and, from
 /// gen 8, Mimikyu loses 1/8 of its HP. The move's other effects still apply. Returns whether it did.
@@ -856,6 +889,8 @@ pub fn ability_after_damage_hit(
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
     let attacking_pkmn = attacking_side.get_active();
     let defending_pkmn = defending_side.get_active();
+    // the ability Wandering Spirit gives its holder starts, as an Intimidate does on switching in
+    let mut holder_gained_ability = false;
     match defending_pkmn.ability {
         Abilities::MUMMY | Abilities::LINGERINGAROMA => {
             let spread = defending_pkmn.ability;
@@ -871,8 +906,11 @@ pub fn ability_after_damage_hit(
         }
         // swaps abilities with a Pokemon that makes contact
         Abilities::WANDERINGSPIRIT
-            if choice.flags.contact && attacking_pkmn.ability != Abilities::WANDERINGSPIRIT =>
+            if choice.flags.contact
+                && attacking_pkmn.ability != Abilities::WANDERINGSPIRIT
+                && !CANNOT_SKILL_SWAP.contains(&attacking_pkmn.ability) =>
         {
+            holder_gained_ability = true;
             let attacker_ability = attacking_pkmn.ability;
             instructions
                 .instruction_list
@@ -1135,6 +1173,9 @@ pub fn ability_after_damage_hit(
             }
         }
         _ => {}
+    }
+    if holder_gained_ability {
+        ability_on_switch_in(state, &side_ref.get_other_side(), instructions);
     }
 }
 

@@ -1,4 +1,6 @@
-use super::abilities::{ability_on_switch_in, ignores_target_ability, Abilities};
+use super::abilities::{
+    ability_on_switch_in, ignores_target_ability, Abilities, CANNOT_SKILL_SWAP,
+};
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
 use super::items::{
@@ -1465,39 +1467,6 @@ pub fn counter_damage(choice: &Choice, defending_side: &Side) -> Option<i16> {
     };
     Some(cmp::min(damage, defending_side.get_active_immutable().hp))
 }
-
-/// Abilities Skill Swap can neither take nor give
-const CANNOT_SKILL_SWAP: [Abilities; 29] = [
-    Abilities::ASONEGLASTRIER,
-    Abilities::ASONESPECTRIER,
-    Abilities::BATTLEBOND,
-    Abilities::COMATOSE,
-    Abilities::COMMANDER,
-    Abilities::DISGUISE,
-    Abilities::EMBODYASPECTCORNERSTONE,
-    Abilities::EMBODYASPECTHEARTHFLAME,
-    Abilities::EMBODYASPECTTEAL,
-    Abilities::EMBODYASPECTWELLSPRING,
-    Abilities::HUNGERSWITCH,
-    Abilities::ICEFACE,
-    Abilities::ILLUSION,
-    Abilities::MULTITYPE,
-    Abilities::NEUTRALIZINGGAS,
-    Abilities::POISONPUPPETEER,
-    Abilities::POWERCONSTRUCT,
-    Abilities::PROTOSYNTHESIS,
-    Abilities::QUARKDRIVE,
-    Abilities::RKSSYSTEM,
-    Abilities::SCHOOLING,
-    Abilities::SHIELDSDOWN,
-    Abilities::STANCECHANGE,
-    Abilities::TERAFORMZERO,
-    Abilities::TERASHELL,
-    Abilities::TERASHIFT,
-    Abilities::WONDERGUARD,
-    Abilities::ZENMODE,
-    Abilities::ZEROTOHERO,
-];
 
 /// Each Pokemon's new ability then starts, the target's first: an Intimidate it is given lowers
 /// the user's Attack
