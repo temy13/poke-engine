@@ -1242,21 +1242,27 @@ fn get_instructions_from_boosts(
     }
 }
 
-/// The 16 damage rolls of a hit split at `threshold`: (average, count) of the rolls below it, then
-/// of the rolls at or above it. An average is 0 when its side has no rolls.
 /// The HP the target pays after this hit, when it moves later in the turn: for a Substitute, or
-/// for its Life Orb
-fn later_self_cost(defender_side: &Side, choice: &Choice, defender_choice: &Choice) -> i16 {
+/// for its Life Orb and its move's recoil
+fn later_self_cost(
+    state: &State,
+    attacking_side: &SideReference,
+    choice: &Choice,
+    defender_choice: &Choice,
+) -> i16 {
+    let defender_side = state.get_side_immutable(&attacking_side.get_other_side());
     let defender = defender_side.get_active_immutable();
     if !choice.first_move {
-        0
-    } else if defender_choice.move_id == Choices::SUBSTITUTE
+        return 0;
+    }
+    if defender_choice.move_id == Choices::SUBSTITUTE
         && !defender_side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::SUBSTITUTE)
     {
-        defender.maxhp / 4
-    } else if defender.item == Items::LIFEORB
+        return defender.maxhp / 4;
+    }
+    let life_orb = if defender.item == Items::LIFEORB
         && defender_choice.category != MoveCategory::Status
         && defender_choice.category != MoveCategory::Switch
         && defender.ability != Abilities::MAGICGUARD
@@ -1265,7 +1271,45 @@ fn later_self_cost(defender_side: &Side, choice: &Choice, defender_choice: &Choi
         defender.maxhp / 10
     } else {
         0
+    };
+    life_orb + later_recoil(state, attacking_side, choice, defender_choice)
+}
+
+/// The recoil the target's later move costs it, from that move's average damage against the
+/// attacker
+fn later_recoil(
+    state: &State,
+    attacking_side: &SideReference,
+    choice: &Choice,
+    defender_choice: &Choice,
+) -> i16 {
+    if defender_choice.recoil.is_none()
+        || state
+            .get_side_immutable(&attacking_side.get_other_side())
+            .get_active_immutable()
+            .ability
+            == Abilities::ROCKHEAD
+    {
+        return 0;
     }
+    let defender_ref = attacking_side.get_other_side();
+    let mut later = defender_choice.clone();
+    modify_choice(state, &mut later, choice, &defender_ref);
+    ability_modify_attack_being_used(state, &mut later, choice, &defender_ref);
+    ability_modify_attack_against(state, &mut later, choice, &defender_ref);
+    item_modify_attack_being_used(state, &mut later, &defender_ref);
+    item_modify_attack_against(state, &mut later, &defender_ref);
+    let (Some(recoil), Some((damage, _))) = (
+        later.recoil,
+        calculate_damage(state, &defender_ref, &later, DamageRolls::Average),
+    ) else {
+        return 0;
+    };
+    let attacker_hp = state
+        .get_side_immutable(attacking_side)
+        .get_active_immutable()
+        .hp;
+    (damage.min(attacker_hp) as f32 * recoil) as i16
 }
 
 /// The 16 damage rolls of a hit, in bands between `thresholds`: each band's average damage and
@@ -1289,6 +1333,8 @@ fn damage_roll_bands(max_damage: i16, thresholds: &mut Vec<i16>) -> Vec<(i16, i1
         .collect()
 }
 
+/// The 16 damage rolls of a hit split at `threshold`: (average, count) of the rolls below it, then
+/// of the rolls at or above it. An average is 0 when its side has no rolls.
 fn split_damage_rolls(max_damage: i16, threshold: i16) -> ((i16, i16), (i16, i16)) {
     let increment = max_damage as f32 * 0.01;
     let mut damage = max_damage as f32 * 0.85;
@@ -3361,8 +3407,8 @@ fn hit_with_damage_times(
             regular_damage = average_non_kill_damage;
 
             // of the rolls that do not knock out, those that leave too little HP for the target's
-            // later Substitute or Life Orb are their own branch
-            let cost = later_self_cost(defender_side, choice, defender_choice);
+            // later Substitute, Life Orb or recoil are their own branch
+            let cost = later_self_cost(state, &attacking_side, choice, defender_choice);
             let ((paying_damage, num_paying), _) =
                 split_damage_rolls(max_damage_dealt, defender_active.hp - cost);
             let num_short = num_non_kill_rolls - num_paying;
@@ -3423,8 +3469,8 @@ fn hit_with_damage_times(
             regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
 
             // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
-            // the HP it pays after this hit for a Substitute or for its Life Orb
-            let later_self_cost = later_self_cost(defender_side, choice, defender_choice);
+            // the HP it pays after this hit for a Substitute, its Life Orb or recoil
+            let later_self_cost = later_self_cost(state, &attacking_side, choice, defender_choice);
             let sandstorm = sandstorm_damage_this_turn(state, defender_active);
             // the Berry is also eaten when the end-of-turn sandstorm takes its holder to half
             let sitrus_threshold =
