@@ -4331,7 +4331,30 @@ fn run_move(
             .ability
             != Abilities::GUARDDOG
     {
-        get_instructions_from_drag(state, &dragged_side, instructions, final_instructions);
+        // the hit's secondary effects (Rocky Helmet on Dragon Tail) come before the drag
+        let defender_has_covert_cloak = state
+            .get_side_immutable(&attacking_side.get_other_side())
+            .get_active_immutable()
+            .item
+            == Items::COVERTCLOAK;
+        match &choice.secondaries {
+            Some(secondaries_vec) if !defender_has_covert_cloak => {
+                state.reverse_instructions(&instructions.instruction_list);
+                let branches = get_instructions_from_secondaries(
+                    state,
+                    &choice,
+                    secondaries_vec,
+                    &attacking_side,
+                    instructions,
+                    hit_sub,
+                );
+                for branch in branches {
+                    state.apply_instructions(&branch.instruction_list);
+                    get_instructions_from_drag(state, &dragged_side, branch, final_instructions);
+                }
+            }
+            _ => get_instructions_from_drag(state, &dragged_side, instructions, final_instructions),
+        }
         return;
     }
 

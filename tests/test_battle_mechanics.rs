@@ -25831,3 +25831,30 @@ fn test_rapid_spin_removes_leech_seed_from_its_user() {
             }
         )));
 }
+
+#[test]
+fn test_rocky_helmet_hurts_a_dragon_tail_user_before_the_drag() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::ROCKYHELMET;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DRAGONTAIL,
+        Choices::SPLASH,
+    );
+    let hit_branches: Vec<&StateInstructions> = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .any(|i| matches!(i, Instruction::Switch(_)))
+        })
+        .collect();
+    assert!(!hit_branches.is_empty());
+    for branch in hit_branches {
+        // Rocky Helmet is a negative heal
+        assert!(branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Heal(h) if h.side_ref == SideReference::SideOne && h.heal_amount < 0
+        )));
+    }
+}
