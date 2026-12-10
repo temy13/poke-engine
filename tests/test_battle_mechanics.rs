@@ -27988,6 +27988,53 @@ fn test_damage_rolls_split_where_the_attackers_rocky_helmet_knocks_out_the_targe
 }
 
 #[test]
+fn test_the_targets_later_recoil_counts_the_double_damage_after_glaive_rush() {
+    // Double-Edge's recoil splits the Glaive Rush rolls only when counted at double damage
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_one.get_active().hp = 300;
+    state.side_one.get_active().maxhp = 300;
+    state.side_two.get_active().hp = 186;
+    state.side_two.get_active().maxhp = 186;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::GLAIVERUSH);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::DOUBLEEDGE);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let fainted: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .filter_map(|i| match i {
+                    Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => {
+                        Some(d.damage_amount)
+                    }
+                    _ => None,
+                })
+                .sum::<i16>()
+                >= 186
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(
+        fainted > 10.0 && fainted < 90.0,
+        "{} {:?}",
+        fainted,
+        vec_of_instructions
+    );
+}
+
+#[test]
 fn test_damage_rolls_split_where_the_targets_later_recoil_knocks_it_out() {
     let mut state = State::default();
     state.side_one.get_active().speed = 150;

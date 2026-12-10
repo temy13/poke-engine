@@ -1300,9 +1300,14 @@ fn later_move_and_damage(
     ability_modify_attack_against(state, &mut later, choice, &defender_ref);
     item_modify_attack_being_used(state, &mut later, &defender_ref);
     item_modify_attack_against(state, &mut later, &defender_ref);
-    let (damage, _) = calculate_damage(state, &defender_ref, &later, DamageRolls::Average)?;
+    let (mut damage, _) = calculate_damage(state, &defender_ref, &later, DamageRolls::Average)?;
     if damage <= 0 {
         return None;
+    }
+    // the attacker's Glaive Rush doubles what it takes for the rest of the turn, though its
+    // volatile is only applied after this hit
+    if choice.move_id == Choices::GLAIVERUSH {
+        damage = damage.saturating_mul(2);
     }
     let attacker_hp = state
         .get_side_immutable(attacking_side)
