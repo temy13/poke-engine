@@ -17075,11 +17075,11 @@ fn test_population_bomb_with_widelens() {
 
     let expected_instructions = vec![
         StateInstructions {
-            percentage: 10.000002,
+            percentage: 0.99999905,
             instruction_list: vec![],
         },
         StateInstructions {
-            percentage: 90.0,
+            percentage: 99.0,
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
@@ -26992,4 +26992,33 @@ fn test_throat_chop_does_not_go_through_a_substitute() {
             })
         )));
     }
+}
+
+#[test]
+fn test_wide_lens_raises_accuracy() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::WIDELENS;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::FOCUSBLAST,
+        Choices::SPLASH,
+    );
+    let hit: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list.iter().any(|i| {
+                matches!(
+                    i,
+                    Instruction::Damage(DamageInstruction {
+                        side_ref: SideReference::SideTwo,
+                        ..
+                    })
+                )
+            })
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!((hit - 77.0).abs() < 0.01, "{}", hit);
 }

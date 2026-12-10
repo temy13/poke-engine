@@ -1654,6 +1654,9 @@ pub fn item_modify_attack_being_used(
                 attacking_choice.base_power *= 1.2;
             }
         }
+        Items::WIDELENS => {
+            attacking_choice.accuracy *= 1.1;
+        }
         Items::CHOICEBAND => {
             if attacking_choice.category == MoveCategory::Physical {
                 attacking_choice.base_power *= 1.5;
