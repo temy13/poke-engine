@@ -27291,3 +27291,26 @@ fn test_jaw_lock_traps_both_pokemon() {
         ));
     }
 }
+
+#[test]
+fn test_belch_needs_a_berry_eaten() {
+    let mut state = State::default();
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::BELCH);
+    let (side_one_options, _) = state.get_all_options();
+    assert!(!side_one_options.contains(&MoveChoice::Move(PokemonMoveIndex::M0)));
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::BELCH,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions
+        .iter()
+        .all(|b| b.instruction_list.is_empty()));
+
+    state.side_one.get_active().eaten_berry = Items::SITRUSBERRY;
+    let (side_one_options, _) = state.get_all_options();
+    assert!(side_one_options.contains(&MoveChoice::Move(PokemonMoveIndex::M0)));
+}

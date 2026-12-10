@@ -2654,6 +2654,19 @@ pub fn generate_instructions_from_move(
         return;
     }
 
+    // Belch fails for a Pokemon that has not eaten a Berry this battle
+    if choice.move_id == Choices::BELCH
+        && state
+            .get_side_immutable(&attacking_side)
+            .get_active_immutable()
+            .eaten_berry
+            == Items::NONE
+    {
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        final_instructions.push(incoming_instructions);
+        return;
+    }
+
     // a Throat Chop taken earlier in the turn stops a sound move
     if choice.flags.sound
         && state

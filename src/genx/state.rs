@@ -528,6 +528,12 @@ impl Pokemon {
                 if throat_chopped && self.moves[&iter.pokemon_move_index].choice.flags.sound {
                     continue;
                 }
+                // Belch needs a Berry eaten this battle
+                if self.moves[&iter.pokemon_move_index].id == Choices::BELCH
+                    && self.eaten_berry == Items::NONE
+                {
+                    continue;
+                }
                 vec.push(MoveChoice::Move(iter.pokemon_move_index));
                 if can_tera {
                     vec.push(MoveChoice::MoveTera(iter.pokemon_move_index));
