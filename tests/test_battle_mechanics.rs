@@ -2164,6 +2164,32 @@ fn test_innards_out_answers_a_multi_hit_move_with_all_its_damage() {
 }
 
 #[test]
+fn test_multiscale_halves_only_the_first_hit_of_a_multi_hit_move() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::MULTISCALE;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DOUBLEHIT,
+        Choices::SPLASH,
+    );
+    let hits: Vec<i16> = vec_of_instructions
+        .iter()
+        .find(|b| !b.instruction_list.is_empty())
+        .unwrap()
+        .instruction_list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Damage(d) => Some(d.damage_amount),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(2, hits.len());
+    assert!((hits[1] - 2 * hits[0]).abs() <= 1, "{:?}", hits);
+}
+
+#[test]
 fn test_innards_out_does_not_overkill() {
     let mut state = State::default();
     state.side_two.get_active().hp = 10;

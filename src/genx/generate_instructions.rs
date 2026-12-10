@@ -3322,6 +3322,7 @@ fn hit_with_damage_times(
             hit_count,
             choice.hits_twice && fixed_damage.is_none(),
             defense_change_per_hit(state, choice, &attacking_side),
+            halved_at_full_hp(state, choice, &attacking_side),
             sitrus,
         );
         if fixed_damage.is_some() {
@@ -3345,6 +3346,7 @@ fn hit_with_damage_times(
                     hit_count,
                     choice.hits_twice && fixed_damage.is_none(),
                     defense_change_per_hit(state, choice, &attacking_side),
+                    halved_at_full_hp(state, choice, &attacking_side),
                     sitrus,
                 )
             };
@@ -3556,13 +3558,38 @@ fn defense_change_per_hit(
     Some((defender.defense, defender_side.defense_boost, step))
 }
 
+/// Whether Multiscale or Shadow Shield halved the move's damage because its holder was at full HP:
+/// a hit after the first then lands on a holder below full HP, and deals double
+fn halved_at_full_hp(state: &State, choice: &Choice, attacking_side: &SideReference) -> bool {
+    let (attacker_side, defender_side) = state.get_both_sides_immutable(attacking_side);
+    let defender = defender_side.get_active_immutable();
+    matches!(
+        defender.ability,
+        Abilities::MULTISCALE | Abilities::SHADOWSHIELD
+    ) && defender.hp == defender.maxhp
+        && !defender_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::SUBSTITUTE)
+        && !ignores_target_ability(
+            attacker_side.get_active_immutable(),
+            choice,
+            &defender.ability,
+        )
+}
+
 /// The damage hit number `hit` (from 0) of a move does, from the per-hit `damage_amount`
 fn damage_of_hit(
     damage_amount: i16,
     hit: i8,
     split_parental_bond: bool,
     defense_change: Option<(i16, i8, i8)>,
+    full_hp_halved: bool,
 ) -> i16 {
+    let damage_amount = if full_hp_halved && hit > 0 {
+        damage_amount * 2
+    } else {
+        damage_amount
+    };
     // Parental Bond's damage is two equal halves; its first hit is the full-power one
     let hit_damage = if split_parental_bond {
         let first_hit = (2.0 * damage_amount as f32 / PARENTAL_BOND_MULTIPLIER) as i16;
@@ -3601,6 +3628,7 @@ fn independent_kill_chance(
     hit_count: i8,
     split_parental_bond: bool,
     defense_change: Option<(i16, i8, i8)>,
+    full_hp_halved: bool,
     sitrus: SitrusBetweenHits,
 ) -> f32 {
     let rolls_of = |max: i16, chance: f64| {
@@ -3627,7 +3655,14 @@ fn independent_kill_chance(
                 continue;
             }
             for (roll, roll_chance) in rolls.iter() {
-                let dealt = damage_of_hit(*roll, hit, split_parental_bond, defense_change).max(0);
+                let dealt = damage_of_hit(
+                    *roll,
+                    hit,
+                    split_parental_bond,
+                    defense_change,
+                    full_hp_halved,
+                )
+                .max(0);
                 let after = (hp_left as i16 - dealt).max(0) as usize;
                 next_eaten[after] += eaten_chance * roll_chance;
                 match sitrus {
@@ -3653,13 +3688,20 @@ fn kill_damage_per_hit(
     hit_count: i8,
     split_parental_bond: bool,
     defense_change: Option<(i16, i8, i8)>,
+    full_hp_halved: bool,
     sitrus: SitrusBetweenHits,
 ) -> i16 {
     let knocks_out = |damage: i16| -> bool {
         let mut hp_left = hp as i32;
         let mut sitrus = sitrus;
         for hit in 0..hit_count {
-            hp_left -= damage_of_hit(damage, hit, split_parental_bond, defense_change) as i32;
+            hp_left -= damage_of_hit(
+                damage,
+                hit,
+                split_parental_bond,
+                defense_change,
+                full_hp_halved,
+            ) as i32;
             if hp_left <= 0 {
                 return true;
             }
@@ -5222,6 +5264,7 @@ fn run_move(
         .get_active_immutable()
         .hp;
     let defense_change = defense_change_per_hit(state, choice, &attacking_side);
+    let full_hp_halved = halved_at_full_hp(state, choice, &attacking_side);
     let mut hit_sub = false;
     let rising_power = choice.multi_hit() == MultiHitMove::TripleAxel;
     for hit in 0..hit_count {
@@ -5232,7 +5275,13 @@ fn run_move(
         } else {
             damage_amount
         };
-        let hit_damage = damage_of_hit(damage_amount, hit, split_parental_bond, defense_change);
+        let hit_damage = damage_of_hit(
+            damage_amount,
+            hit,
+            split_parental_bond,
+            defense_change,
+            full_hp_halved,
+        );
         if does_damage {
             if disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
                 // the move still hit: Knock Off takes the item, a recharge move must recharge
@@ -6624,7 +6673,7 @@ mod tests {
         // only the top roll on both hits reaches 200
         assert_eq!(
             1.0 / 256.0,
-            independent_kill_chance((100, 150), 0.0, 200, 2, false, None, None)
+            independent_kill_chance((100, 150), 0.0, 200, 2, false, None, false, None)
         );
     }
 
