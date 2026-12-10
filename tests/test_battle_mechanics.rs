@@ -27971,3 +27971,29 @@ fn test_red_card_drags_out_a_u_turn_user_which_then_does_not_pivot() {
             .contains(&Instruction::ToggleSideOneForceSwitch));
     }
 }
+
+#[test]
+fn test_kings_rock_flinches_a_tenth_of_the_time() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_one.get_active().item = Items::KINGSROCK;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::TACKLE,
+    );
+    let flinched: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .contains(&Instruction::ApplyVolatileStatus(
+                    ApplyVolatileStatusInstruction {
+                        side_ref: SideReference::SideTwo,
+                        volatile_status: PokemonVolatileStatus::FLINCH,
+                    },
+                ))
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!((flinched - 10.0).abs() < 0.01, "{}", flinched);
+}

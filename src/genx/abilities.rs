@@ -2470,7 +2470,7 @@ pub fn ability_modify_attack_being_used(
                 attacker_choice.base_power *= 1.5;
             }
         }
-        Abilities::STENCH => {
+        Abilities::STENCH if attacker_choice.category != MoveCategory::Status => {
             let mut already_flinches = false;
             if let Some(secondaries) = &mut attacker_choice.secondaries {
                 for secondary in secondaries.iter() {

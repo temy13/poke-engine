@@ -1353,6 +1353,21 @@ pub fn item_modify_attack_being_used(
 ) {
     let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
     match attacking_side.get_active_immutable().item {
+        // a 10% flinch on each hit of a damaging move that does not already flinch
+        Items::KINGSROCK if attacking_choice.category != MoveCategory::Status => {
+            let already_flinches = attacking_choice.secondaries.as_ref().is_some_and(|s| {
+                s.iter().any(|secondary| {
+                    secondary.effect == Effect::VolatileStatus(PokemonVolatileStatus::FLINCH)
+                })
+            });
+            if !already_flinches {
+                attacking_choice.add_or_create_secondaries(Secondary {
+                    chance: 10.0,
+                    target: MoveTarget::Opponent,
+                    effect: Effect::VolatileStatus(PokemonVolatileStatus::FLINCH),
+                });
+            }
+        }
         Items::WELLSPRINGMASK => match attacking_side.get_active_immutable().id {
             PokemonName::OGERPONWELLSPRING | PokemonName::OGERPONWELLSPRINGTERA => {
                 attacking_choice.base_power *= 1.2;
