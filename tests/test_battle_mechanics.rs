@@ -25196,3 +25196,23 @@ fn test_a_move_that_never_misses_ignores_lowered_accuracy() {
     );
     assert_eq!(2, vec_of_instructions.len());
 }
+
+#[test]
+fn test_weakness_policy_is_kept_by_a_fainted_holder() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::WEAKNESSPOLICY;
+    state.side_two.get_active().types.0 = PokemonType::GRASS;
+    state.side_two.get_active().hp = 1;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::EMBER,
+        Choices::SPLASH,
+    );
+    let used = vec_of_instructions.iter().any(|branch| {
+        branch
+            .instruction_list
+            .iter()
+            .any(|instruction| matches!(instruction, Instruction::ChangeItem(_)))
+    });
+    assert!(!used);
+}

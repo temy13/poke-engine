@@ -1255,13 +1255,17 @@ fn get_instructions_from_secondaries(
                             }
                         }
                         let target_pkmn = state.get_side(&secondary_target_side_ref).get_active();
-                        secondary_hit_instructions
-                            .instruction_list
-                            .push(Instruction::ChangeItem(ChangeItemInstruction {
-                                side_ref: secondary_target_side_ref,
-                                item_change: Items::NONE as i16 - target_pkmn.item.clone() as i16,
-                            }));
-                        target_pkmn.item = Items::NONE;
+                        // a fainted Pokemon does not use its item
+                        if target_pkmn.hp > 0 {
+                            secondary_hit_instructions.instruction_list.push(
+                                Instruction::ChangeItem(ChangeItemInstruction {
+                                    side_ref: secondary_target_side_ref,
+                                    item_change: Items::NONE as i16
+                                        - target_pkmn.item.clone() as i16,
+                                }),
+                            );
+                            target_pkmn.item = Items::NONE;
+                        }
                     }
                 }
                 state.reverse_instructions(&secondary_hit_instructions.instruction_list);
