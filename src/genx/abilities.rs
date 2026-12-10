@@ -2005,6 +2005,19 @@ fn is_only_type(pkmn: &Pokemon, pkmn_type: PokemonType) -> bool {
         && (pkmn.types.1 == PokemonType::TYPELESS || pkmn.types.1 == pkmn_type)
 }
 
+/// Whether Sheer Force strips this move's added effects (and powers it up)
+pub fn sheer_force_applies(choice: &Choice) -> bool {
+    let volatile_effect = choice.volatile_status.as_ref().is_some_and(|v| {
+        !matches!(
+            v.volatile_status,
+            PokemonVolatileStatus::PARTIALLYTRAPPED
+                | PokemonVolatileStatus::LOCKEDMOVE
+                | PokemonVolatileStatus::SMACKDOWN
+        )
+    });
+    choice.secondaries.is_some() || volatile_effect
+}
+
 /// Whether a move aims at the opposing Pokemon itself, as Prankster's Dark immunity and a
 /// semi-invulnerable target care about. Moves on a side or the whole field are not, though several
 /// of them carry `MoveTarget::Opponent` in the move data.
@@ -2453,17 +2466,7 @@ pub fn ability_modify_attack_being_used(
             }
         }
         Abilities::SHEERFORCE => {
-            let mut sheer_force_volatile_boosted = false;
-            if let Some(attacker_volatile_status) = &attacker_choice.volatile_status {
-                if attacker_volatile_status.volatile_status
-                    != PokemonVolatileStatus::PARTIALLYTRAPPED
-                    && attacker_volatile_status.volatile_status != PokemonVolatileStatus::LOCKEDMOVE
-                    && attacker_volatile_status.volatile_status != PokemonVolatileStatus::SMACKDOWN
-                {
-                    sheer_force_volatile_boosted = true;
-                }
-            }
-            if attacker_choice.secondaries.is_some() || sheer_force_volatile_boosted {
+            if sheer_force_applies(attacker_choice) {
                 attacker_choice.base_power *= 1.3;
                 attacker_choice.secondaries = None;
                 attacker_choice.volatile_status = None

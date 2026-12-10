@@ -1,9 +1,11 @@
 #![allow(unused_variables)]
-use super::abilities::Abilities;
+use super::abilities::{sheer_force_applies, Abilities};
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{apply_boost_instruction, immune_to_status};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
-use crate::choices::{Choice, Choices, Effect, MoveCategory, MoveTarget, Secondary, StatBoosts};
+use crate::choices::{
+    Choice, Choices, Effect, MoveCategory, MoveTarget, Secondary, StatBoosts, MOVES,
+};
 use crate::define_enum_with_from_str;
 use crate::engine::generate_instructions::add_remove_status_instructions;
 use crate::instruction::{
@@ -1621,6 +1623,15 @@ pub fn item_modify_attack_being_used(
         Items::LIFEORB => {
             if attacking_choice.category != MoveCategory::Status {
                 attacking_choice.base_power *= 1.3;
+                // Sheer Force has already stripped the effects; the move's data still shows them
+                let sheer_force = attacking_side.get_active_immutable().ability
+                    == Abilities::SHEERFORCE
+                    && MOVES
+                        .get(&attacking_choice.move_id)
+                        .is_some_and(sheer_force_applies);
+                if sheer_force {
+                    return;
+                }
 
                 #[cfg(feature = "gen4")]
                 if !defending_side

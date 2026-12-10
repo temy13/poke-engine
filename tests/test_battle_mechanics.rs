@@ -25455,3 +25455,43 @@ fn test_sitrus_berry_branches_on_the_rolls_that_reach_half_hp() {
     let total: f32 = vec_of_instructions.iter().map(|b| b.percentage).sum();
     assert!((total - 100.0).abs() < 0.01);
 }
+
+#[test]
+fn test_sheer_force_skips_life_orb_recoil_on_a_move_with_added_effects() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::SHEERFORCE;
+    state.side_one.get_active().item = Items::LIFEORB;
+    state.side_two.get_active().hp = 300;
+    state.side_two.get_active().maxhp = 300;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::ICEBEAM,
+        Choices::SPLASH,
+    );
+    let recoil = vec_of_instructions[0].instruction_list.iter().any(|i| {
+        matches!(
+            i,
+            Instruction::Heal(HealInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )
+    });
+    assert!(!recoil);
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let recoil = vec_of_instructions[0].instruction_list.iter().any(|i| {
+        matches!(
+            i,
+            Instruction::Heal(HealInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )
+    });
+    assert!(recoil);
+}
