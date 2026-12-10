@@ -4076,18 +4076,19 @@ fn emergency_exit_after_hit(
     force_switch_after_hit(state, side_ref, opponent_next_move, instructions);
 }
 
-/// Eject Button sends its holder out after a damaging hit it survives, and is used up
+/// Eject Button sends its holder out after a damaging hit it survives, and is used up: true when
+/// it does
 fn eject_button_after_hit(
     state: &mut State,
     side_ref: &SideReference,
     hp_before_hit: i16,
     instructions: &mut StateInstructions,
-) {
+) -> bool {
     if state
         .get_side_immutable(&side_ref.get_other_side())
         .force_switch
     {
-        return;
+        return false;
     }
     let side = state.get_side(side_ref);
     let pkmn = side.get_active_immutable();
@@ -4097,7 +4098,7 @@ fn eject_button_after_hit(
         || side.force_switch
         || side.visible_alive_pkmn() <= 1
     {
-        return;
+        return false;
     }
     let pkmn = side.get_active();
     instructions
@@ -4108,6 +4109,7 @@ fn eject_button_after_hit(
         }));
     pkmn.item = Items::NONE;
     force_switch_after_hit(state, side_ref, Choices::NONE, instructions);
+    true
 }
 
 /// Red Card, held by the Pokemon just hit, is used up to drag its attacker out: true when it does,
@@ -4259,6 +4261,14 @@ fn run_move(
             .get_side_immutable(&attacking_side)
             .visible_alive_pkmn()
             > 1;
+    // an Eject Button also answers a pivoting move, whose user then stays in
+    let ejected = choice.category != MoveCategory::Status
+        && eject_button_after_hit(
+            state,
+            &attacking_side.get_other_side(),
+            defender_hp_before_move,
+            &mut instructions,
+        );
     if !attacker_pivots {
         emergency_exit_after_hit(
             state,
@@ -4268,12 +4278,6 @@ fn run_move(
             &mut instructions,
         );
         if choice.category != MoveCategory::Status {
-            eject_button_after_hit(
-                state,
-                &attacking_side.get_other_side(),
-                defender_hp_before_move,
-                &mut instructions,
-            );
             if red_card_after_hit(
                 state,
                 &attacking_side,
@@ -4294,7 +4298,7 @@ fn run_move(
     // Only entered if the move causes a switch-out
     // U-turn, Volt Switch, Baton Pass, etc.
     // This deals with a bunch of flags that are required for the next turn to run properly
-    if choice.flags.pivot {
+    if choice.flags.pivot && !ejected {
         match attacking_side {
             SideReference::SideOne => {
                 if state.side_one.visible_alive_pkmn() > 1 {

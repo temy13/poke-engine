@@ -25538,3 +25538,18 @@ fn test_sitrus_berry_is_eaten_after_poison_takes_its_holder_to_half_hp() {
             item_change: Items::NONE as i16 - Items::SITRUSBERRY as i16,
         })));
 }
+
+#[test]
+fn test_eject_button_against_u_turn_keeps_the_attacker_in() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().item = Items::EJECTBUTTON;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::UTURN,
+        Choices::TACKLE,
+    );
+    let list = &vec_of_instructions[0].instruction_list;
+    assert!(list.contains(&Instruction::ToggleSideTwoForceSwitch));
+    assert!(!list.contains(&Instruction::ToggleSideOneForceSwitch));
+}
