@@ -1353,8 +1353,14 @@ pub fn choice_special_effect(
                 return;
             }
             choice.base_power = base_power;
-            // A flung Berry is eaten by the target and a flung White or Mental Herb takes effect on
-            // it; neither is modelled, only the damage
+            // a flung Sitrus Berry is eaten by the target; other Berries and a flung White or
+            // Mental Herb are not modelled, only the damage
+            if attacker.item == Items::SITRUSBERRY {
+                choice.heal = Some(Heal {
+                    target: MoveTarget::Opponent,
+                    amount: 0.25,
+                });
+            }
             let effect = match attacker.item {
                 Items::FLAMEORB => Some(Effect::Status(PokemonStatus::BURN)),
                 Items::LIGHTBALL => Some(Effect::Status(PokemonStatus::PARALYZE)),

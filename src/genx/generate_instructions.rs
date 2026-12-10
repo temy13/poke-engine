@@ -1246,6 +1246,9 @@ fn get_instructions_from_heal(
     }
 
     let target_pkmn = state.get_side(&target_side_ref).get_active();
+    if target_pkmn.hp == 0 {
+        return;
+    }
 
     let mut health_recovered = (heal.amount * target_pkmn.maxhp as f32) as i16;
     let final_health = target_pkmn.hp + health_recovered;

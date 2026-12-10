@@ -16157,6 +16157,18 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
             flags: Flags {
                 ..Default::default()
             },
+            // not modelled: Stockpile fails after three uses
+            boost: Some(Boost {
+                target: MoveTarget::User,
+                boosts: StatBoosts {
+                    attack: 0,
+                    defense: 1,
+                    special_attack: 0,
+                    special_defense: 1,
+                    speed: 0,
+                    accuracy: 0,
+                },
+            }),
             volatile_status: Some(VolatileStatus {
                 target: MoveTarget::User,
                 volatile_status: PokemonVolatileStatus::STOCKPILE,
