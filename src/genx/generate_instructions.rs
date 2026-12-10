@@ -1324,22 +1324,8 @@ fn boosted_accuracy(accuracy_boost: i8) -> f32 {
     }
 }
 
-fn check_move_hit_or_miss(
-    state: &mut State,
-    choice: &Choice,
-    attacking_side_ref: &SideReference,
-    damage: Option<(i16, i16)>,
-    incoming_instructions: &mut StateInstructions,
-    frozen_instructions: &mut Vec<StateInstructions>,
-) {
-    /*
-    Checks whether a move can miss
-
-    If the move can miss - adds it to `frozen_instructions`, signifying that the rest of the
-    half-turn will not run.
-
-    Otherwise, update the incoming instructions' percent_hit to reflect the chance of the move hitting
-    */
+/// The chance `choice` hits, before an immunity written as no damage
+fn chance_to_hit(state: &State, choice: &Choice, attacking_side_ref: &SideReference) -> f32 {
     let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
     let defender = defending_side.get_active_immutable();
     let defender_has_bright_powder = defender.item == Items::BRIGHTPOWDER;
@@ -1354,9 +1340,6 @@ fn check_move_hit_or_miss(
         Abilities::SANDVEIL => state.weather_is_active(&Weather::SAND),
         _ => false,
     };
-    let attacking_side = state.get_side(attacking_side_ref);
-    let attacking_pokemon = attacking_side.get_active_immutable();
-
     // a one-hit KO move's accuracy ignores accuracy stages
     let accuracy_boost = if choice.move_id.is_ohko() {
         0
@@ -1374,9 +1357,31 @@ fn check_move_hit_or_miss(
     if (choice.move_id.never_misses() || choice.always_hits) && choice.accuracy > 0.0 {
         percent_hit = 1.0;
     }
+    percent_hit
+}
+
+fn check_move_hit_or_miss(
+    state: &mut State,
+    choice: &Choice,
+    attacking_side_ref: &SideReference,
+    damage: Option<(i16, i16)>,
+    incoming_instructions: &mut StateInstructions,
+    frozen_instructions: &mut Vec<StateInstructions>,
+) {
+    /*
+    Checks whether a move can miss
+
+    If the move can miss - adds it to `frozen_instructions`, signifying that the rest of the
+    half-turn will not run.
+
+    Otherwise, update the incoming instructions' percent_hit to reflect the chance of the move hitting
+    */
+    let mut percent_hit = chance_to_hit(state, choice, attacking_side_ref);
     if Some((0, 0)) == damage {
         percent_hit = 0.0;
     }
+    let attacking_side = state.get_side(attacking_side_ref);
+    let attacking_pokemon = attacking_side.get_active_immutable();
 
     if percent_hit < 1.0 {
         let mut move_missed_instruction = incoming_instructions.clone();
@@ -2699,9 +2704,86 @@ pub fn generate_instructions_from_move(
     return;
 }
 
-/// The move has hit: deal `damage` (branching on a KO roll or a crit) and run the rest of the move.
-/// Leaves `state` as it was before `incoming_instructions`.
+/// The move has hit: branch on how many times a multi-hit move hits, then deal `damage` per hit and
+/// run the rest of the move. Leaves `state` as it was before `incoming_instructions`.
 fn hit_with_damage(
+    state: &mut State,
+    choice: &mut Choice,
+    defender_choice: &Choice,
+    attacking_side: SideReference,
+    incoming_instructions: StateInstructions,
+    final_instructions: &mut Vec<StateInstructions>,
+    damage: Option<(i16, i16)>,
+    fixed_damage: Option<i16>,
+    branch_on_damage: bool,
+) {
+    let hit_counts: Vec<(i8, f32)> = hit_counts(state, choice, &attacking_side)
+        .into_iter()
+        .filter(|(_, chance)| *chance > 0.0)
+        .collect();
+    for (i, (hit_count, chance)) in hit_counts.into_iter().enumerate() {
+        let mut instructions = incoming_instructions.clone();
+        instructions.update_percentage(chance);
+        // each count runs from the state before the move, which the one before it left
+        if i > 0 {
+            state.apply_instructions(&instructions.instruction_list);
+        }
+        // Triple Axel's base power is the average of its three hits (20, 40, 60); fewer hits are
+        // the weaker ones
+        let damage = if choice.multi_hit() == MultiHitMove::TripleAxel {
+            let scale = (hit_count as f32 + 1.0) / 4.0;
+            damage.map(|(d, c)| ((d as f32 * scale) as i16, (c as f32 * scale) as i16))
+        } else {
+            damage
+        };
+        hit_with_damage_times(
+            state,
+            choice,
+            defender_choice,
+            attacking_side,
+            instructions,
+            final_instructions,
+            damage,
+            fixed_damage,
+            branch_on_damage,
+            hit_count,
+        );
+    }
+}
+
+/// How many times `choice` hits once it has hit, and the chance of each
+fn hit_counts(state: &State, choice: &Choice, attacking_side: &SideReference) -> Vec<(i8, f32)> {
+    let attacker = state
+        .get_side_immutable(attacking_side)
+        .get_active_immutable();
+    let skill_link = attacker.ability == Abilities::SKILLLINK;
+    let loaded_dice = attacker.item == Items::LOADEDDICE;
+    match choice.multi_hit() {
+        MultiHitMove::None => vec![(1, 1.0)],
+        MultiHitMove::DoubleHit => vec![(2, 1.0)],
+        MultiHitMove::TripleHit => vec![(3, 1.0)],
+        MultiHitMove::TwoToFiveHits if skill_link => vec![(5, 1.0)],
+        MultiHitMove::TwoToFiveHits if loaded_dice => vec![(4, 0.5), (5, 0.5)],
+        #[cfg(feature = "gen4")]
+        MultiHitMove::TwoToFiveHits => vec![(2, 0.375), (3, 0.375), (4, 0.125), (5, 0.125)],
+        #[cfg(not(feature = "gen4"))]
+        MultiHitMove::TwoToFiveHits => vec![(2, 0.35), (3, 0.35), (4, 0.15), (5, 0.15)],
+        // Population Bomb rolls accuracy for each of its 10 hits; branching on all of them costs
+        // too much, so it hits a fixed number of times
+        MultiHitMove::PopulationBomb if attacker.item == Items::WIDELENS => vec![(9, 1.0)],
+        MultiHitMove::PopulationBomb => vec![(6, 1.0)],
+        MultiHitMove::TripleAxel if skill_link || loaded_dice => vec![(3, 1.0)],
+        // the second and third hits each roll accuracy again, and the move stops at a miss
+        MultiHitMove::TripleAxel => {
+            let p = chance_to_hit(state, choice, attacking_side);
+            vec![(1, 1.0 - p), (2, p * (1.0 - p)), (3, p * p)]
+        }
+    }
+}
+
+/// Deal `damage` `hit_count` times (branching on a KO roll or a crit) and run the rest of the move.
+/// Leaves `state` as it was before `incoming_instructions`.
+fn hit_with_damage_times(
     state: &mut State,
     choice: &mut Choice,
     defender_choice: &Choice,
@@ -2711,44 +2793,8 @@ fn hit_with_damage(
     damage: Option<(i16, i16)>,
     fixed_damage: Option<i16>,
     branch_on_damage: bool,
+    hit_count: i8,
 ) {
-    // start multi-hit
-    let hit_count;
-    match choice.multi_hit() {
-        MultiHitMove::None => {
-            hit_count = 1;
-        }
-        MultiHitMove::DoubleHit => {
-            hit_count = 2;
-        }
-        MultiHitMove::TripleHit => {
-            hit_count = 3;
-        }
-        MultiHitMove::TwoToFiveHits => {
-            hit_count =
-                if state.get_side(&attacking_side).get_active().ability == Abilities::SKILLLINK {
-                    5
-                } else if state.get_side(&attacking_side).get_active().item == Items::LOADEDDICE {
-                    4
-                } else {
-                    3 // too lazy to implement branching here. Average is 3.2 so this is a fine approximation
-                };
-        }
-        MultiHitMove::PopulationBomb => {
-            // population bomb checks accuracy each time but lets approximate
-            hit_count = if state.get_side(&attacking_side).get_active().item == Items::WIDELENS {
-                9
-            } else {
-                6
-            };
-        }
-        MultiHitMove::TripleAxel => {
-            // triple axel checks accuracy each time but until multi-accuracy is implemented this
-            // is the best we can do
-            hit_count = 3
-        }
-    }
-
     let (attacker_side, defender_side) = state.get_both_sides(&attacking_side);
     let defender_active = defender_side.get_active();
     let mut does_damage = false;

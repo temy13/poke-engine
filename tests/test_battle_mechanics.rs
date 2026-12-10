@@ -17080,40 +17080,14 @@ fn test_scaleshot_only_boosts_once() {
         Choices::SPLASH,
     );
 
-    let expected_instructions = vec![
-        StateInstructions {
-            percentage: 10.000002,
-            instruction_list: vec![],
-        },
-        StateInstructions {
-            percentage: 90.0,
-            instruction_list: vec![
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 21,
-                }),
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 21,
-                }),
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 21,
-                }),
-                Instruction::Boost(BoostInstruction {
-                    side_ref: SideReference::SideOne,
-                    stat: PokemonBoostableStat::Defense,
-                    amount: -1,
-                }),
-                Instruction::Boost(BoostInstruction {
-                    side_ref: SideReference::SideOne,
-                    stat: PokemonBoostableStat::Speed,
-                    amount: 1,
-                }),
-            ],
-        },
-    ];
-    assert_eq!(expected_instructions, vec_of_instructions);
+    // a miss, then one branch for each of 2 to 5 hits
+    assert_eq!(5, vec_of_instructions.len());
+    for (hits, branch) in (2..=5).zip(vec_of_instructions.iter().skip(1)) {
+        let list = &branch.instruction_list;
+        let count = |f: &dyn Fn(&Instruction) -> bool| list.iter().filter(|i| f(i)).count();
+        assert_eq!(hits, count(&|i| matches!(i, Instruction::Damage(_))));
+        assert_eq!(2, count(&|i| matches!(i, Instruction::Boost(_))));
+    }
 }
 
 #[test]
@@ -25643,4 +25617,66 @@ fn test_no_guard_hits_through_an_accuracy_drop_and_bright_powder() {
     );
     let chance = chance_side_one_hits_first(&vec_of_instructions);
     assert!((chance - 100.0).abs() < 0.01, "{}", chance);
+}
+
+fn chance_of_damage_hits(vec_of_instructions: &Vec<StateInstructions>, hits: usize) -> f32 {
+    vec_of_instructions
+        .iter()
+        .filter(|branch| {
+            branch
+                .instruction_list
+                .iter()
+                .filter(|i| matches!(i, Instruction::Damage(_)))
+                .count()
+                == hits
+        })
+        .map(|branch| branch.percentage)
+        .sum()
+}
+
+#[test]
+fn test_a_two_to_five_hit_move_branches_on_its_hit_count() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::BULLETSEED,
+        Choices::SPLASH,
+    );
+    for (hits, chance) in [(2, 35.0), (3, 35.0), (4, 15.0), (5, 15.0)] {
+        let got = chance_of_damage_hits(&vec_of_instructions, hits);
+        assert!((got - chance).abs() < 0.01, "{} hits: {}", hits, got);
+    }
+}
+
+#[test]
+fn test_skill_link_hits_five_times() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::SKILLLINK;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::BULLETSEED,
+        Choices::SPLASH,
+    );
+    let got = chance_of_damage_hits(&vec_of_instructions, 5);
+    assert!((got - 100.0).abs() < 0.01, "{}", got);
+}
+
+#[test]
+fn test_triple_axel_rolls_accuracy_for_each_hit() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TRIPLEAXEL,
+        Choices::SPLASH,
+    );
+    for (hits, chance) in [(0, 10.0), (1, 9.0), (2, 8.1), (3, 72.9)] {
+        let got = chance_of_damage_hits(&vec_of_instructions, hits);
+        assert!((got - chance).abs() < 0.01, "{} hits: {}", hits, got);
+    }
 }
