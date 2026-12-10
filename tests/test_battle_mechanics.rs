@@ -27767,6 +27767,50 @@ fn test_damage_rolls_split_where_sandstorm_finishes_the_target() {
 }
 
 #[test]
+fn test_damage_rolls_split_where_the_attackers_rocky_helmet_knocks_out_the_target_later() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_one.get_active().item = Items::ROCKYHELMET;
+    state.side_two.get_active().hp = 64;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let fainted: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| {
+            b.instruction_list
+                .iter()
+                .filter_map(|i| match i {
+                    Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => {
+                        Some(d.damage_amount)
+                    }
+                    _ => None,
+                })
+                .sum::<i16>()
+                >= 64
+        })
+        .map(|b| b.percentage)
+        .sum();
+    assert!(
+        fainted > 10.0 && fainted < 90.0,
+        "{} {:?}",
+        fainted,
+        vec_of_instructions
+    );
+}
+
+#[test]
 fn test_damage_rolls_split_where_the_targets_later_recoil_knocks_it_out() {
     let mut state = State::default();
     state.side_one.get_active().speed = 150;

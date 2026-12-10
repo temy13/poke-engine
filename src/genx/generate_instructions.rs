@@ -1243,7 +1243,7 @@ fn get_instructions_from_boosts(
 }
 
 /// The HP the target pays after this hit, when it moves later in the turn: for a Substitute, or
-/// for its Life Orb and its move's recoil
+/// for its Life Orb, its move's recoil and the attacker's Rocky Helmet or Rough Skin
 fn later_self_cost(
     state: &State,
     attacking_side: &SideReference,
@@ -1272,25 +1272,26 @@ fn later_self_cost(
     } else {
         0
     };
-    life_orb + later_recoil(state, attacking_side, choice, defender_choice)
+    let Some(later) = later_move_and_damage(state, attacking_side, choice, defender_choice) else {
+        return life_orb;
+    };
+    life_orb
+        + later_recoil(state, attacking_side, &later)
+        + later_contact_cost(state, attacking_side, &later)
 }
 
-/// The recoil the target's later move costs it, from that move's average damage against the
-/// attacker
-fn later_recoil(
+/// The target's later move, modified as it will be used, and its average damage against the
+/// attacker: None when it does no damage
+fn later_move_and_damage(
     state: &State,
     attacking_side: &SideReference,
     choice: &Choice,
     defender_choice: &Choice,
-) -> i16 {
-    if defender_choice.recoil.is_none()
-        || state
-            .get_side_immutable(&attacking_side.get_other_side())
-            .get_active_immutable()
-            .ability
-            == Abilities::ROCKHEAD
+) -> Option<(Choice, i16)> {
+    if defender_choice.category == MoveCategory::Status
+        || defender_choice.category == MoveCategory::Switch
     {
-        return 0;
+        return None;
     }
     let defender_ref = attacking_side.get_other_side();
     let mut later = defender_choice.clone();
@@ -1299,17 +1300,52 @@ fn later_recoil(
     ability_modify_attack_against(state, &mut later, choice, &defender_ref);
     item_modify_attack_being_used(state, &mut later, &defender_ref);
     item_modify_attack_against(state, &mut later, &defender_ref);
-    let (Some(recoil), Some((damage, _))) = (
-        later.recoil,
-        calculate_damage(state, &defender_ref, &later, DamageRolls::Average),
-    ) else {
-        return 0;
-    };
+    let (damage, _) = calculate_damage(state, &defender_ref, &later, DamageRolls::Average)?;
+    if damage <= 0 {
+        return None;
+    }
     let attacker_hp = state
         .get_side_immutable(attacking_side)
         .get_active_immutable()
         .hp;
-    (damage.min(attacker_hp) as f32 * recoil) as i16
+    Some((later, damage.min(attacker_hp)))
+}
+
+/// The recoil the target's later move costs it
+fn later_recoil(state: &State, attacking_side: &SideReference, later: &(Choice, i16)) -> i16 {
+    let (later, damage) = later;
+    let defender = state
+        .get_side_immutable(&attacking_side.get_other_side())
+        .get_active_immutable();
+    match later.recoil {
+        Some(recoil) if defender.ability != Abilities::ROCKHEAD => (*damage as f32 * recoil) as i16,
+        _ => 0,
+    }
+}
+
+/// What the target's later contact move costs it from the attacker's Rocky Helmet, Rough Skin or
+/// Iron Barbs
+fn later_contact_cost(state: &State, attacking_side: &SideReference, later: &(Choice, i16)) -> i16 {
+    let attacker = state
+        .get_side_immutable(attacking_side)
+        .get_active_immutable();
+    let defender = state
+        .get_side_immutable(&attacking_side.get_other_side())
+        .get_active_immutable();
+    if !later.0.flags.contact || defender.ability == Abilities::MAGICGUARD {
+        return 0;
+    }
+    let mut cost = 0;
+    if attacker.item == Items::ROCKYHELMET {
+        cost += defender.maxhp / 6;
+    }
+    if matches!(
+        attacker.ability,
+        Abilities::ROUGHSKIN | Abilities::IRONBARBS
+    ) {
+        cost += defender.maxhp / 8;
+    }
+    cost
 }
 
 /// The 16 damage rolls of a hit, in bands between `thresholds`: each band's average damage and
@@ -3407,7 +3443,7 @@ fn hit_with_damage_times(
             regular_damage = average_non_kill_damage;
 
             // of the rolls that do not knock out, those that leave too little HP for the target's
-            // later Substitute, Life Orb or recoil are their own branch
+            // later Substitute, Life Orb, recoil or Rocky Helmet are their own branch
             let cost = later_self_cost(state, &attacking_side, choice, defender_choice);
             let ((paying_damage, num_paying), _) =
                 split_damage_rolls(max_damage_dealt, defender_active.hp - cost);
@@ -3469,7 +3505,7 @@ fn hit_with_damage_times(
             regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
 
             // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
-            // the HP it pays after this hit for a Substitute, its Life Orb or recoil
+            // the HP it pays after this hit for a Substitute, its Life Orb, recoil or Rocky Helmet
             let later_self_cost = later_self_cost(state, &attacking_side, choice, defender_choice);
             let sandstorm = sandstorm_damage_this_turn(state, defender_active);
             // the Berry is also eaten when the end-of-turn sandstorm takes its holder to half
