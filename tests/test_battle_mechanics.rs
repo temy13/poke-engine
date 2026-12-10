@@ -27872,3 +27872,26 @@ fn test_rocky_helmet_hurts_on_the_hit_that_knocks_its_holder_out() {
             damage_amount: 16,
         })));
 }
+
+#[test]
+fn test_sand_rush_sand_veil_and_sand_force_take_no_sandstorm_damage() {
+    for ability in [
+        Abilities::SANDRUSH,
+        Abilities::SANDVEIL,
+        Abilities::SANDFORCE,
+    ] {
+        let mut state = State::default();
+        state.weather.weather_type = Weather::SAND;
+        state.weather.turns_remaining = 3;
+        state.side_one.get_active().ability = ability;
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::SPLASH,
+            Choices::SPLASH,
+        );
+        assert!(!vec_of_instructions[0]
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::Damage(d) if d.side_ref == SideReference::SideOne)));
+    }
+}

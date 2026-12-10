@@ -4248,6 +4248,7 @@ fn add_end_of_turn_instructions(
                 || active_pkmn.ability == Abilities::MAGICGUARD
                 || active_pkmn.ability == Abilities::OVERCOAT
                 || active_pkmn.ability == Abilities::ICEBODY
+                || active_pkmn.ability == Abilities::SNOWCLOAK
                 || active_pkmn.has_type(&PokemonType::ICE)
             {
                 continue;
@@ -4269,6 +4270,9 @@ fn add_end_of_turn_instructions(
             if active_pkmn.hp == 0
                 || active_pkmn.ability == Abilities::MAGICGUARD
                 || active_pkmn.ability == Abilities::OVERCOAT
+                || active_pkmn.ability == Abilities::SANDRUSH
+                || active_pkmn.ability == Abilities::SANDVEIL
+                || active_pkmn.ability == Abilities::SANDFORCE
                 || active_pkmn.has_type(&PokemonType::GROUND)
                 || active_pkmn.has_type(&PokemonType::STEEL)
                 || active_pkmn.has_type(&PokemonType::ROCK)
