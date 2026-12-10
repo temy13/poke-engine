@@ -2449,7 +2449,7 @@ fn test_stamina_activating_on_multi_hit() {
                 }),
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideOne,
-                    damage_amount: 42,
+                    damage_amount: 28,
                 }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
@@ -27610,4 +27610,25 @@ fn test_effect_spore_does_not_reach_a_grass_type() {
         Choices::TACKLE,
     );
     assert_eq!(1, vec_of_instructions.len());
+}
+
+#[test]
+fn test_each_hit_of_a_multi_hit_move_does_less_against_stamina() {
+    let mut state = State::default();
+    state.side_two.get_active().ability = Abilities::STAMINA;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DOUBLEKICK,
+        Choices::SPLASH,
+    );
+    let damages: Vec<i16> = vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => Some(d.damage_amount),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(2, damages.len());
+    assert!(damages[1] < damages[0], "{:?}", damages);
 }

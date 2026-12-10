@@ -3230,7 +3230,7 @@ fn hit_with_damage_times(
             defender_active.hp,
             hit_count,
             choice.hits_twice && fixed_damage.is_none(),
-            weak_armor_defense(state, choice, &attacking_side),
+            defense_change_per_hit(state, choice, &attacking_side),
         );
         if fixed_damage.is_some() {
             regular_damage = max_damage_dealt;
@@ -3252,7 +3252,7 @@ fn hit_with_damage_times(
                     defender_active.hp,
                     hit_count,
                     choice.hits_twice && fixed_damage.is_none(),
-                    weak_armor_defense(state, choice, &attacking_side),
+                    defense_change_per_hit(state, choice, &attacking_side),
                 )
             };
 
@@ -3438,24 +3438,28 @@ fn hit_with_damage_times(
     }
 }
 
-/// Weak Armor lowers its holder's Defense after each physical hit, so each later hit of a move does
-/// more: its holder's Defense and starting stage, when it applies
-fn weak_armor_defense(
+/// Weak Armor lowers, and Stamina raises, its holder's Defense after each physical hit, so each
+/// later hit of a move does more or less: its holder's Defense, starting stage and change per hit
+fn defense_change_per_hit(
     state: &State,
     choice: &Choice,
     attacking_side: &SideReference,
-) -> Option<(i16, i8)> {
+) -> Option<(i16, i8, i8)> {
     let defender_side = state.get_side_immutable(&attacking_side.get_other_side());
     let defender = defender_side.get_active_immutable();
+    let step = match defender.ability {
+        Abilities::WEAKARMOR => -1,
+        Abilities::STAMINA => 1,
+        _ => return None,
+    };
     if choice.category != MoveCategory::Physical
-        || defender.ability != Abilities::WEAKARMOR
         || defender_side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::SUBSTITUTE)
     {
         return None;
     }
-    Some((defender.defense, defender_side.defense_boost))
+    Some((defender.defense, defender_side.defense_boost, step))
 }
 
 /// The damage hit number `hit` (from 0) of a move does, from the per-hit `damage_amount`
@@ -3463,7 +3467,7 @@ fn damage_of_hit(
     damage_amount: i16,
     hit: i8,
     split_parental_bond: bool,
-    weak_armor: Option<(i16, i8)>,
+    defense_change: Option<(i16, i8, i8)>,
 ) -> i16 {
     // Parental Bond's damage is two equal halves; its first hit is the full-power one
     let hit_damage = if split_parental_bond {
@@ -3476,11 +3480,11 @@ fn damage_of_hit(
     } else {
         damage_amount
     };
-    let hit_damage = match weak_armor {
-        Some((defense, stage)) if hit > 0 => {
-            let lowered = (stage - hit).max(-6);
+    let hit_damage = match defense_change {
+        Some((defense, stage, step)) if hit > 0 => {
+            let changed = (stage + step * hit).clamp(-6, 6);
             (hit_damage as f32 * multiply_boost(stage, defense) as f32
-                / multiply_boost(lowered, defense) as f32) as i16
+                / multiply_boost(changed, defense) as f32) as i16
         }
         _ => hit_damage,
     };
@@ -3498,7 +3502,7 @@ fn independent_kill_chance(
     hp: i16,
     hit_count: i8,
     split_parental_bond: bool,
-    weak_armor: Option<(i16, i8)>,
+    defense_change: Option<(i16, i8, i8)>,
 ) -> f32 {
     let rolls_of = |max: i16, chance: f64| {
         (0..16).map(move |i| {
@@ -3520,7 +3524,7 @@ fn independent_kill_chance(
                 continue;
             }
             for (roll, roll_chance) in rolls.iter() {
-                let dealt = damage_of_hit(*roll, hit, split_parental_bond, weak_armor).max(0);
+                let dealt = damage_of_hit(*roll, hit, split_parental_bond, defense_change).max(0);
                 next[(total + dealt as usize).min(hp)] += chance * roll_chance;
             }
         }
@@ -3534,11 +3538,11 @@ fn kill_damage_per_hit(
     hp: i16,
     hit_count: i8,
     split_parental_bond: bool,
-    weak_armor: Option<(i16, i8)>,
+    defense_change: Option<(i16, i8, i8)>,
 ) -> i16 {
     let total = |damage: i16| -> i32 {
         (0..hit_count)
-            .map(|hit| damage_of_hit(damage, hit, split_parental_bond, weak_armor) as i32)
+            .map(|hit| damage_of_hit(damage, hit, split_parental_bond, defense_change) as i32)
             .sum()
     };
     let mut damage = (hp + hit_count as i16 - 1) / hit_count as i16;
@@ -5020,10 +5024,10 @@ fn run_move(
         .get_side_immutable(&attacking_side)
         .get_active_immutable()
         .hp;
-    let weak_armor = weak_armor_defense(state, choice, &attacking_side);
+    let defense_change = defense_change_per_hit(state, choice, &attacking_side);
     let mut hit_sub = false;
     for hit in 0..hit_count {
-        let hit_damage = damage_of_hit(damage_amount, hit, split_parental_bond, weak_armor);
+        let hit_damage = damage_of_hit(damage_amount, hit, split_parental_bond, defense_change);
         if does_damage {
             if disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
                 // the move still hit: Knock Off takes the item, a recharge move must recharge
