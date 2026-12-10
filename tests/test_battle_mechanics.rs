@@ -27552,3 +27552,35 @@ fn test_a_hit_that_triggers_red_card_still_lowers_the_holders_stats() {
         );
     }
 }
+
+#[test]
+fn test_skill_swap_swaps_abilities_and_a_given_intimidate_starts() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::INTIMIDATE;
+    state.side_two.get_active().ability = Abilities::LEVITATE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SKILLSWAP,
+    );
+    let mut after = state.clone();
+    after.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(Abilities::LEVITATE, after.side_one.get_active().ability);
+    assert_eq!(Abilities::INTIMIDATE, after.side_two.get_active().ability);
+    assert_eq!(-1, after.side_one.attack_boost);
+}
+
+#[test]
+fn test_skill_swap_fails_against_wonder_guard() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::WONDERGUARD;
+    state.side_two.get_active().ability = Abilities::LEVITATE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SKILLSWAP,
+    );
+    let mut after = state.clone();
+    after.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(Abilities::WONDERGUARD, after.side_one.get_active().ability);
+}

@@ -12,11 +12,12 @@ use crate::choices::{
     VolatileStatus,
 };
 use crate::instruction::{
-    ApplyVolatileStatusInstruction, BoostInstruction, ChangeItemInstruction,
-    ChangeSideConditionInstruction, ChangeStatusInstruction, ChangeSubsituteHealthInstruction,
-    ChangeTerrain, ChangeType, ChangeWeather, ChangeWishInstruction, DamageInstruction,
-    HealInstruction, Instruction, RemoveVolatileStatusInstruction, SetFutureSightInstruction,
-    SetSleepTurnsInstruction, StateInstructions, ToggleTrickRoomInstruction,
+    ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
+    ChangeItemInstruction, ChangeSideConditionInstruction, ChangeStatusInstruction,
+    ChangeSubsituteHealthInstruction, ChangeTerrain, ChangeType, ChangeWeather,
+    ChangeWishInstruction, DamageInstruction, HealInstruction, Instruction,
+    RemoveVolatileStatusInstruction, SetFutureSightInstruction, SetSleepTurnsInstruction,
+    StateInstructions, ToggleTrickRoomInstruction,
 };
 use crate::pokemon::PokemonName;
 use crate::state::{
@@ -1465,6 +1466,75 @@ pub fn counter_damage(choice: &Choice, defending_side: &Side) -> Option<i16> {
     Some(cmp::min(damage, defending_side.get_active_immutable().hp))
 }
 
+/// Abilities Skill Swap can neither take nor give
+const CANNOT_SKILL_SWAP: [Abilities; 29] = [
+    Abilities::ASONEGLASTRIER,
+    Abilities::ASONESPECTRIER,
+    Abilities::BATTLEBOND,
+    Abilities::COMATOSE,
+    Abilities::COMMANDER,
+    Abilities::DISGUISE,
+    Abilities::EMBODYASPECTCORNERSTONE,
+    Abilities::EMBODYASPECTHEARTHFLAME,
+    Abilities::EMBODYASPECTTEAL,
+    Abilities::EMBODYASPECTWELLSPRING,
+    Abilities::HUNGERSWITCH,
+    Abilities::ICEFACE,
+    Abilities::ILLUSION,
+    Abilities::MULTITYPE,
+    Abilities::NEUTRALIZINGGAS,
+    Abilities::POISONPUPPETEER,
+    Abilities::POWERCONSTRUCT,
+    Abilities::PROTOSYNTHESIS,
+    Abilities::QUARKDRIVE,
+    Abilities::RKSSYSTEM,
+    Abilities::SCHOOLING,
+    Abilities::SHIELDSDOWN,
+    Abilities::STANCECHANGE,
+    Abilities::TERAFORMZERO,
+    Abilities::TERASHELL,
+    Abilities::TERASHIFT,
+    Abilities::WONDERGUARD,
+    Abilities::ZENMODE,
+    Abilities::ZEROTOHERO,
+];
+
+/// Each Pokemon's new ability then starts, the target's first: an Intimidate it is given lowers
+/// the user's Attack
+fn skill_swap(
+    state: &mut State,
+    attacking_side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
+    let user = attacking_side.get_active();
+    let target = defending_side.get_active();
+    if user.hp == 0
+        || target.hp == 0
+        || CANNOT_SKILL_SWAP.contains(&user.ability)
+        || CANNOT_SKILL_SWAP.contains(&target.ability)
+    {
+        return;
+    }
+    let (user_ability, target_ability) = (user.ability, target.ability);
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeAbility(ChangeAbilityInstruction {
+            side_ref: *attacking_side_ref,
+            ability_change: target_ability as i16 - user_ability as i16,
+        }));
+    user.ability = target_ability;
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeAbility(ChangeAbilityInstruction {
+            side_ref: attacking_side_ref.get_other_side(),
+            ability_change: user_ability as i16 - target_ability as i16,
+        }));
+    target.ability = user_ability;
+    ability_on_switch_in(state, &attacking_side_ref.get_other_side(), instructions);
+    ability_on_switch_in(state, attacking_side_ref, instructions);
+}
+
 pub fn choice_special_effect(
     state: &mut State,
     choice: &mut Choice,
@@ -1627,6 +1697,9 @@ pub fn choice_special_effect(
                     );
                 }
             }
+        }
+        Choices::SKILLSWAP => {
+            skill_swap(state, attacking_side_ref, instructions);
         }
         Choices::TRANSFORM => {
             transform_into(state, attacking_side_ref, instructions);
