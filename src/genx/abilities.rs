@@ -2722,11 +2722,6 @@ pub fn ability_modify_attack_against(
                 attacker_choice.accuracy = 0.0;
             }
         }
-        Abilities::MULTISCALE => {
-            if target_pkmn.hp == target_pkmn.maxhp {
-                attacker_choice.base_power /= 2.0;
-            }
-        }
         Abilities::LIGHTNINGROD => {
             if attacker_choice.move_type == PokemonType::ELECTRIC {
                 attacker_choice.remove_all_effects();
@@ -2862,11 +2857,6 @@ pub fn ability_modify_attack_against(
                     target: MoveTarget::Opponent,
                 });
                 attacker_choice.category = MoveCategory::Status;
-            }
-        }
-        Abilities::SHADOWSHIELD => {
-            if target_pkmn.hp == target_pkmn.maxhp {
-                attacker_choice.base_power /= 2.0;
             }
         }
         Abilities::NOGUARD => {

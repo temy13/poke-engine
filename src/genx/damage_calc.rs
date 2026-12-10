@@ -668,6 +668,18 @@ pub fn calculate_damage(
         }
     }
 
+    // Multiscale and Shadow Shield halve the final damage, crits' too: halving the base power
+    // instead would leave the formula's +2 whole
+    if matches!(
+        defender.ability,
+        Abilities::MULTISCALE | Abilities::SHADOWSHIELD
+    ) && defender.hp == defender.maxhp
+        && !ignores_target_ability(attacker, choice, &defender.ability)
+    {
+        damage *= 0.5;
+        crit_damage *= 0.5;
+    }
+
     crit_damage *= CRIT_MULTIPLIER;
     if attacker.ability == Abilities::SNIPER {
         crit_damage *= 1.5;
