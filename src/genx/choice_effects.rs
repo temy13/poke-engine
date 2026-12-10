@@ -86,14 +86,13 @@ pub fn modify_choice(
             attacker_choice.accuracy = base_accuracy + (attacker.level - defender.level) as f32;
         }
         Choices::PARTINGSHOT => {
-            // Parting Shot switches its user out only if it lowers a stat
+            // Parting Shot switches its user out only if it lowers a stat; as a sound move it goes
+            // through a Substitute
             let defender = defending_side.get_active_immutable();
+            let mut volatiles = defending_side.volatile_statuses.clone();
+            volatiles.remove(&PokemonVolatileStatus::SUBSTITUTE);
             let lowers = |stat: PokemonBoostableStat, stage: i8| {
-                stage > -6
-                    && !defender.immune_to_stats_lowered_by_opponent(
-                        &stat,
-                        &defending_side.volatile_statuses,
-                    )
+                stage > -6 && !defender.immune_to_stats_lowered_by_opponent(&stat, &volatiles)
             };
             if !lowers(PokemonBoostableStat::Attack, defending_side.attack_boost)
                 && !lowers(
