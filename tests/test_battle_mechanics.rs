@@ -25148,6 +25148,36 @@ fn test_quick_claw_rolls_when_quick_draw_has_not_activated() {
 }
 
 #[test]
+fn test_a_multi_hit_move_stops_when_rocky_helmet_knocks_out_its_user() {
+    let mut state = State::default();
+    state.side_one.get_active().hp = 10;
+    state.side_two.get_active().item = Items::ROCKYHELMET;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DOUBLEHIT,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        let hits = branch
+            .instruction_list
+            .iter()
+            .filter(|i| {
+                matches!(
+                    i,
+                    Instruction::Damage(DamageInstruction {
+                        side_ref: SideReference::SideTwo,
+                        ..
+                    })
+                )
+            })
+            .count();
+        assert!(hits <= 1, "{:?}", branch.instruction_list);
+    }
+}
+
+#[test]
 fn test_quick_draw_does_not_activate_for_a_status_move() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::QUICKDRAW;

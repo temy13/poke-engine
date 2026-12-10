@@ -5285,6 +5285,15 @@ fn run_move(
         if let Some(heal) = &choice.heal {
             get_instructions_from_heal(state, heal, &attacking_side, &mut instructions);
         }
+        // a user knocked out by Rocky Helmet or Rough Skin hits no more
+        if state
+            .get_side_immutable(&attacking_side)
+            .get_active_immutable()
+            .hp
+            == 0
+        {
+            break;
+        }
     } // end multi-hit
 
     // a Beak Blast user that has not moved yet is heating up, and burns a contact attacker
