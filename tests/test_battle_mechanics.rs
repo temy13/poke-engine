@@ -27951,3 +27951,23 @@ fn test_a_sitrus_berry_eaten_between_two_hits_saves_its_holder() {
         vec_of_instructions
     );
 }
+
+#[test]
+fn test_red_card_drags_out_a_u_turn_user_which_then_does_not_pivot() {
+    let mut state = State::default();
+    state.side_two.get_active().item = Items::REDCARD;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::UTURN,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(branch
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::Switch(s) if s.side_ref == SideReference::SideOne)));
+        assert!(!branch
+            .instruction_list
+            .contains(&Instruction::ToggleSideOneForceSwitch));
+    }
+}

@@ -5305,26 +5305,27 @@ fn run_move(
             Choices::NONE,
             &mut instructions,
         );
-        if choice.category != MoveCategory::Status {
-            if red_card_after_hit(
-                state,
-                &attacking_side,
-                defender_hp_before_move,
-                &mut instructions,
-            ) {
-                // the hit's secondary effects come before Red Card
-                secondaries_then_drag(
-                    state,
-                    &choice,
-                    &attacking_side,
-                    &attacking_side,
-                    instructions,
-                    hit_sub,
-                    final_instructions,
-                );
-                return;
-            }
-        }
+    }
+    // Red Card drags out even a pivoting attacker, which then does not switch on its own
+    if choice.category != MoveCategory::Status
+        && red_card_after_hit(
+            state,
+            &attacking_side,
+            defender_hp_before_move,
+            &mut instructions,
+        )
+    {
+        // the hit's secondary effects come before Red Card
+        secondaries_then_drag(
+            state,
+            &choice,
+            &attacking_side,
+            &attacking_side,
+            instructions,
+            hit_sub,
+            final_instructions,
+        );
+        return;
     }
 
     // Only entered if the move causes a switch-out
