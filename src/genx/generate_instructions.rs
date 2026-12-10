@@ -3425,7 +3425,10 @@ fn hit_with_damage_times(
             // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
             // the HP it pays after this hit for a Substitute or for its Life Orb
             let later_self_cost = later_self_cost(defender_side, choice, defender_choice);
-            let sitrus_threshold = defender_active.hp - defender_active.maxhp / 2 - later_self_cost;
+            let sandstorm = sandstorm_damage_this_turn(state, defender_active);
+            // the Berry is also eaten when the end-of-turn sandstorm takes its holder to half
+            let sitrus_threshold =
+                defender_active.hp - defender_active.maxhp / 2 - later_self_cost - sandstorm;
             let eats_sitrus = hit_count == 1
                 && defender_active.item == Items::SITRUSBERRY
                 && sitrus_threshold > 0
@@ -3463,7 +3466,6 @@ fn hit_with_damage_times(
             if later_self_cost > 0 && hit_count == 1 {
                 thresholds.push(defender_active.hp - later_self_cost);
             }
-            let sandstorm = sandstorm_damage_this_turn(state, defender_active);
             if sandstorm > 0 && hit_count == 1 {
                 thresholds.push(defender_active.hp - sandstorm);
             }

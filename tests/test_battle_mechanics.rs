@@ -25908,6 +25908,44 @@ fn test_red_card_drags_the_attacker_out() {
 }
 
 #[test]
+fn test_sitrus_berry_branches_on_the_rolls_that_sandstorm_then_takes_to_half_hp() {
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SAND;
+    state.weather.turns_remaining = 5;
+    state.side_one.get_active().ability = Abilities::OVERCOAT;
+    state.side_two.get_active().item = Items::SITRUSBERRY;
+    state.side_two.get_active().maxhp = 200;
+    state.side_two.get_active().hp = 157;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let ate = |branch: &StateInstructions| {
+        branch.instruction_list.iter().any(|i| {
+            matches!(
+                i,
+                Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: SideReference::SideTwo,
+                    ..
+                })
+            )
+        })
+    };
+    assert!(vec_of_instructions.iter().any(|b| ate(b)));
+    assert!(vec_of_instructions.iter().any(|b| !ate(b)));
+}
+
+#[test]
 fn test_sitrus_berry_branches_on_the_rolls_that_reach_half_hp() {
     let mut state = State::default();
     state.side_two.get_active().item = Items::SITRUSBERRY;
