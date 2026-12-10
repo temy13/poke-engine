@@ -25125,3 +25125,28 @@ fn test_stuff_cheeks_fails_without_a_berry() {
     state.side_one.get_active().hp = 100;
     assert_single_outcome(&mut state, Choices::STUFFCHEEKS, Choices::SPLASH, vec![]);
 }
+
+#[test]
+#[cfg(any(
+    feature = "gen7",
+    feature = "gen8",
+    feature = "gen9",
+    feature = "champions"
+))]
+fn test_prankster_protect_and_spikes_work_against_a_dark_type() {
+    for (move_name, applied) in [(Choices::PROTECT, "PROTECT"), (Choices::SPIKES, "Spikes")] {
+        let mut state = State::default();
+        state.side_one.get_active().ability = Abilities::PRANKSTER;
+        state.side_two.get_active().types.0 = PokemonType::DARK;
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            move_name,
+            Choices::SPLASH,
+        );
+        let worked = vec_of_instructions[0]
+            .instruction_list
+            .iter()
+            .any(|instruction| format!("{:?}", instruction).contains(applied));
+        assert!(worked, "{:?}", vec_of_instructions);
+    }
+}

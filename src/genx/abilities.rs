@@ -1976,6 +1976,52 @@ pub fn ability_on_switch_in(
     }
 }
 
+/// Whether a move aims at the opposing Pokemon itself, which a Dark type is immune to when
+/// Prankster boosts it. Moves on a side or the whole field are not, though several of them carry
+/// `MoveTarget::Opponent` in the move data.
+fn targets_the_opposing_pokemon(choice: &Choice) -> bool {
+    choice.target == MoveTarget::Opponent
+        && !matches!(
+            choice.move_id,
+            Choices::PROTECT
+                | Choices::DETECT
+                | Choices::KINGSSHIELD
+                | Choices::SPIKYSHIELD
+                | Choices::BANEFULBUNKER
+                | Choices::ENDURE
+                | Choices::REST
+                | Choices::FOLLOWME
+                | Choices::RAGEPOWDER
+                | Choices::ALLYSWITCH
+                | Choices::HELPINGHAND
+                | Choices::DRAGONCHEER
+                | Choices::QUICKGUARD
+                | Choices::WIDEGUARD
+                | Choices::SPIKES
+                | Choices::STEALTHROCK
+                | Choices::STICKYWEB
+                | Choices::TOXICSPIKES
+                | Choices::SANDSTORM
+                | Choices::SNOWSCAPE
+                | Choices::RAINDANCE
+                | Choices::SUNNYDAY
+                | Choices::CHILLYRECEPTION
+                | Choices::ELECTRICTERRAIN
+                | Choices::GRASSYTERRAIN
+                | Choices::MISTYTERRAIN
+                | Choices::PSYCHICTERRAIN
+                | Choices::TRICKROOM
+                | Choices::MAGICROOM
+                | Choices::WONDERROOM
+                | Choices::GRAVITY
+                | Choices::HAZE
+                | Choices::PERISHSONG
+                | Choices::FAIRYLOCK
+                | Choices::COURTCHANGE
+                | Choices::TEATIME
+        )
+}
+
 pub fn ability_modify_attack_being_used(
     state: &State,
     attacker_choice: &mut Choice,
@@ -1996,6 +2042,7 @@ pub fn ability_modify_attack_being_used(
         ))]
         Abilities::PRANKSTER => {
             if attacker_choice.category == MoveCategory::Status
+                && targets_the_opposing_pokemon(attacker_choice)
                 && defending_side
                     .get_active_immutable()
                     .has_type(&PokemonType::DARK)
