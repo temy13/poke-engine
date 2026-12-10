@@ -24744,6 +24744,42 @@ fn test_a_trapping_move_does_not_trap_through_a_substitute() {
 }
 
 #[test]
+fn test_synchronize_passes_on_a_status_magic_bounce_sent_back() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::SYNCHRONIZE;
+    state.side_two.get_active().ability = Abilities::MAGICBOUNCE;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TOXIC,
+        Choices::SPLASH,
+    );
+    let poisoned = |b: &StateInstructions, side: SideReference| {
+        b.instruction_list.iter().any(|i| {
+            matches!(i, Instruction::ChangeStatus(ChangeStatusInstruction {
+                side_ref,
+                new_status: PokemonStatus::TOXIC,
+                ..
+            }) if *side_ref == side)
+        })
+    };
+    for branch in vec_of_instructions
+        .iter()
+        .filter(|b| !b.instruction_list.is_empty())
+    {
+        assert!(
+            poisoned(branch, SideReference::SideOne),
+            "{:?}",
+            branch.instruction_list
+        );
+        assert!(
+            poisoned(branch, SideReference::SideTwo),
+            "{:?}",
+            branch.instruction_list
+        );
+    }
+}
+
+#[test]
 fn test_non_ghost_curse_is_not_blocked_by_good_as_gold() {
     let mut state = State::default();
     state.side_two.get_active().ability = Abilities::GOODASGOLD;

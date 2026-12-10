@@ -1082,12 +1082,12 @@ fn get_instructions_from_status_effects(
     };
     incoming_instructions.instruction_list.push(instruction);
 
-    let synchronizes = target_side_ref != *attacking_side_reference
-        && state
-            .get_side_immutable(&target_side_ref)
-            .get_active_immutable()
-            .status
-            == status.status
+    // a status the holder did not give itself: a Magic Bounce or Static sends it to the holder too
+    let synchronizes = state
+        .get_side_immutable(&target_side_ref)
+        .get_active_immutable()
+        .status
+        == status.status
         && state
             .get_side_immutable(&target_side_ref)
             .get_active_immutable()
