@@ -125,6 +125,8 @@ impl PokemonName {
             PokemonName::TATSUGIRISTRETCHYMEGA => (68, 65, 90, 135, 125, 92),
             PokemonName::ZERAORAMEGA => (88, 157, 75, 147, 80, 153),
             PokemonName::ZYGARDEMEGA => (216, 70, 91, 216, 85, 100),
+            PokemonName::AEGISLASH => (60, 50, 140, 50, 140, 60),
+            PokemonName::AEGISLASHBLADE => (60, 140, 50, 140, 50, 60),
             _ => panic!("Base stats not implemented for {}", self),
         }
     }

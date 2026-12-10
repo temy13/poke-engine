@@ -195,8 +195,15 @@ pub const SIDE_CONDITION_DURATION: i8 = 5;
 pub const TAILWIND_DURATION: i8 = 4;
 pub const LIGHT_CLAY_SCREEN_DURATION: i8 = 8;
 
-const PROTECT_VOLATILES: [PokemonVolatileStatus; 6] = [
+#[cfg(any(feature = "gen6", feature = "gen7"))]
+const KINGS_SHIELD_ATTACK_DROP: i8 = -2;
+
+#[cfg(not(any(feature = "gen6", feature = "gen7")))]
+const KINGS_SHIELD_ATTACK_DROP: i8 = -1;
+
+const PROTECT_VOLATILES: [PokemonVolatileStatus; 7] = [
     PokemonVolatileStatus::PROTECT,
+    PokemonVolatileStatus::KINGSSHIELD,
     PokemonVolatileStatus::BANEFULBUNKER,
     PokemonVolatileStatus::BURNINGBULWARK,
     PokemonVolatileStatus::SPIKYSHIELD,
@@ -1832,7 +1839,10 @@ fn before_move(
             .contains(&PokemonVolatileStatus::BURNINGBULWARK)
         || defending_side
             .volatile_statuses
-            .contains(&PokemonVolatileStatus::SILKTRAP))
+            .contains(&PokemonVolatileStatus::SILKTRAP)
+        || defending_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::KINGSSHIELD))
         && choice.flags.protect
     {
         choice.remove_effects_for_protect();
@@ -1866,6 +1876,22 @@ fn before_move(
             choice.status = Some(Status {
                 target: MoveTarget::User,
                 status: PokemonStatus::BURN,
+            })
+        } else if defending_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::KINGSSHIELD)
+            && choice.flags.contact
+        {
+            choice.boost = Some(Boost {
+                target: MoveTarget::User,
+                boosts: StatBoosts {
+                    attack: KINGS_SHIELD_ATTACK_DROP,
+                    defense: 0,
+                    special_attack: 0,
+                    special_defense: 0,
+                    speed: 0,
+                    accuracy: 0,
+                },
             })
         } else if defending_side
             .volatile_statuses
@@ -3662,6 +3688,7 @@ fn add_end_of_turn_instructions(
 
         let possible_statuses = [
             PokemonVolatileStatus::PROTECT,
+            PokemonVolatileStatus::KINGSSHIELD,
             PokemonVolatileStatus::BANEFULBUNKER,
             PokemonVolatileStatus::BURNINGBULWARK,
             PokemonVolatileStatus::SPIKYSHIELD,

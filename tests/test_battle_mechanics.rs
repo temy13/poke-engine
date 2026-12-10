@@ -15515,6 +15515,99 @@ fn test_auraguard_halves_damage_from_contact_moves_only() {
 }
 
 #[test]
+fn test_kings_shield_blocks_a_contact_move_and_lowers_the_attackers_attack() {
+    let mut state = State::default();
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::KINGSSHIELD,
+    );
+
+    let drop = if cfg!(any(feature = "gen6", feature = "gen7")) {
+        -2
+    } else {
+        -1
+    };
+    for instructions in vec_of_instructions.iter() {
+        assert!(!instructions.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                ..
+            })
+        )));
+        assert!(instructions
+            .instruction_list
+            .contains(&Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideOne,
+                stat: PokemonBoostableStat::Attack,
+                amount: drop,
+            })));
+    }
+}
+
+#[test]
+fn test_aegislash_attacks_in_blade_forme() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::AEGISLASH;
+    state.side_one.get_active().ability = Abilities::STANCECHANGE;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::FormeChange(FormeChangeInstruction {
+            side_ref: SideReference::SideOne,
+            name_change: PokemonName::AEGISLASHBLADE as i16 - PokemonName::AEGISLASH as i16,
+        })));
+}
+
+#[test]
+fn test_aegislash_returns_to_shield_forme_for_kings_shield() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::AEGISLASHBLADE;
+    state.side_one.get_active().ability = Abilities::STANCECHANGE;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::KINGSSHIELD,
+        Choices::SPLASH,
+    );
+
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::FormeChange(FormeChangeInstruction {
+            side_ref: SideReference::SideOne,
+            name_change: PokemonName::AEGISLASH as i16 - PokemonName::AEGISLASHBLADE as i16,
+        })));
+}
+
+#[test]
+fn test_aegislash_returns_to_shield_forme_on_switching_out() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::AEGISLASHBLADE;
+    state.side_one.get_active().ability = Abilities::STANCECHANGE;
+
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::None,
+        false,
+    );
+
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::FormeChange(FormeChangeInstruction {
+            side_ref: SideReference::SideOne,
+            name_change: PokemonName::AEGISLASH as i16 - PokemonName::AEGISLASHBLADE as i16,
+        })));
+}
+
+#[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::MIMIKYU;

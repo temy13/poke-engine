@@ -631,6 +631,28 @@ pub fn ability_before_move(
         _ => {}
     }
     match active_pkmn.ability {
+        // Aegislash attacks in Blade Forme and goes back to Shield Forme for King's Shield
+        Abilities::STANCECHANGE => {
+            let new_forme = match active_pkmn.id {
+                PokemonName::AEGISLASH if choice.category != MoveCategory::Status => {
+                    PokemonName::AEGISLASHBLADE
+                }
+                PokemonName::AEGISLASHBLADE if choice.move_id == Choices::KINGSSHIELD => {
+                    PokemonName::AEGISLASH
+                }
+                _ => active_pkmn.id,
+            };
+            if new_forme != active_pkmn.id {
+                instructions.instruction_list.push(Instruction::FormeChange(
+                    FormeChangeInstruction {
+                        side_ref: *side_ref,
+                        name_change: new_forme as i16 - active_pkmn.id as i16,
+                    },
+                ));
+                active_pkmn.id = new_forme;
+                active_pkmn.recalculate_stats(side_ref, instructions);
+            }
+        }
         Abilities::GULPMISSILE => {
             if active_pkmn.id == PokemonName::CRAMORANT
                 && (choice.move_id == Choices::SURF || choice.move_id == Choices::DIVE)
@@ -1088,6 +1110,18 @@ pub fn ability_on_switch_out(
                     },
                 ));
                 active_pkmn.id = PokemonName::CRAMORANT;
+            }
+        }
+        Abilities::STANCECHANGE => {
+            if active_pkmn.id == PokemonName::AEGISLASHBLADE {
+                instructions.instruction_list.push(Instruction::FormeChange(
+                    FormeChangeInstruction {
+                        side_ref: *side_ref,
+                        name_change: PokemonName::AEGISLASH as i16 - active_pkmn.id as i16,
+                    },
+                ));
+                active_pkmn.id = PokemonName::AEGISLASH;
+                active_pkmn.recalculate_stats(side_ref, instructions);
             }
         }
         Abilities::ZEROTOHERO => {
