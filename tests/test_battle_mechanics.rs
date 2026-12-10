@@ -27584,3 +27584,30 @@ fn test_skill_swap_fails_against_wonder_guard() {
     after.apply_instructions(&vec_of_instructions[0].instruction_list);
     assert_eq!(Abilities::WONDERGUARD, after.side_one.get_active().ability);
 }
+
+#[test]
+fn test_spicy_spray_does_not_burn_a_pokemon_using_a_status_move_on_it() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::SPICYSPRAY;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::TAUNT,
+    );
+    let mut after = state.clone();
+    after.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(PokemonStatus::NONE, after.side_two.get_active().status);
+}
+
+#[test]
+fn test_effect_spore_does_not_reach_a_grass_type() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::EFFECTSPORE;
+    state.side_two.get_active().types.0 = PokemonType::GRASS;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::TACKLE,
+    );
+    assert_eq!(1, vec_of_instructions.len());
+}

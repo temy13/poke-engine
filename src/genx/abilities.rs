@@ -2824,7 +2824,11 @@ pub fn ability_modify_attack_against(
             }
         }
         Abilities::EFFECTSPORE => {
-            if attacker_choice.flags.contact {
+            // spores do not reach a Pokemon immune to powder
+            let powder_immune = cfg!(not(any(feature = "gen4", feature = "gen5")))
+                && (attacking_pkmn.has_type(&PokemonType::GRASS)
+                    || attacking_pkmn.ability == Abilities::OVERCOAT);
+            if attacker_choice.flags.contact && !powder_immune {
                 attacker_choice.add_or_create_secondaries(Secondary {
                     chance: 9.0,
                     target: MoveTarget::User,
@@ -2851,7 +2855,7 @@ pub fn ability_modify_attack_against(
                 });
             }
         }
-        Abilities::SPICYSPRAY => {
+        Abilities::SPICYSPRAY if attacker_choice.category != MoveCategory::Status => {
             attacker_choice.add_or_create_secondaries(Secondary {
                 chance: 100.0,
                 target: MoveTarget::User,
