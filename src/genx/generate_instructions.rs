@@ -3130,9 +3130,19 @@ fn hit_with_damage(
         let mut per_hit_choice;
         let hit_choice = if hit_count > 1 && choice.secondaries.is_some() {
             per_hit_choice = choice.clone();
+            // an item used up on the first hit (Weakness Policy, Kee Berry) boosts only once
+            let item_used_up = per_hit_choice
+                .secondaries
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|s| s.effect == Effect::RemoveItem && s.target == MoveTarget::Opponent);
             for secondary in per_hit_choice.secondaries.as_mut().unwrap().iter_mut() {
                 // a stat change every hit makes (Weak Armor's) adds up
                 if let (100.0, Effect::Boost(boosts)) = (secondary.chance, &mut secondary.effect) {
+                    if item_used_up && secondary.target == MoveTarget::Opponent {
+                        continue;
+                    }
                     for stage in [
                         &mut boosts.attack,
                         &mut boosts.defense,

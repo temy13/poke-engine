@@ -25320,6 +25320,36 @@ fn test_weakness_policy_is_kept_by_a_fainted_holder() {
 }
 
 #[test]
+fn test_weakness_policy_boosts_once_against_a_two_hit_move() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PARENTALBOND;
+    state.side_two.get_active().item = Items::WEAKNESSPOLICY;
+    state.side_two.get_active().types.0 = PokemonType::GRASS;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::EMBER,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        let attack: i8 = branch
+            .instruction_list
+            .iter()
+            .filter_map(|i| match i {
+                Instruction::Boost(BoostInstruction {
+                    side_ref: SideReference::SideTwo,
+                    stat: PokemonBoostableStat::Attack,
+                    amount,
+                }) => Some(*amount),
+                _ => None,
+            })
+            .sum();
+        assert_eq!(2, attack, "{:?}", branch.instruction_list);
+    }
+}
+
+#[test]
 fn test_magic_bounce_sends_roar_back_at_its_user() {
     let mut state = State::default();
     state.side_two.get_active().ability = Abilities::MAGICBOUNCE;
