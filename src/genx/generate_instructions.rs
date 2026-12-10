@@ -3097,8 +3097,20 @@ fn hit_with_damage_times(
             incoming_instructions.update_percentage(1.0 - crit_rate);
             regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
 
-            // a Sitrus Berry is eaten only by the rolls that take its holder to half HP
-            let sitrus_threshold = defender_active.hp - defender_active.maxhp / 2;
+            // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
+            // the HP it pays for a Substitute after this hit
+            let later_substitute_cost = if choice.first_move
+                && defender_choice.move_id == Choices::SUBSTITUTE
+                && !defender_side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::SUBSTITUTE)
+            {
+                defender_active.maxhp / 4
+            } else {
+                0
+            };
+            let sitrus_threshold =
+                defender_active.hp - defender_active.maxhp / 2 - later_substitute_cost;
             let eats_sitrus = hit_count == 1
                 && defender_active.item == Items::SITRUSBERRY
                 && sitrus_threshold > 0
@@ -5982,7 +5994,10 @@ mod tests {
     #[test]
     fn test_each_hit_rolls_its_own_damage_for_the_knock_out_chance() {
         // only the top roll on both hits reaches 200
-        assert_eq!(1.0 / 256.0, independent_kill_chance(100, 200, 2, false, None));
+        assert_eq!(
+            1.0 / 256.0,
+            independent_kill_chance(100, 200, 2, false, None)
+        );
     }
 
     #[test]

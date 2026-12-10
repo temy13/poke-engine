@@ -25522,6 +25522,48 @@ fn test_sitrus_berry_branches_on_the_rolls_that_reach_half_hp() {
 }
 
 #[test]
+fn test_sitrus_berry_branches_on_the_rolls_that_its_later_substitute_takes_to_half_hp() {
+    // Tackle's rolls straddle 50: the higher ones leave too little HP above half to pay for the
+    // Substitute without reaching half
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_two.get_active().item = Items::SITRUSBERRY;
+    state.side_two.get_active().hp = 200;
+    state.side_two.get_active().maxhp = 200;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SUBSTITUTE);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let ate = |branch: &StateInstructions| {
+        branch.instruction_list.iter().any(|i| {
+            matches!(
+                i,
+                Instruction::ChangeItem(ChangeItemInstruction {
+                    side_ref: SideReference::SideTwo,
+                    ..
+                })
+            )
+        })
+    };
+    let eaten: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| ate(b))
+        .map(|b| b.percentage)
+        .sum();
+    assert!(eaten > 20.0 && eaten < 90.0, "{}", eaten);
+}
+
+#[test]
 fn test_sheer_force_skips_life_orb_recoil_on_a_move_with_added_effects() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::SHEERFORCE;
