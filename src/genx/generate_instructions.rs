@@ -4416,15 +4416,30 @@ pub fn generate_instructions_from_move_pair(
     modify_choice_priority(&state, &SideReference::SideOne, &mut side_one_choice);
     modify_choice_priority(&state, &SideReference::SideTwo, &mut side_two_choice);
 
-    // reverse instructions because mega-evolving might've added some
-    state.reverse_instructions(&incoming_instructions.instruction_list);
+    // From gen 7 a Pokemon that mega evolves moves at its mega Speed this turn, so the order is
+    // taken before the mega evolution is reversed. moves_first can add instructions it has not
+    // applied (Custap Berry), so only those applied before it are reversed.
+    let side_moves_first = if (s1_mega || s2_mega) && !cfg!(feature = "gen6") {
+        let applied = incoming_instructions.instruction_list.clone();
+        let side_moves_first = moves_first(
+            &state,
+            &side_one_choice,
+            &side_two_choice,
+            &mut incoming_instructions,
+        );
+        state.reverse_instructions(&applied);
+        side_moves_first
+    } else {
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        moves_first(
+            &state,
+            &side_one_choice,
+            &side_two_choice,
+            &mut incoming_instructions,
+        )
+    };
 
-    match moves_first(
-        &state,
-        &side_one_choice,
-        &side_two_choice,
-        &mut incoming_instructions,
-    ) {
+    match side_moves_first {
         SideMovesFirst::SideOne => {
             handle_both_moves(
                 state,

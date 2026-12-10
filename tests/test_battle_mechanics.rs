@@ -8419,6 +8419,40 @@ fn test_mega_evolve_options_side_two() {
 }
 
 #[test]
+#[cfg(any(feature = "gen7", feature = "gen8", feature = "champions"))]
+fn test_a_pokemon_that_mega_evolves_moves_at_its_mega_speed_that_turn() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::GARCHOMP;
+    state.side_one.get_active().item = Items::GARCHOMPITEZ;
+    state.side_one.get_active().speed = 1;
+    state.side_two.get_active().speed = 150;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::MoveMega(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        false,
+    );
+
+    let first_damage = vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .find_map(|i| match i {
+            Instruction::Damage(DamageInstruction { side_ref, .. }) => Some(*side_ref),
+            _ => None,
+        });
+    assert_eq!(Some(SideReference::SideTwo), first_damage);
+}
+
+#[test]
 #[cfg(feature = "terastallization")]
 fn test_terastallization_side_two() {
     let mut state = State::default();
