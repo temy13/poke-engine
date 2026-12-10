@@ -25913,6 +25913,45 @@ fn test_triple_axel_rolls_accuracy_for_each_hit() {
 }
 
 #[test]
+fn test_triple_axel_hits_rise_so_disguise_absorbs_the_weakest() {
+    let mut state = State::default();
+    state.side_two.get_active().id = PokemonName::MIMIKYU;
+    state.side_two.get_active().ability = Abilities::DISGUISE;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TRIPLEAXEL,
+        Choices::SPLASH,
+    );
+    let three_hits = vec_of_instructions
+        .iter()
+        .find(|b| {
+            b.instruction_list
+                .iter()
+                .filter(|i| matches!(i, Instruction::Damage(_)))
+                .count()
+                == 3
+        })
+        .expect("a branch where all three hit");
+    let dealt: Vec<i16> = three_hits
+        .instruction_list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Damage(d) => Some(d.damage_amount),
+            _ => None,
+        })
+        .collect();
+    // the Disguise cost (1/8 of 500), then the 40 and 60 power hits
+    assert_eq!(62, dealt[0]);
+    assert!(
+        (dealt[2] as f32 / dealt[1] as f32 - 1.5).abs() < 0.1,
+        "{:?}",
+        dealt
+    );
+}
+
+#[test]
 fn test_parental_bond_second_hit_knocks_out_through_a_focus_sash() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::PARENTALBOND;

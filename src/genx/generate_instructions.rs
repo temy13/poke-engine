@@ -5189,7 +5189,15 @@ fn run_move(
         .hp;
     let defense_change = defense_change_per_hit(state, choice, &attacking_side);
     let mut hit_sub = false;
+    let rising_power = choice.multi_hit() == MultiHitMove::TripleAxel;
     for hit in 0..hit_count {
+        // Triple Axel's hits rise 20, 40, 60: `damage_amount` is their average over `hit_count`
+        // hits, which Disguise's absorbing the first one would get wrong
+        let damage_amount = if rising_power {
+            (damage_amount as f32 * 2.0 * (hit as f32 + 1.0) / (hit_count as f32 + 1.0)) as i16
+        } else {
+            damage_amount
+        };
         let hit_damage = damage_of_hit(damage_amount, hit, split_parental_bond, defense_change);
         if does_damage {
             if disguise_absorbs_hit(state, choice, &attacking_side, &mut instructions) {
