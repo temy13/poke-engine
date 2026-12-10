@@ -2896,6 +2896,20 @@ pub fn ability_modify_attack_against(
                 })
             }
         }
+        Abilities::CURSEDBODY => {
+            if attacker_choice.category != MoveCategory::Status
+                && !matches!(
+                    attacker_choice.move_id,
+                    Choices::STRUGGLE | Choices::FUTURESIGHT | Choices::DOOMDESIRE
+                )
+            {
+                attacker_choice.add_or_create_secondaries(Secondary {
+                    chance: 30.0,
+                    target: MoveTarget::User,
+                    effect: Effect::VolatileStatus(PokemonVolatileStatus::DISABLE),
+                })
+            }
+        }
         Abilities::WONDERSKIN => {
             if attacker_choice.category == MoveCategory::Status && attacker_choice.accuracy > 50.0 {
                 attacker_choice.accuracy = 50.0;

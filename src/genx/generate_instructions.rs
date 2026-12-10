@@ -25,6 +25,7 @@ use crate::instruction::{
 use crate::instruction::{ChangeAbilityInstruction, ToggleTerastallizedInstruction};
 use crate::instruction::{DecrementFutureSightInstruction, FormeChangeInstruction};
 use crate::instruction::{DecrementPPInstruction, SetLastUsedMoveInstruction};
+use crate::instruction::{DisableMoveInstruction, EnableMoveInstruction};
 
 use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
@@ -739,6 +740,82 @@ fn generate_instructions_from_side_conditions(
     }
 }
 
+/// Disable takes away the move its target used last, for 4 or 5 end-of-turn steps (Showdown's
+/// duration). It fails on a target that has not moved, whose move has no PP, or that is disabled.
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn apply_disable(
+    state: &mut State,
+    side_ref: &SideReference,
+    shorter: bool,
+    instructions: &mut StateInstructions,
+) {
+    let side = state.get_side(side_ref);
+    if side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::DISABLE)
+    {
+        return;
+    }
+    let LastUsedMove::Move(move_index) = side.last_used_move else {
+        return;
+    };
+    if side.get_active_immutable().moves[&move_index].pp <= 0 {
+        return;
+    }
+    let duration = if shorter { 4 } else { 5 };
+    side.volatile_statuses
+        .insert(PokemonVolatileStatus::DISABLE);
+    side.volatile_status_durations.disable = duration;
+    instructions
+        .instruction_list
+        .push(Instruction::ApplyVolatileStatus(
+            ApplyVolatileStatusInstruction {
+                side_ref: *side_ref,
+                volatile_status: PokemonVolatileStatus::DISABLE,
+            },
+        ));
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeVolatileStatusDuration(
+            ChangeVolatileStatusDurationInstruction {
+                side_ref: *side_ref,
+                volatile_status: PokemonVolatileStatus::DISABLE,
+                amount: duration,
+            },
+        ));
+    let disabled_move = &mut side.get_active().moves[&move_index];
+    if !disabled_move.disabled {
+        disabled_move.disabled = true;
+        instructions
+            .instruction_list
+            .push(Instruction::DisableMove(DisableMoveInstruction {
+                side_ref: *side_ref,
+                move_index,
+            }));
+    }
+}
+
+/// The move Disable took: the last one used if it is disabled (a Choice item may have disabled the
+/// others), else the only disabled one
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn disabled_move_index(side: &Side) -> Option<PokemonMoveIndex> {
+    let active = side.get_active_immutable();
+    if let LastUsedMove::Move(move_index) = side.last_used_move {
+        if active.moves[&move_index].disabled {
+            return Some(move_index);
+        }
+    }
+    [
+        PokemonMoveIndex::M0,
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ]
+    .iter()
+    .copied()
+    .find(|move_index| active.moves[move_index].disabled)
+}
+
 fn get_instructions_from_volatile_statuses(
     state: &mut State,
     attacker_choice: &Choice,
@@ -750,6 +827,15 @@ fn get_instructions_from_volatile_statuses(
     match volatile_status.target {
         MoveTarget::Opponent => target_side = attacking_side_reference.get_other_side(),
         MoveTarget::User => target_side = *attacking_side_reference,
+    }
+
+    #[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+    if volatile_status.volatile_status == PokemonVolatileStatus::DISABLE {
+        // Cursed Body (aimed at the attacker mid-move) or a Disable before its target moves lasts a
+        // turn less
+        let shorter = volatile_status.target == MoveTarget::User || attacker_choice.first_move;
+        apply_disable(state, &target_side, shorter, incoming_instructions);
+        return;
     }
 
     if volatile_status.volatile_status == PokemonVolatileStatus::YAWN
@@ -2534,6 +2620,18 @@ pub fn generate_instructions_from_move(
         }
     }
 
+    // a move Disable took this turn, before its user moved, fails
+    let attacker_side = state.get_side_immutable(&attacking_side);
+    if attacker_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::DISABLE)
+        && attacker_side.get_active_immutable().moves[&choice.move_index].disabled
+    {
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        final_instructions.push(incoming_instructions);
+        return;
+    }
+
     before_move(
         state,
         choice,
@@ -4094,6 +4192,45 @@ fn add_end_of_turn_instructions(
                     damage_amount: damage_amount,
                 }));
             active_pkmn.hp -= damage_amount;
+        }
+
+        #[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+        // Disable counts down at the end of each turn and gives its move back when it ends
+        if side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::DISABLE)
+        {
+            incoming_instructions
+                .instruction_list
+                .push(Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: *side_ref,
+                        volatile_status: PokemonVolatileStatus::DISABLE,
+                        amount: -1,
+                    },
+                ));
+            side.volatile_status_durations.disable -= 1;
+            if side.volatile_status_durations.disable <= 0 {
+                side.volatile_statuses
+                    .remove(&PokemonVolatileStatus::DISABLE);
+                incoming_instructions
+                    .instruction_list
+                    .push(Instruction::RemoveVolatileStatus(
+                        RemoveVolatileStatusInstruction {
+                            side_ref: *side_ref,
+                            volatile_status: PokemonVolatileStatus::DISABLE,
+                        },
+                    ));
+                if let Some(move_index) = disabled_move_index(side) {
+                    side.get_active().moves[&move_index].disabled = false;
+                    incoming_instructions
+                        .instruction_list
+                        .push(Instruction::EnableMove(EnableMoveInstruction {
+                            side_ref: *side_ref,
+                            move_index,
+                        }));
+                }
+            }
         }
 
         let possible_statuses = [

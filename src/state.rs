@@ -791,6 +791,7 @@ pub struct VolatileStatusDurations {
     pub slowstart: i8,
     pub taunt: i8,
     pub yawn: i8,
+    pub disable: i8,
 }
 
 impl Default for VolatileStatusDurations {
@@ -802,6 +803,7 @@ impl Default for VolatileStatusDurations {
             slowstart: 0,
             taunt: 0,
             yawn: 0,
+            disable: 0,
         }
     }
 }
@@ -815,6 +817,7 @@ impl VolatileStatusDurations {
             ("slowstart", self.slowstart),
             ("taunt", self.taunt),
             ("yawn", self.yawn),
+            ("disable", self.disable),
         ];
 
         let mut output = String::new();
@@ -831,8 +834,14 @@ impl VolatileStatusDurations {
 
     pub fn serialize(&self) -> String {
         format!(
-            "{};{};{};{};{};{}",
-            self.confusion, self.encore, self.lockedmove, self.slowstart, self.taunt, self.yawn
+            "{};{};{};{};{};{};{}",
+            self.confusion,
+            self.encore,
+            self.lockedmove,
+            self.slowstart,
+            self.taunt,
+            self.yawn,
+            self.disable
         )
     }
     pub fn deserialize(serialized: &str) -> VolatileStatusDurations {
@@ -844,6 +853,8 @@ impl VolatileStatusDurations {
             slowstart: split[3].parse::<i8>().unwrap(),
             taunt: split[4].parse::<i8>().unwrap(),
             yawn: split[5].parse::<i8>().unwrap(),
+            // a state written before Disable had a duration has none
+            disable: split.get(6).map_or(0, |d| d.parse::<i8>().unwrap()),
         }
     }
 }
@@ -1625,6 +1636,9 @@ impl State {
             }
             PokemonVolatileStatus::SLOWSTART => {
                 side.volatile_status_durations.slowstart += amount;
+            }
+            PokemonVolatileStatus::DISABLE => {
+                side.volatile_status_durations.disable += amount;
             }
             PokemonVolatileStatus::TAUNT => {
                 side.volatile_status_durations.taunt += amount;

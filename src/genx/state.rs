@@ -1460,6 +1460,17 @@ impl State {
                     side.volatile_status_durations.yawn = 0;
                     false
                 }
+                PokemonVolatileStatus::DISABLE => {
+                    instructions.push(Instruction::ChangeVolatileStatusDuration(
+                        ChangeVolatileStatusDurationInstruction {
+                            side_ref: *side_ref,
+                            volatile_status: *pkmn_volatile_status,
+                            amount: -1 * side.volatile_status_durations.disable,
+                        },
+                    ));
+                    side.volatile_status_durations.disable = 0;
+                    false
+                }
                 PokemonVolatileStatus::TAUNT => {
                     instructions.push(Instruction::ChangeVolatileStatusDuration(
                         ChangeVolatileStatusDurationInstruction {
@@ -1556,14 +1567,18 @@ impl State {
     }
 
     pub fn set_last_used_move_flag(&mut self) {
-        // Speed Boost (Mega Blaziken's too) needs to know whether its holder came in this turn
-        let has_speed_boost = [&self.side_one, &self.side_two].iter().any(|s| {
+        // Speed Boost (Mega Blaziken's too) needs to know whether its holder came in this turn, and
+        // Disable and Cursed Body take the last move used
+        let has_last_move_ability = [&self.side_one, &self.side_two].iter().any(|s| {
             s.pokemon.into_iter().any(|pkmn| {
-                pkmn.ability == Abilities::SPEEDBOOST || pkmn.id == PokemonName::BLAZIKEN
+                pkmn.ability == Abilities::SPEEDBOOST
+                    || pkmn.ability == Abilities::CURSEDBODY
+                    || pkmn.id == PokemonName::BLAZIKEN
             })
         });
-        if has_speed_boost
+        if has_last_move_ability
             || self._state_contains_any_move(&[
+                Choices::DISABLE,
                 Choices::ENCORE,
                 Choices::FAKEOUT,
                 Choices::FIRSTIMPRESSION,

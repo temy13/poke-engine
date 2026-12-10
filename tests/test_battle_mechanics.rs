@@ -26058,3 +26058,103 @@ fn test_stomp_always_hits_a_minimized_target() {
     let chance = chance_side_one_hits_first(&vec_of_instructions);
     assert!((chance - 100.0).abs() < 0.01, "{}", chance);
 }
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_cursed_body_disables_the_move_that_hit_it_three_times_in_ten() {
+    let mut state = State::default();
+    state.use_last_used_move = true;
+    state.side_two.get_active().ability = Abilities::CURSEDBODY;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let disabled: Vec<&StateInstructions> = vec_of_instructions
+        .iter()
+        .filter(|i| {
+            i.instruction_list
+                .contains(&Instruction::DisableMove(DisableMoveInstruction {
+                    side_ref: SideReference::SideOne,
+                    move_index: PokemonMoveIndex::M0,
+                }))
+        })
+        .collect();
+    let chance: f32 = disabled.iter().map(|i| i.percentage).sum();
+    assert!((chance - 30.0).abs() < 0.01, "{}", chance);
+    // 4 turns counting this one, so 3 are left after its end
+    let duration: i8 = disabled[0]
+        .instruction_list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::ChangeVolatileStatusDuration(d)
+                if d.volatile_status == PokemonVolatileStatus::DISABLE =>
+            {
+                Some(d.amount)
+            }
+            _ => None,
+        })
+        .sum();
+    assert_eq!(3, duration);
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_disable_before_its_target_moves_stops_that_move_this_turn() {
+    let mut state = State::default();
+    state.use_last_used_move = true;
+    state.side_one.get_active().speed = 150;
+    state.side_two.last_used_move = LastUsedMove::Move(PokemonMoveIndex::M0);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DISABLE,
+        Choices::TACKLE,
+    );
+    for branch in vec_of_instructions.iter() {
+        let disabled =
+            branch
+                .instruction_list
+                .contains(&Instruction::DisableMove(DisableMoveInstruction {
+                    side_ref: SideReference::SideTwo,
+                    move_index: PokemonMoveIndex::M0,
+                }));
+        let side_one_damaged = branch
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::Damage(d) if d.side_ref == SideReference::SideOne));
+        assert_eq!(disabled, !side_one_damaged, "{:?}", branch);
+    }
+}
+
+#[test]
+#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
+fn test_disable_gives_its_move_back_when_it_ends() {
+    let mut state = State::default();
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::DISABLE);
+    state.side_one.volatile_status_durations.disable = 1;
+    state.side_one.get_active().moves[&PokemonMoveIndex::M1].disabled = true;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::EnableMove(EnableMoveInstruction {
+            side_ref: SideReference::SideOne,
+            move_index: PokemonMoveIndex::M1,
+        })));
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::RemoveVolatileStatus(
+            RemoveVolatileStatusInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::DISABLE,
+            }
+        )));
+}
