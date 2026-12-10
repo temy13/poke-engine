@@ -25598,3 +25598,49 @@ fn test_both_orders_of_a_speed_tie_do_the_same_damage() {
     damage.dedup();
     assert_eq!(1, damage.len(), "{:?}", damage);
 }
+
+#[test]
+fn test_snow_cloak_lowers_the_attackers_accuracy_in_snow() {
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SNOW;
+    state.weather.turns_remaining = 5;
+    state.side_two.get_active().ability = Abilities::SNOWCLOAK;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 80.0).abs() < 0.1, "{}", chance);
+}
+
+#[test]
+fn test_mold_breaker_ignores_sand_veil() {
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SAND;
+    state.weather.turns_remaining = 5;
+    state.side_one.get_active().ability = Abilities::MOLDBREAKER;
+    state.side_two.get_active().ability = Abilities::SANDVEIL;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 100.0).abs() < 0.01, "{}", chance);
+}
+
+#[test]
+fn test_no_guard_hits_through_an_accuracy_drop_and_bright_powder() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::NOGUARD;
+    state.side_one.accuracy_boost = -2;
+    state.side_two.get_active().item = Items::BRIGHTPOWDER;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 100.0).abs() < 0.01, "{}", chance);
+}

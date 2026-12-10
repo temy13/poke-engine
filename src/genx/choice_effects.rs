@@ -529,7 +529,7 @@ pub fn modify_choice(
                 .get_active_immutable()
                 .has_type(&PokemonType::POISON)
             {
-                attacker_choice.accuracy = 100.0;
+                attacker_choice.set_always_hits();
             }
         }
         Choices::WEATHERBALL => {
@@ -573,14 +573,14 @@ pub fn modify_choice(
         }
         Choices::BLIZZARD => {
             if state.weather_is_active(&Weather::HAIL) || state.weather_is_active(&Weather::SNOW) {
-                attacker_choice.accuracy = 100.0;
+                attacker_choice.set_always_hits();
             }
         }
         Choices::HURRICANE | Choices::THUNDER => {
             if state.weather_is_active(&Weather::RAIN)
                 || state.weather_is_active(&Weather::HEAVYRAIN)
             {
-                attacker_choice.accuracy = 100.0;
+                attacker_choice.set_always_hits();
             } else if state.weather_is_active(&Weather::SUN)
                 || state.weather_is_active(&Weather::HARSHSUN)
             {

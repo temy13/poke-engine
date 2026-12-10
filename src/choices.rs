@@ -20722,6 +20722,9 @@ pub struct Choice {
 
     pub first_move: bool,
     pub sleep_talk_move: bool,
+    // an effect made this move skip the accuracy check (Showdown's `accuracy: true`): accuracy
+    // stages, Bright Powder and evasion abilities do not apply
+    pub always_hits: bool,
 }
 
 impl fmt::Debug for Choice {
@@ -20731,6 +20734,10 @@ impl fmt::Debug for Choice {
 }
 
 impl Choice {
+    pub fn set_always_hits(&mut self) {
+        self.accuracy = 100.0;
+        self.always_hits = true;
+    }
     pub fn multi_accuracy(&self) -> MultiAccuracyMove {
         match self.move_id {
             Choices::TRIPLEAXEL => MultiAccuracyMove::TripleHit,
@@ -20851,6 +20858,7 @@ impl Default for Choice {
             target: MoveTarget::Opponent,
             first_move: true,
             sleep_talk_move: false,
+            always_hits: false,
         }
     }
 }

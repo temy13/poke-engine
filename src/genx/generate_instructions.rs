@@ -1,7 +1,8 @@
 use super::abilities::{
     ability_after_damage_hit, ability_before_move, ability_end_of_turn, ability_late_end_of_turn,
     ability_modify_attack_against, ability_modify_attack_being_used, ability_on_switch_in,
-    ability_on_switch_out, disguise_absorbs_hit, targets_the_opposing_pokemon, Abilities,
+    ability_on_switch_out, disguise_absorbs_hit, ignores_target_ability,
+    targets_the_opposing_pokemon, Abilities,
 };
 use super::choice_effects::{
     charge_choice_to_volatile, choice_after_damage_hit, choice_before_move, choice_hazard_clear,
@@ -1339,11 +1340,20 @@ fn check_move_hit_or_miss(
 
     Otherwise, update the incoming instructions' percent_hit to reflect the chance of the move hitting
     */
-    let defender_has_bright_powder = state
-        .get_side_immutable(&attacking_side_ref.get_other_side())
-        .get_active_immutable()
-        .item
-        == Items::BRIGHTPOWDER;
+    let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
+    let defender = defending_side.get_active_immutable();
+    let defender_has_bright_powder = defender.item == Items::BRIGHTPOWDER;
+    let defender_evades_in_weather = !ignores_target_ability(
+        attacking_side.get_active_immutable(),
+        choice,
+        &defender.ability,
+    ) && match defender.ability {
+        Abilities::SNOWCLOAK => {
+            state.weather_is_active(&Weather::SNOW) || state.weather_is_active(&Weather::HAIL)
+        }
+        Abilities::SANDVEIL => state.weather_is_active(&Weather::SAND),
+        _ => false,
+    };
     let attacking_side = state.get_side(attacking_side_ref);
     let attacking_pokemon = attacking_side.get_active_immutable();
 
@@ -1357,8 +1367,11 @@ fn check_move_hit_or_miss(
     if defender_has_bright_powder {
         percent_hit *= 0.9;
     }
+    if defender_evades_in_weather {
+        percent_hit *= 3277.0 / 4096.0;
+    }
     // an accuracy of 0 is how an immunity or a failure is written, which still applies
-    if choice.move_id.never_misses() && choice.accuracy > 0.0 {
+    if (choice.move_id.never_misses() || choice.always_hits) && choice.accuracy > 0.0 {
         percent_hit = 1.0;
     }
     if Some((0, 0)) == damage {
@@ -1857,7 +1870,7 @@ fn before_move(
         .volatile_statuses
         .contains(&PokemonVolatileStatus::GLAIVERUSH)
     {
-        choice.accuracy = 100.0;
+        choice.set_always_hits();
     }
 
     ability_before_move(state, choice, attacking_side, incoming_instructions);
