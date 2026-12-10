@@ -15070,6 +15070,177 @@ fn test_flareboost_does_not_boost_physical_moves() {
     assert_eq!(damage(Abilities::FLAREBOOST), damage(Abilities::NONE));
 }
 
+/// Side one Tackles first into a side two with Emergency Exit at `hp` of 100, which Tackles back.
+fn tackle_into_emergency_exit(state: &mut State, hp: i16) -> Vec<StateInstructions> {
+    state.side_one.get_active().speed = 200;
+    state.side_two.get_active().ability = Abilities::EMERGENCYEXIT;
+    state.side_two.get_active().hp = hp;
+    set_moves_on_pkmn_and_call_generate_instructions(state, Choices::TACKLE, Choices::TACKLE)
+}
+
+fn damages_side_one(instructions: &StateInstructions) -> bool {
+    instructions.instruction_list.iter().any(|i| {
+        matches!(
+            i,
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                ..
+            })
+        )
+    })
+}
+
+#[test]
+fn test_emergency_exit_switches_out_below_half_and_loses_its_move() {
+    let mut state = State::default();
+    let vec_of_instructions = tackle_into_emergency_exit(&mut state, 60);
+    for instructions in vec_of_instructions.iter() {
+        assert!(instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideTwoForceSwitch));
+        assert!(!damages_side_one(instructions));
+    }
+
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    let (side_one_options, side_two_options) = state.get_all_options();
+    assert_eq!(vec![MoveChoice::None], side_one_options);
+    assert!(side_two_options
+        .iter()
+        .all(|o| matches!(o, MoveChoice::Switch(_))));
+}
+
+#[test]
+fn test_emergency_exit_does_nothing_when_already_at_half_or_below() {
+    let vec_of_instructions = tackle_into_emergency_exit(&mut State::default(), 50);
+    for instructions in vec_of_instructions.iter() {
+        assert!(!instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideTwoForceSwitch));
+    }
+}
+
+#[test]
+fn test_emergency_exit_does_nothing_when_the_hit_leaves_more_than_half() {
+    let vec_of_instructions = tackle_into_emergency_exit(&mut State::default(), 100);
+    for instructions in vec_of_instructions.iter() {
+        assert!(!instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideTwoForceSwitch));
+        assert!(damages_side_one(instructions));
+    }
+}
+
+#[test]
+fn test_emergency_exit_after_moving_first_keeps_its_move_and_switches() {
+    let mut state = State::default();
+    state.side_two.get_active().speed = 300;
+    let vec_of_instructions = tackle_into_emergency_exit(&mut state, 60);
+    for instructions in vec_of_instructions.iter() {
+        assert!(instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideTwoForceSwitch));
+        assert!(damages_side_one(instructions));
+    }
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    let (side_one_options, _) = state.get_all_options();
+    assert_eq!(vec![MoveChoice::None], side_one_options);
+}
+
+#[test]
+fn test_emergency_exit_on_side_one() {
+    let mut state = State::default();
+    state.side_two.get_active().speed = 200;
+    state.side_one.get_active().ability = Abilities::EMERGENCYEXIT;
+    state.side_one.get_active().hp = 60;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::TACKLE,
+    );
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert!(state.side_one.force_switch);
+    let (side_one_options, side_two_options) = state.get_all_options();
+    assert!(side_one_options
+        .iter()
+        .all(|o| matches!(o, MoveChoice::Switch(_))));
+    assert_eq!(vec![MoveChoice::None], side_two_options);
+}
+
+#[test]
+fn test_emergency_exit_switch_turn_clears_the_flag_and_runs_end_of_turn() {
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SAND;
+    state.weather.turns_remaining = 5;
+    let vec_of_instructions = tackle_into_emergency_exit(&mut state, 60);
+    assert!(!vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::DecrementWeatherTurnsRemaining));
+    state.apply_instructions(&vec_of_instructions[0].instruction_list);
+
+    let switch_turn = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::None,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        false,
+    );
+    for instructions in switch_turn.iter() {
+        assert!(instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideTwoForceSwitch));
+        assert!(instructions
+            .instruction_list
+            .contains(&Instruction::DecrementWeatherTurnsRemaining));
+    }
+}
+
+#[test]
+fn test_emergency_exit_does_nothing_on_the_last_pokemon() {
+    let mut state = State::default();
+    for index in [
+        PokemonIndex::P1,
+        PokemonIndex::P2,
+        PokemonIndex::P3,
+        PokemonIndex::P4,
+        PokemonIndex::P5,
+    ] {
+        state.side_two.pokemon[index].hp = 0;
+    }
+    let vec_of_instructions = tackle_into_emergency_exit(&mut state, 60);
+    for instructions in vec_of_instructions.iter() {
+        assert!(!instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideTwoForceSwitch));
+        assert!(damages_side_one(instructions));
+    }
+}
+
+#[test]
+fn test_emergency_exit_triggers_against_a_uturn_with_nobody_to_switch_to() {
+    let mut state = State::default();
+    for index in [
+        PokemonIndex::P1,
+        PokemonIndex::P2,
+        PokemonIndex::P3,
+        PokemonIndex::P4,
+        PokemonIndex::P5,
+    ] {
+        state.side_one.pokemon[index].hp = 0;
+    }
+    state.side_one.get_active().speed = 200;
+    state.side_two.get_active().ability = Abilities::EMERGENCYEXIT;
+    state.side_two.get_active().hp = 60;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::UTURN,
+        Choices::TACKLE,
+    );
+    for instructions in vec_of_instructions.iter() {
+        assert!(instructions
+            .instruction_list
+            .contains(&Instruction::ToggleSideTwoForceSwitch));
+    }
+}
+
 #[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();

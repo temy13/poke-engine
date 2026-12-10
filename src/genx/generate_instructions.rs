@@ -2196,6 +2196,13 @@ pub fn generate_instructions_from_move(
 
     state.apply_instructions(&incoming_instructions.instruction_list);
 
+    // a side that must switch out before its move (Emergency Exit after the first hit) loses it
+    if !choice.first_move && state.get_side_immutable(&attacking_side).force_switch {
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        final_instructions.push(incoming_instructions);
+        return;
+    }
+
     let side = state.get_side(&attacking_side);
     if side
         .volatile_statuses
@@ -3674,6 +3681,46 @@ fn add_end_of_turn_instructions(
     } // end volatile statuses
 }
 
+/// Emergency Exit and Wimp Out switch their holder out when a hit takes it from above half its HP
+/// to half or below. Against a pivoting move only the attacker switches: the engine holds one
+/// pending switch, though in Champions both would switch.
+fn emergency_exit_after_hit(
+    state: &mut State,
+    side_ref: &SideReference,
+    hp_before_hit: i16,
+    instructions: &mut StateInstructions,
+) {
+    let side = state.get_side(side_ref);
+    let pkmn = side.get_active_immutable();
+    let half = pkmn.maxhp / 2;
+    if !matches!(pkmn.ability, Abilities::EMERGENCYEXIT | Abilities::WIMPOUT)
+        || pkmn.hp == 0
+        || pkmn.hp > half
+        || hp_before_hit <= half
+        || side.force_switch
+        || side.visible_alive_pkmn() <= 1
+    {
+        return;
+    }
+    side.force_switch = true;
+    instructions.instruction_list.push(match side_ref {
+        SideReference::SideOne => Instruction::ToggleSideOneForceSwitch,
+        SideReference::SideTwo => Instruction::ToggleSideTwoForceSwitch,
+    });
+
+    // the attacker has already moved, so it has no move to make after the switch
+    let attacker_side = state.get_side(&side_ref.get_other_side());
+    let saved_move = SetSecondMoveSwitchOutMoveInstruction {
+        new_choice: Choices::NONE,
+        previous_choice: attacker_side.switch_out_move_second_saved_move,
+    };
+    attacker_side.switch_out_move_second_saved_move = Choices::NONE;
+    instructions.instruction_list.push(match side_ref {
+        SideReference::SideOne => Instruction::SetSideTwoMoveSecondSwitchOutMove(saved_move),
+        SideReference::SideTwo => Instruction::SetSideOneMoveSecondSwitchOutMove(saved_move),
+    });
+}
+
 fn run_move(
     state: &mut State,
     attacking_side: SideReference,
@@ -3685,6 +3732,10 @@ fn run_move(
     defender_choice: &Choice,
     final_instructions: &mut Vec<StateInstructions>,
 ) {
+    let defender_hp_before_move = state
+        .get_side_immutable(&attacking_side.get_other_side())
+        .get_active_immutable()
+        .hp;
     let mut hit_sub = false;
     for _ in 0..hit_count {
         if does_damage {
@@ -3745,6 +3796,20 @@ fn run_move(
     {
         get_instructions_from_drag(state, &attacking_side, instructions, final_instructions);
         return;
+    }
+
+    let attacker_pivots = choice.flags.pivot
+        && state
+            .get_side_immutable(&attacking_side)
+            .visible_alive_pkmn()
+            > 1;
+    if !attacker_pivots {
+        emergency_exit_after_hit(
+            state,
+            &attacking_side.get_other_side(),
+            defender_hp_before_move,
+            &mut instructions,
+        );
     }
 
     // Only entered if the move causes a switch-out
