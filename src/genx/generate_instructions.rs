@@ -3461,6 +3461,10 @@ fn hit_with_damage_times(
             if later_self_cost > 0 && hit_count == 1 {
                 thresholds.push(defender_active.hp - later_self_cost);
             }
+            let sandstorm = sandstorm_damage_this_turn(state, defender_active);
+            if sandstorm > 0 && hit_count == 1 {
+                thresholds.push(defender_active.hp - sandstorm);
+            }
             if let Some((numerator, denominator)) = returned {
                 if hit_count == 1 && choice.first_move && !attacker_survives_anyway {
                     // the least damage that knocks the attacker out: the returned damage and the
@@ -3566,6 +3570,30 @@ fn defense_change_per_hit(
         return None;
     }
     Some((defender.defense, defender_side.defense_boost, step))
+}
+
+fn takes_sandstorm_damage(pkmn: &Pokemon) -> bool {
+    !(matches!(
+        pkmn.ability,
+        Abilities::MAGICGUARD
+            | Abilities::OVERCOAT
+            | Abilities::SANDRUSH
+            | Abilities::SANDVEIL
+            | Abilities::SANDFORCE
+    ) || pkmn.has_type(&PokemonType::GROUND)
+        || pkmn.has_type(&PokemonType::STEEL)
+        || pkmn.has_type(&PokemonType::ROCK))
+}
+
+/// The sandstorm damage the target takes at the end of this turn: a hit that leaves no more HP
+/// than this knocks it out by the turn's end
+fn sandstorm_damage_this_turn(state: &State, pkmn: &Pokemon) -> i16 {
+    let ends_now = state.weather.turns_remaining == 1;
+    if state.weather_is_active(&Weather::SAND) && !ends_now && takes_sandstorm_damage(pkmn) {
+        (pkmn.maxhp as f32 * 0.0625) as i16
+    } else {
+        0
+    }
 }
 
 /// Whether Multiscale or Shadow Shield halved the move's damage because its holder was at full HP:
@@ -4400,16 +4428,7 @@ fn add_end_of_turn_instructions(
                 .push(hail_damage_instruction);
         } else if state.weather_is_active(&Weather::SAND) {
             let active_pkmn = state.get_side(side_ref).get_active();
-            if active_pkmn.hp == 0
-                || active_pkmn.ability == Abilities::MAGICGUARD
-                || active_pkmn.ability == Abilities::OVERCOAT
-                || active_pkmn.ability == Abilities::SANDRUSH
-                || active_pkmn.ability == Abilities::SANDVEIL
-                || active_pkmn.ability == Abilities::SANDFORCE
-                || active_pkmn.has_type(&PokemonType::GROUND)
-                || active_pkmn.has_type(&PokemonType::STEEL)
-                || active_pkmn.has_type(&PokemonType::ROCK)
-            {
+            if active_pkmn.hp == 0 || !takes_sandstorm_damage(active_pkmn) {
                 continue;
             }
             let damage_amount =

@@ -27559,6 +27559,47 @@ fn test_counter_knocks_out_on_the_rolls_whose_recoil_and_return_together_are_eno
 }
 
 #[test]
+fn test_damage_rolls_split_where_sandstorm_finishes_the_target() {
+    // only some of Tackle's rolls leave no more than the 6 HP sandstorm takes
+    let mut state = State::default();
+    state.weather.weather_type = Weather::SAND;
+    state.weather.turns_remaining = 5;
+    state.side_one.get_active().ability = Abilities::OVERCOAT;
+    state.side_two.get_active().hp = 53;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::TACKLE);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    );
+    let lost = |b: &StateInstructions| -> i16 {
+        b.instruction_list
+            .iter()
+            .filter_map(|i| match i {
+                Instruction::Damage(d) if d.side_ref == SideReference::SideTwo => {
+                    Some(d.damage_amount)
+                }
+                _ => None,
+            })
+            .sum()
+    };
+    let knocked_out: f32 = vec_of_instructions
+        .iter()
+        .filter(|b| lost(b) == 53)
+        .map(|b| b.percentage)
+        .sum();
+    assert!(knocked_out > 10.0 && knocked_out < 90.0, "{}", knocked_out);
+}
+
+#[test]
 fn test_counter_splits_its_knock_out_and_the_sitrus_berry_on_the_same_hit() {
     // Tackle's rolls straddle both 45, which takes the Counter user to half HP, and 48, which returns enough to knock out
     let mut state = State::default();
