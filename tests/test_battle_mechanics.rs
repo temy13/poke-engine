@@ -24875,6 +24875,29 @@ fn test_two_fairy_auras_boost_a_fairy_move_only_once() {
 }
 
 #[test]
+fn test_mold_breaker_flinches_through_inner_focus() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 150;
+    state.side_one.get_active().ability = Abilities::MOLDBREAKER;
+    state.side_two.get_active().ability = Abilities::INNERFOCUS;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::IRONHEAD,
+        Choices::TACKLE,
+    );
+    assert!(vec_of_instructions
+        .iter()
+        .any(|b| b
+            .instruction_list
+            .contains(&Instruction::ApplyVolatileStatus(
+                ApplyVolatileStatusInstruction {
+                    side_ref: SideReference::SideTwo,
+                    volatile_status: PokemonVolatileStatus::FLINCH,
+                }
+            ))));
+}
+
+#[test]
 fn test_an_encore_bounced_by_magic_bounce_fails() {
     let mut state = State::default();
     state.side_one.get_active().ability = Abilities::MAGICBOUNCE;

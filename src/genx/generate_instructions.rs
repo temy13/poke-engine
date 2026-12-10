@@ -857,12 +857,24 @@ fn get_instructions_from_volatile_statuses(
     {
         return;
     }
+    let ability_ignored = target_side != *attacking_side_reference
+        && ignores_target_ability(
+            state
+                .get_side_immutable(attacking_side_reference)
+                .get_active_immutable(),
+            attacker_choice,
+            &state
+                .get_side_immutable(&target_side)
+                .get_active_immutable()
+                .ability,
+        );
     let side = state.get_side(&target_side);
     let affected_pkmn = side.get_active_immutable();
     if affected_pkmn.volatile_status_can_be_applied(
         &volatile_status.volatile_status,
         &side.volatile_statuses,
         attacker_choice.first_move,
+        ability_ignored,
     ) {
         let ins = Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
             side_ref: target_side,

@@ -745,15 +745,22 @@ impl Pokemon {
         true
     }
 
+    /// `ability_ignored`: the user's Mold Breaker (or the like) ignores this Pokemon's ability
     pub fn volatile_status_can_be_applied(
         &self,
         volatile_status: &PokemonVolatileStatus,
         active_volatiles: &VolatileStatusBitset,
         first_move: bool,
+        ability_ignored: bool,
     ) -> bool {
         if active_volatiles.contains(volatile_status) || self.hp == 0 {
             return false;
         }
+        let ability = if ability_ignored {
+            Abilities::NONE
+        } else {
+            self.ability
+        };
         match volatile_status {
             PokemonVolatileStatus::LEECHSEED => {
                 if self.has_type(&PokemonType::GRASS)
@@ -777,7 +784,7 @@ impl Pokemon {
             }
             PokemonVolatileStatus::SUBSTITUTE => self.hp > self.maxhp / 4,
             PokemonVolatileStatus::FLINCH => {
-                if !first_move || [Abilities::INNERFOCUS].contains(&self.ability) {
+                if !first_move || ability == Abilities::INNERFOCUS {
                     return false;
                 }
                 true
@@ -785,17 +792,17 @@ impl Pokemon {
             PokemonVolatileStatus::PROTECT => first_move,
             PokemonVolatileStatus::TAUNT
                 if cfg!(not(any(feature = "gen4", feature = "gen5")))
-                    && self.ability == Abilities::OBLIVIOUS =>
+                    && ability == Abilities::OBLIVIOUS =>
             {
                 false
             }
-            PokemonVolatileStatus::ATTRACT if self.ability == Abilities::OBLIVIOUS => false,
+            PokemonVolatileStatus::ATTRACT if ability == Abilities::OBLIVIOUS => false,
             PokemonVolatileStatus::TAUNT
             | PokemonVolatileStatus::TORMENT
             | PokemonVolatileStatus::ENCORE
             | PokemonVolatileStatus::DISABLE
             | PokemonVolatileStatus::HEALBLOCK
-            | PokemonVolatileStatus::ATTRACT => self.ability != Abilities::AROMAVEIL,
+            | PokemonVolatileStatus::ATTRACT => ability != Abilities::AROMAVEIL,
             _ => true,
         }
     }
