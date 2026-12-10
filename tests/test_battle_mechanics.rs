@@ -25784,3 +25784,28 @@ fn test_parental_bond_seismic_toss_hits_twice_for_its_full_amount() {
         damage_to_side_two(&vec_of_instructions[0])
     );
 }
+
+#[test]
+fn test_when_both_switch_the_faster_side_switches_first() {
+    let mut state = State::default();
+    state.side_one.get_active().speed = 80;
+    state.side_two.get_active().speed = 115;
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Switch(PokemonIndex::P1),
+        &MoveChoice::Switch(PokemonIndex::P1),
+        false,
+    );
+    let switched: Vec<SideReference> = vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .filter_map(|i| match i {
+            Instruction::Switch(s) => Some(s.side_ref),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        vec![SideReference::SideTwo, SideReference::SideOne],
+        switched
+    );
+}

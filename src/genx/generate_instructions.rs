@@ -4945,22 +4945,28 @@ pub fn generate_instructions_from_move_pair(
         return state_instructions_vec;
     }
 
-    // run switches
-    if let MoveChoice::Switch(switch_id) = side_one_move {
-        generate_instructions_from_switch(
-            state,
-            *switch_id,
-            SideReference::SideOne,
-            &mut incoming_instructions,
-        );
+    // run switches; when both switch, the faster one does first (the slower under Trick Room), so
+    // only the later one's switch-in ability meets the new opponent
+    let mut switches = [
+        (SideReference::SideOne, side_one_move),
+        (SideReference::SideTwo, side_two_move),
+    ];
+    let side_one_speed = get_effective_speed(&state, &SideReference::SideOne);
+    let side_two_speed = get_effective_speed(&state, &SideReference::SideTwo);
+    if side_one_speed != side_two_speed
+        && (side_two_speed > side_one_speed) != state.trick_room.active
+    {
+        switches.reverse();
     }
-    if let MoveChoice::Switch(switch_id) = side_two_move {
-        generate_instructions_from_switch(
-            state,
-            *switch_id,
-            SideReference::SideTwo,
-            &mut incoming_instructions,
-        );
+    for (side_ref, side_move) in switches {
+        if let MoveChoice::Switch(switch_id) = side_move {
+            generate_instructions_from_switch(
+                state,
+                *switch_id,
+                side_ref,
+                &mut incoming_instructions,
+            );
+        }
     }
     if s1_tera {
         state.side_one.get_active().terastallized = true;
