@@ -15054,6 +15054,23 @@ fn test_toxicboost_does_not_boost_special_moves() {
 }
 
 #[test]
+fn test_flareboost_does_not_boost_physical_moves() {
+    let damage = |ability| {
+        let mut state = State::default();
+        state.side_one.get_active().status = PokemonStatus::BURN;
+        state.side_one.get_active().ability = ability;
+        state.side_two.get_active().hp = 500;
+        state.side_two.get_active().maxhp = 500;
+        set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::TACKLE,
+            Choices::SPLASH,
+        )
+    };
+    assert_eq!(damage(Abilities::FLAREBOOST), damage(Abilities::NONE));
+}
+
+#[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
     state.side_one.get_active().id = PokemonName::MIMIKYU;

@@ -2051,7 +2051,9 @@ pub fn ability_modify_attack_being_used(
             }
         }
         Abilities::FLAREBOOST => {
-            if attacking_pkmn.status == PokemonStatus::BURN {
+            if attacking_pkmn.status == PokemonStatus::BURN
+                && attacker_choice.category == MoveCategory::Special
+            {
                 attacker_choice.base_power *= 1.5;
             }
         }
