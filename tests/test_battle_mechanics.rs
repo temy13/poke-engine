@@ -183,6 +183,76 @@ fn test_highcrit_move() {
     assert_eq!(expected_instructions, vec_of_instructions);
 }
 
+/// Razor Leaf's chances on a 100 HP target after `setup`: [miss, no crit, crit], 0% ones left out.
+fn razorleaf_hit_chances(setup: impl Fn(&mut State)) -> Vec<f32> {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 100;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::RAZORLEAF);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    setup(&mut state);
+    generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        true,
+    )
+    .iter()
+    .map(|i| i.percentage)
+    .collect()
+}
+
+fn assert_chances(actual: Vec<f32>, expected: Vec<f32>) {
+    assert_eq!(actual.len(), expected.len(), "{:?}", actual);
+    for (a, e) in actual.iter().zip(expected.iter()) {
+        assert!((a - e).abs() < 0.001, "{:?} != {:?}", actual, expected);
+    }
+}
+
+#[test]
+#[cfg(any(
+    feature = "gen6",
+    feature = "gen7",
+    feature = "gen8",
+    feature = "gen9",
+    feature = "champions"
+))]
+fn test_scope_lens_on_a_highcrit_move_crits_half_the_time() {
+    let chances = razorleaf_hit_chances(|state| {
+        state.side_one.get_active().item = Items::SCOPELENS;
+    });
+    assert_chances(chances, vec![5.0, 47.5, 47.5]);
+}
+
+#[test]
+#[cfg(any(
+    feature = "gen6",
+    feature = "gen7",
+    feature = "gen8",
+    feature = "gen9",
+    feature = "champions"
+))]
+fn test_leek_on_sirfetchd_with_a_highcrit_move_always_crits() {
+    let chances = razorleaf_hit_chances(|state| {
+        state.side_one.get_active().id = PokemonName::SIRFETCHD;
+        state.side_one.get_active().item = Items::LEEK;
+    });
+    assert_chances(chances, vec![5.0, 95.0]);
+}
+
+#[test]
+fn test_leek_does_nothing_on_other_pokemon() {
+    let with_leek = razorleaf_hit_chances(|state| {
+        state.side_one.get_active().item = Items::LEEK;
+    });
+    assert_chances(with_leek, razorleaf_hit_chances(|_| {}));
+}
+
 #[test]
 fn test_wickedblow_always_crits_without_a_branch() {
     let mut state = State::default();
