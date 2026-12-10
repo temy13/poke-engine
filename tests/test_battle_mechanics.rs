@@ -25602,7 +25602,12 @@ fn test_one_crit_among_ten_hits_does_not_by_itself_knock_out() {
         })
         .map(|b| b.percentage)
         .sum();
-    let any_crit = 100.0 * (1.0 - (23.0f32 / 24.0).powi(10));
+    let crit_rate: f32 = if cfg!(any(feature = "gen4", feature = "gen5", feature = "gen6")) {
+        1.0 / 16.0
+    } else {
+        1.0 / 24.0
+    };
+    let any_crit = 100.0 * (1.0 - (1.0 - crit_rate).powi(10));
     assert!(
         knocked_out > 0.0 && knocked_out < any_crit - 5.0,
         "{}",
