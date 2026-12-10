@@ -792,7 +792,7 @@ pub fn ability_after_damage_hit(
                 );
             }
         }
-        Abilities::MAGICIAN | Abilities::PICKPOCKET => {
+        Abilities::MAGICIAN => {
             let defending_pkmn = defending_side.get_active();
             if damage_dealt > 0
                 && defending_pkmn.item_can_be_removed()

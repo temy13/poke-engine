@@ -27495,3 +27495,35 @@ fn test_a_fully_paralyzed_electric_move_still_uses_up_charge() {
             )));
     }
 }
+
+#[test]
+fn test_pickpocket_takes_the_attackers_item_once_its_air_balloon_pops() {
+    let mut state = State::default();
+    state.side_one.get_active().item = Items::CHOICEBAND;
+    state.side_two.get_active().ability = Abilities::PICKPOCKET;
+    state.side_two.get_active().item = Items::AIRBALLOON;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let mut after = state.clone();
+    after.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(Items::CHOICEBAND, after.side_two.get_active().item);
+    assert_eq!(Items::NONE, after.side_one.get_active().item);
+}
+
+#[test]
+fn test_pickpocket_does_not_take_an_item_when_its_holder_attacks() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::PICKPOCKET;
+    state.side_two.get_active().item = Items::LEFTOVERS;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let mut after = state.clone();
+    after.apply_instructions(&vec_of_instructions[0].instruction_list);
+    assert_eq!(Items::NONE, after.side_one.get_active().item);
+}

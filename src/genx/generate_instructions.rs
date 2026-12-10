@@ -5313,6 +5313,9 @@ fn run_move(
     };
     for branch in final_instructions[first_branch..].iter_mut() {
         state.apply_instructions(&branch.instruction_list);
+        if !hit_sub {
+            pickpocket_after_hit(state, choice, &attacking_side, branch);
+        }
         emergency_exit_after_hit(
             state,
             &attacking_side,
@@ -5322,6 +5325,43 @@ fn run_move(
         );
         state.reverse_instructions(&branch.instruction_list);
     }
+}
+
+/// Pickpocket takes the item of a Pokemon that hit its holder with a contact move, once the hit and
+/// its effects (an Air Balloon popping) are done, if the holder has none
+fn pickpocket_after_hit(
+    state: &mut State,
+    choice: &Choice,
+    attacking_side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
+    let attacker = attacking_side.get_active();
+    let holder = defending_side.get_active();
+    if holder.ability != Abilities::PICKPOCKET
+        || holder.hp == 0
+        || holder.item != Items::NONE
+        || !choice.flags.contact
+        || attacker.item == Items::NONE
+        || !attacker.item_can_be_removed()
+    {
+        return;
+    }
+    let item = attacker.item;
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: *attacking_side_ref,
+            item_change: Items::NONE as i16 - item as i16,
+        }));
+    attacker.item = Items::NONE;
+    instructions
+        .instruction_list
+        .push(Instruction::ChangeItem(ChangeItemInstruction {
+            side_ref: attacking_side_ref.get_other_side(),
+            item_change: item as i16 - Items::NONE as i16,
+        }));
+    holder.item = item;
 }
 
 /// A Sitrus Berry is eaten the moment its holder is at half HP or below
