@@ -25993,3 +25993,68 @@ fn test_a_weak_hit_still_does_1_damage() {
         vec_of_instructions[0].instruction_list
     );
 }
+
+#[test]
+fn test_minimize_raises_evasion_and_lowers_the_attackers_hit_chance() {
+    let mut state = State::default();
+    state.side_two.evasion_boost = 2;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::TACKLE,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 60.0).abs() < 0.01, "{}", chance);
+}
+
+#[test]
+fn test_sacred_sword_ignores_evasion() {
+    let mut state = State::default();
+    state.side_two.evasion_boost = 2;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SACREDSWORD,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 100.0).abs() < 0.01, "{}", chance);
+}
+
+#[test]
+fn test_minimize_gives_two_stages_of_evasion() {
+    let mut state = State::default();
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::MINIMIZE,
+        Choices::SPLASH,
+    );
+    let amount = if cfg!(feature = "gen4") { 1 } else { 2 };
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::Boost(BoostInstruction {
+            side_ref: SideReference::SideOne,
+            stat: PokemonBoostableStat::Evasion,
+            amount,
+        })));
+}
+
+#[test]
+fn test_stomp_always_hits_a_minimized_target() {
+    let mut state = State::default();
+    state.side_two.evasion_boost = 2;
+    state
+        .side_two
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::MINIMIZE);
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::STOMP,
+        Choices::SPLASH,
+    );
+    let chance = chance_side_one_hits_first(&vec_of_instructions);
+    assert!((chance - 100.0).abs() < 0.01, "{}", chance);
+}

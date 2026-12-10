@@ -1340,11 +1340,38 @@ fn chance_to_hit(state: &State, choice: &Choice, attacking_side_ref: &SideRefere
         Abilities::SANDVEIL => state.weather_is_active(&Weather::SAND),
         _ => false,
     };
-    // a one-hit KO move's accuracy ignores accuracy stages
+    // a one-hit KO move's accuracy ignores accuracy and evasion stages
+    let attacker_ability = attacking_side.get_active_immutable().ability;
+    #[cfg(any(
+        feature = "gen7",
+        feature = "gen8",
+        feature = "gen9",
+        feature = "champions"
+    ))]
+    let keen_eye =
+        attacker_ability == Abilities::KEENEYE || attacker_ability == Abilities::MINDSEYE;
+    #[cfg(not(any(
+        feature = "gen7",
+        feature = "gen8",
+        feature = "gen9",
+        feature = "champions"
+    )))]
+    let keen_eye = false;
+    let ignores_evasion = keen_eye
+        || attacker_ability == Abilities::UNAWARE
+        || matches!(
+            choice.move_id,
+            Choices::CHIPAWAY | Choices::SACREDSWORD | Choices::DARKESTLARIAT
+        );
+    let evasion_boost = if ignores_evasion {
+        0
+    } else {
+        defending_side.evasion_boost
+    };
     let accuracy_boost = if choice.move_id.is_ohko() {
         0
     } else {
-        attacking_side.accuracy_boost
+        (attacking_side.accuracy_boost - evasion_boost).clamp(-6, 6)
     };
     let mut percent_hit = ((choice.accuracy / 100.0) * boosted_accuracy(accuracy_boost)).min(1.0);
     if defender_has_bright_powder {
@@ -1890,6 +1917,27 @@ fn before_move(
     item_modify_attack_being_used(state, choice, attacking_side);
     item_modify_attack_against(state, choice, attacking_side);
 
+    // the moves Showdown flags `minimize` double their damage on a Minimized target and always hit it
+    if state
+        .get_side_immutable(&attacking_side.get_other_side())
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::MINIMIZE)
+        && matches!(
+            choice.move_id,
+            Choices::BODYSLAM
+                | Choices::DRAGONRUSH
+                | Choices::FLYINGPRESS
+                | Choices::HEATCRASH
+                | Choices::HEAVYSLAM
+                | Choices::STEAMROLLER
+                | Choices::STOMP
+                | Choices::SUPERCELLSLAM
+        )
+    {
+        choice.base_power *= 2.0;
+        choice.set_always_hits();
+    }
+
     /*
         TODO: this needs to be here because from_drag is called after the substitute volatilestatus
             has already been removed
@@ -1996,6 +2044,7 @@ fn before_move(
                     special_defense: 0,
                     speed: 0,
                     accuracy: 0,
+                    evasion: 0,
                 },
             })
         } else if defending_side
@@ -2012,6 +2061,7 @@ fn before_move(
                     special_defense: 0,
                     speed: -1,
                     accuracy: 0,
+                    evasion: 0,
                 },
             })
         }
@@ -7223,7 +7273,11 @@ mod tests {
 
         let expected_instructions = vec![StateInstructions {
             percentage: 100.0,
-            instruction_list: vec![],
+            instruction_list: vec![Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideTwo,
+                stat: PokemonBoostableStat::Evasion,
+                amount: -1,
+            })],
         }];
 
         assert_eq!(instructions, expected_instructions)
@@ -7250,12 +7304,19 @@ mod tests {
 
         let expected_instructions = vec![StateInstructions {
             percentage: 100.0,
-            instruction_list: vec![Instruction::ChangeTerrain(ChangeTerrain {
-                new_terrain: Terrain::NONE,
-                new_terrain_turns_remaining: 0,
-                previous_terrain: Terrain::ELECTRICTERRAIN,
-                previous_terrain_turns_remaining: 1,
-            })],
+            instruction_list: vec![
+                Instruction::ChangeTerrain(ChangeTerrain {
+                    new_terrain: Terrain::NONE,
+                    new_terrain_turns_remaining: 0,
+                    previous_terrain: Terrain::ELECTRICTERRAIN,
+                    previous_terrain_turns_remaining: 1,
+                }),
+                Instruction::Boost(BoostInstruction {
+                    side_ref: SideReference::SideTwo,
+                    stat: PokemonBoostableStat::Evasion,
+                    amount: -1,
+                }),
+            ],
         }];
 
         assert_eq!(instructions, expected_instructions)
@@ -7299,6 +7360,11 @@ mod tests {
                 Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
                     side_ref: SideReference::SideTwo,
                     side_condition: PokemonSideCondition::Reflect,
+                    amount: -1,
+                }),
+                Instruction::Boost(BoostInstruction {
+                    side_ref: SideReference::SideTwo,
+                    stat: PokemonBoostableStat::Evasion,
                     amount: -1,
                 }),
             ],
