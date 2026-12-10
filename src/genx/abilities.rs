@@ -33,6 +33,12 @@ pub const WEATHER_ABILITY_TURNS: i8 = -1;
 ))]
 pub const WEATHER_ABILITY_TURNS: i8 = 5;
 
+#[cfg(not(feature = "champions"))]
+const TOXIC_BOOST_MULTIPLIER: f32 = 1.5;
+
+#[cfg(feature = "champions")]
+const TOXIC_BOOST_MULTIPLIER: f32 = 2.0;
+
 define_enum_with_from_str! {
     #[repr(i16)]
     #[derive(PartialEq, Debug, Clone, Copy)]
@@ -2321,10 +2327,11 @@ pub fn ability_modify_attack_being_used(
             }
         }
         Abilities::TOXICBOOST => {
-            if attacking_pkmn.status == PokemonStatus::POISON
-                || attacking_pkmn.status == PokemonStatus::TOXIC
+            if (attacking_pkmn.status == PokemonStatus::POISON
+                || attacking_pkmn.status == PokemonStatus::TOXIC)
+                && attacker_choice.category == MoveCategory::Physical
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.base_power *= TOXIC_BOOST_MULTIPLIER;
             }
         }
         _ => {}

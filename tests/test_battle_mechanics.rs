@@ -15006,6 +15006,53 @@ fn test_glaive_rush_drawback_ends_when_its_user_moves_again() {
     assert_eq!(expected_instructions, vec_of_instructions);
 }
 
+/// The damage a poisoned side one deals to side two with `move_one`, holding `ability`.
+fn poisoned_damage_to_side_two(move_one: Choices, ability: Abilities) -> i16 {
+    let mut state = State::default();
+    state.side_one.get_active().status = PokemonStatus::POISON;
+    state.side_one.get_active().ability = ability;
+    state.side_two.get_active().hp = 500;
+    state.side_two.get_active().maxhp = 500;
+    let vec_of_instructions =
+        set_moves_on_pkmn_and_call_generate_instructions(&mut state, move_one, Choices::SPLASH);
+    vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .find_map(|i| match i {
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount,
+            }) => Some(*damage_amount),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn test_toxicboost_boosts_physical_moves() {
+    let boosted = poisoned_damage_to_side_two(Choices::TACKLE, Abilities::TOXICBOOST) as f32;
+    let plain = poisoned_damage_to_side_two(Choices::TACKLE, Abilities::NONE) as f32;
+    let multiplier = if cfg!(feature = "champions") {
+        2.0
+    } else {
+        1.5
+    };
+    assert!(
+        (boosted / plain - multiplier).abs() < 0.1,
+        "{} / {}",
+        boosted,
+        plain
+    );
+}
+
+#[test]
+fn test_toxicboost_does_not_boost_special_moves() {
+    assert_eq!(
+        poisoned_damage_to_side_two(Choices::WATERGUN, Abilities::TOXICBOOST),
+        poisoned_damage_to_side_two(Choices::WATERGUN, Abilities::NONE)
+    );
+}
+
 #[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
