@@ -6668,6 +6668,10 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
                 protect: true,
                 ..Default::default()
             },
+            volatile_status: Some(VolatileStatus {
+                target: MoveTarget::User,
+                volatile_status: PokemonVolatileStatus::GLAIVERUSH,
+            }),
             ..Default::default()
         },
     );

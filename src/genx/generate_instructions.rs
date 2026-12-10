@@ -1752,6 +1752,31 @@ fn before_move(
     #[cfg(feature = "terastallization")]
     terastallized_base_power_floor(state, choice, attacking_side);
 
+    // Glaive Rush's drawback lasts until its user moves again; until then every move against it hits
+    let (attacker_side, defender_side) = state.get_both_sides(attacking_side);
+    if attacker_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::GLAIVERUSH)
+    {
+        attacker_side
+            .volatile_statuses
+            .remove(&PokemonVolatileStatus::GLAIVERUSH);
+        incoming_instructions
+            .instruction_list
+            .push(Instruction::RemoveVolatileStatus(
+                RemoveVolatileStatusInstruction {
+                    side_ref: *attacking_side,
+                    volatile_status: PokemonVolatileStatus::GLAIVERUSH,
+                },
+            ));
+    }
+    if defender_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::GLAIVERUSH)
+    {
+        choice.accuracy = 100.0;
+    }
+
     ability_before_move(state, choice, attacking_side, incoming_instructions);
     item_before_move(state, choice, attacking_side, incoming_instructions);
     choice_before_move(state, choice, attacking_side, incoming_instructions);

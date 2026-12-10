@@ -14953,6 +14953,59 @@ fn test_mimikyu_disguise_absorbing_a_hit_keeps_the_moves_other_effects() {
     }
 }
 
+/// The damage side one takes from Tackle after using `move_one` first.
+fn tackle_damage_to_side_one_after(move_one: Choices, state: &mut State) -> i16 {
+    state.side_one.get_active().speed = 200;
+    let vec_of_instructions =
+        set_moves_on_pkmn_and_call_generate_instructions(state, move_one, Choices::TACKLE);
+    vec_of_instructions[0]
+        .instruction_list
+        .iter()
+        .find_map(|i| match i {
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                damage_amount,
+            }) => Some(*damage_amount),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn test_glaive_rush_doubles_the_damage_its_user_takes_until_it_moves_again() {
+    let after_glaive_rush =
+        tackle_damage_to_side_one_after(Choices::GLAIVERUSH, &mut State::default());
+    let after_dragon_claw =
+        tackle_damage_to_side_one_after(Choices::DRAGONCLAW, &mut State::default());
+    assert!((after_glaive_rush - 2 * after_dragon_claw).abs() <= 1);
+}
+
+#[test]
+fn test_glaive_rush_drawback_ends_when_its_user_moves_again() {
+    let mut state = State::default();
+    state
+        .side_one
+        .volatile_statuses
+        .insert(PokemonVolatileStatus::GLAIVERUSH);
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+    );
+
+    let expected_instructions = vec![StateInstructions {
+        percentage: 100.0,
+        instruction_list: vec![Instruction::RemoveVolatileStatus(
+            RemoveVolatileStatusInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::GLAIVERUSH,
+            },
+        )],
+    }];
+    assert_eq!(expected_instructions, vec_of_instructions);
+}
+
 #[test]
 fn test_mimikyu_busting_does_not_overkill() {
     let mut state = State::default();
