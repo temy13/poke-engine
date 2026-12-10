@@ -605,6 +605,36 @@ fn common_pkmn_damage_calc(
     (damage, crit_damage)
 }
 
+/// The defender's abilities that scale the final damage, crits' too (Showdown's
+/// onSourceModifyDamage): scaling the base power instead would leave the formula's +2 whole
+fn defender_ability_damage_modifier(
+    attacker: &Pokemon,
+    defender: &Pokemon,
+    choice: &Choice,
+) -> f32 {
+    if ignores_target_ability(attacker, choice, &defender.ability) {
+        return 1.0;
+    }
+    let super_effective = type_effectiveness_modifier(&choice.move_type, defender) > 1.0;
+    match defender.ability {
+        Abilities::MULTISCALE | Abilities::SHADOWSHIELD if defender.hp == defender.maxhp => 0.5,
+        Abilities::FILTER | Abilities::SOLIDROCK | Abilities::PRISMARMOR if super_effective => 0.75,
+        Abilities::ICESCALES if choice.category == MoveCategory::Special => 0.5,
+        Abilities::PUNKROCK if choice.flags.sound => 0.5,
+        Abilities::AURAGUARD if choice.flags.contact => 0.5,
+        Abilities::FLUFFY => {
+            let contact = if choice.flags.contact { 0.5 } else { 1.0 };
+            let fire = if choice.move_type == PokemonType::FIRE {
+                2.0
+            } else {
+                1.0
+            };
+            contact * fire
+        }
+        _ => 1.0,
+    }
+}
+
 // This is a basic damage calculation function that assumes special effects/modifiers
 // are reflected in the `Choice` struct
 //
@@ -668,17 +698,9 @@ pub fn calculate_damage(
         }
     }
 
-    // Multiscale and Shadow Shield halve the final damage, crits' too: halving the base power
-    // instead would leave the formula's +2 whole
-    if matches!(
-        defender.ability,
-        Abilities::MULTISCALE | Abilities::SHADOWSHIELD
-    ) && defender.hp == defender.maxhp
-        && !ignores_target_ability(attacker, choice, &defender.ability)
-    {
-        damage *= 0.5;
-        crit_damage *= 0.5;
-    }
+    let defender_modifier = defender_ability_damage_modifier(attacker, defender, choice);
+    damage *= defender_modifier;
+    crit_damage *= defender_modifier;
 
     crit_damage *= CRIT_MULTIPLIER;
     if attacker.ability == Abilities::SNIPER {

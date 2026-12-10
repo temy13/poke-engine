@@ -23619,7 +23619,7 @@ fn test_filter() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 49,
+            damage_amount: 48,
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -23641,7 +23641,7 @@ fn test_prismarmor() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 49,
+            damage_amount: 48,
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);

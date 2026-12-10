@@ -3060,11 +3060,6 @@ pub fn ability_modify_attack_against(
                 attacker_choice.drain = Some(-1.0 * drain);
             }
         }
-        Abilities::PRISMARMOR => {
-            if type_effectiveness_modifier(&attacker_choice.move_type, &target_pkmn) > 1.0 {
-                attacker_choice.base_power *= 0.75;
-            }
-        }
         Abilities::HEATPROOF => {
             if attacker_choice.move_type == PokemonType::FIRE {
                 attacker_choice.base_power *= 0.5;
@@ -3084,11 +3079,6 @@ pub fn ability_modify_attack_against(
                 && attacker_choice.category == MoveCategory::Physical
             {
                 attacker_choice.base_power /= 1.5;
-            }
-        }
-        Abilities::FILTER => {
-            if type_effectiveness_modifier(&attacker_choice.move_type, &target_pkmn) > 1.0 {
-                attacker_choice.base_power *= 0.75;
             }
         }
         Abilities::FURCOAT => {
@@ -3196,11 +3186,6 @@ pub fn ability_modify_attack_against(
                 })
             }
         }
-        Abilities::ICESCALES => {
-            if attacker_choice.category == MoveCategory::Special {
-                attacker_choice.base_power *= 0.5;
-            }
-        }
         Abilities::WATERABSORB => {
             if attacker_choice.move_type == PokemonType::WATER {
                 attacker_choice.remove_all_effects();
@@ -3223,24 +3208,6 @@ pub fn ability_modify_attack_against(
                 attacker_choice.category = MoveCategory::Status;
             } else if attacker_choice.move_type == PokemonType::FIRE {
                 attacker_choice.base_power *= 1.25;
-            }
-        }
-        Abilities::AURAGUARD => {
-            if attacker_choice.flags.contact {
-                attacker_choice.base_power *= 0.5;
-            }
-        }
-        Abilities::FLUFFY => {
-            if attacker_choice.flags.contact {
-                attacker_choice.base_power *= 0.5;
-            }
-            if attacker_choice.move_type == PokemonType::FIRE {
-                attacker_choice.base_power *= 2.0;
-            }
-        }
-        Abilities::PUNKROCK => {
-            if attacker_choice.flags.sound {
-                attacker_choice.base_power /= 2.0;
             }
         }
         Abilities::DAMP => {
@@ -3266,11 +3233,6 @@ pub fn ability_modify_attack_against(
                     amount: 0.25,
                 });
                 attacker_choice.category = MoveCategory::Status;
-            }
-        }
-        Abilities::SOLIDROCK => {
-            if type_effectiveness_modifier(&attacker_choice.move_type, &target_pkmn) > 1.0 {
-                attacker_choice.base_power *= 0.75;
             }
         }
         Abilities::OVERCOAT => {
