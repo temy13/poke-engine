@@ -662,7 +662,7 @@ impl PokemonName {
             (PokemonName::LUCARIO, Items::LUCARIONITEZ) => Some(MegaEvolveData {
                 id: PokemonName::LUCARIOMEGAZ,
                 types: (PokemonType::FIGHTING, PokemonType::STEEL),
-                ability: Abilities::ADAPTABILITY,
+                ability: Abilities::AURAGUARD,
                 base_stats: (70, 100, 70, 164, 70, 151),
             }),
             (PokemonName::MAGEARNA, Items::MAGEARNITE) => Some(MegaEvolveData {
@@ -680,19 +680,19 @@ impl PokemonName {
             (PokemonName::TATSUGIRI, Items::TATSUGIRINITE) => Some(MegaEvolveData {
                 id: PokemonName::TATSUGIRICURLYMEGA,
                 types: (PokemonType::DRAGON, PokemonType::WATER),
-                ability: Abilities::COMMANDER,
+                ability: Abilities::SPECIALORDER,
                 base_stats: (68, 65, 90, 135, 125, 92),
             }),
             (PokemonName::TATSUGIRIDROOPY, Items::TATSUGIRINITE) => Some(MegaEvolveData {
                 id: PokemonName::TATSUGIRIDROOPYMEGA,
                 types: (PokemonType::DRAGON, PokemonType::WATER),
-                ability: Abilities::COMMANDER,
+                ability: Abilities::SPECIALORDER,
                 base_stats: (68, 65, 90, 135, 125, 92),
             }),
             (PokemonName::TATSUGIRISTRETCHY, Items::TATSUGIRINITE) => Some(MegaEvolveData {
                 id: PokemonName::TATSUGIRISTRETCHYMEGA,
                 types: (PokemonType::DRAGON, PokemonType::WATER),
-                ability: Abilities::COMMANDER,
+                ability: Abilities::SPECIALORDER,
                 base_stats: (68, 65, 90, 135, 125, 92),
             }),
             (PokemonName::ZERAORA, Items::ZERAORITE) => Some(MegaEvolveData {

@@ -8453,6 +8453,37 @@ fn test_a_pokemon_that_mega_evolves_moves_at_its_mega_speed_that_turn() {
 }
 
 #[test]
+#[cfg(feature = "champions")]
+fn test_tatsugiri_mega_evolving_gets_special_order_and_plus_one_special_attack() {
+    let mut state = State::default();
+    state.side_one.get_active().id = PokemonName::TATSUGIRI;
+    state.side_one.get_active().item = Items::TATSUGIRINITE;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M0, Choices::SPLASH);
+
+    let vec_of_instructions = generate_instructions_from_move_pair(
+        &mut state,
+        &MoveChoice::MoveMega(PokemonMoveIndex::M0),
+        &MoveChoice::Move(PokemonMoveIndex::M0),
+        false,
+    );
+
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::Boost(BoostInstruction {
+            side_ref: SideReference::SideOne,
+            stat: PokemonBoostableStat::SpecialAttack,
+            amount: 1,
+        })));
+}
+
+#[test]
 #[cfg(feature = "terastallization")]
 fn test_terastallization_side_two() {
     let mut state = State::default();
@@ -15452,6 +15483,35 @@ fn test_grassy_terrain_heals_a_flying_type_that_used_roost() {
             side_ref: SideReference::SideOne,
             heal_amount: 10,
         })));
+}
+
+#[test]
+fn test_auraguard_halves_damage_from_contact_moves_only() {
+    let damage = |ability, move_one| {
+        let mut state = State::default();
+        state.side_two.get_active().ability = ability;
+        state.side_two.get_active().hp = 500;
+        state.side_two.get_active().maxhp = 500;
+        let vec_of_instructions =
+            set_moves_on_pkmn_and_call_generate_instructions(&mut state, move_one, Choices::SPLASH);
+        vec_of_instructions[0]
+            .instruction_list
+            .iter()
+            .find_map(|i| match i {
+                Instruction::Damage(DamageInstruction { damage_amount, .. }) => {
+                    Some(*damage_amount)
+                }
+                _ => None,
+            })
+            .unwrap() as f32
+    };
+    let contact =
+        damage(Abilities::AURAGUARD, Choices::TACKLE) / damage(Abilities::NONE, Choices::TACKLE);
+    assert!((contact - 0.5).abs() < 0.05, "{}", contact);
+    assert_eq!(
+        damage(Abilities::AURAGUARD, Choices::WATERGUN),
+        damage(Abilities::NONE, Choices::WATERGUN)
+    );
 }
 
 #[test]

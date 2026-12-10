@@ -365,6 +365,8 @@ define_enum_with_from_str! {
         PIERCINGDRILL,
         EELEVATE,
         FIREMANE,
+        AURAGUARD,
+        SPECIALORDER,
     },
     default = NONE
 }
@@ -515,6 +517,7 @@ fn mold_breaker_ignores(ability: &Abilities) -> bool {
         | Abilities::DAZZLING
         | Abilities::DISGUISE
         | Abilities::FLUFFY
+        | Abilities::AURAGUARD
         | Abilities::QUEENLYMAJESTY
         | Abilities::WATERBUBBLE
         | Abilities::ICESCALES
@@ -1520,6 +1523,17 @@ pub fn ability_on_switch_in(
                 side_ref,
                 instructions,
             );
+        }
+        Abilities::SPECIALORDER => {
+            // no need to check for boost at +6: it takes effect on switching in or mega evolving
+            attacking_side.special_attack_boost += 1;
+            instructions
+                .instruction_list
+                .push(Instruction::Boost(BoostInstruction {
+                    side_ref: *side_ref,
+                    stat: PokemonBoostableStat::SpecialAttack,
+                    amount: 1,
+                }));
         }
         Abilities::INTREPIDSWORD => {
             // no need to check for boost at +6 because we are switching in
@@ -2870,6 +2884,11 @@ pub fn ability_modify_attack_against(
                 attacker_choice.category = MoveCategory::Status;
             } else if attacker_choice.move_type == PokemonType::FIRE {
                 attacker_choice.base_power *= 1.25;
+            }
+        }
+        Abilities::AURAGUARD => {
+            if attacker_choice.flags.contact {
+                attacker_choice.base_power *= 0.5;
             }
         }
         Abilities::FLUFFY => {
