@@ -2136,6 +2136,34 @@ fn test_innards_out() {
 }
 
 #[test]
+fn test_innards_out_answers_a_multi_hit_move_with_all_its_damage() {
+    let mut state = State::default();
+    state.side_two.get_active().hp = 60;
+    state.side_two.get_active().ability = Abilities::INNARDSOUT;
+
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::DOUBLEHIT,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions
+        .iter()
+        .filter(|b| !b.instruction_list.is_empty())
+    {
+        assert!(
+            branch
+                .instruction_list
+                .contains(&Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    damage_amount: 60,
+                })),
+            "{:?}",
+            branch.instruction_list
+        );
+    }
+}
+
+#[test]
 fn test_innards_out_does_not_overkill() {
     let mut state = State::default();
     state.side_two.get_active().hp = 10;

@@ -5296,6 +5296,22 @@ fn run_move(
         }
     } // end multi-hit
 
+    // Innards Out answers the knock-out with all the damage the move dealt, every hit's
+    let (attacker_side, defender_side) = state.get_both_sides(&attacking_side);
+    let defender = defender_side.get_active_immutable();
+    if defender.ability == Abilities::INNARDSOUT && defender.hp == 0 && defender_hp_before_move > 0
+    {
+        let attacker = attacker_side.get_active();
+        let damage_amount = cmp::min(defender_hp_before_move, attacker.hp);
+        instructions
+            .instruction_list
+            .push(Instruction::Damage(DamageInstruction {
+                side_ref: attacking_side,
+                damage_amount,
+            }));
+        attacker.hp -= damage_amount;
+    }
+
     // a Beak Blast user that has not moved yet is heating up, and burns a contact attacker
     if choice.flags.contact
         && choice.first_move
