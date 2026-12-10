@@ -2203,7 +2203,13 @@ fn before_move(
         choice.set_always_hits();
     }
 
-    ability_before_move(state, choice, attacking_side, incoming_instructions);
+    ability_before_move(
+        state,
+        choice,
+        defender_choice,
+        attacking_side,
+        incoming_instructions,
+    );
     item_before_move(state, choice, attacking_side, incoming_instructions);
     choice_before_move(state, choice, attacking_side, incoming_instructions);
 

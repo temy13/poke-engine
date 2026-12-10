@@ -647,6 +647,7 @@ fn quarkdrive_volatile_from_side(side: &Side) -> PokemonVolatileStatus {
 pub fn ability_before_move(
     state: &mut State,
     choice: &mut Choice,
+    defender_choice: &Choice,
     side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) {
@@ -728,9 +729,13 @@ pub fn ability_before_move(
         }
         #[cfg(any(feature = "gen9", feature = "champions"))]
         Abilities::PROTEAN | Abilities::LIBERO => {
-            if !attacking_side
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::TYPECHANGE)
+            // a Sucker Punch that fails does so before the type changes
+            let fails_first = matches!(choice.move_id, Choices::SUCKERPUNCH | Choices::THUNDERCLAP)
+                && (!choice.first_move || defender_choice.category == MoveCategory::Status);
+            if !fails_first
+                && !attacking_side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::TYPECHANGE)
             {
                 let active_pkmn = attacking_side.get_active();
                 if !is_only_type(active_pkmn, choice.move_type) && !active_pkmn.terastallized {
