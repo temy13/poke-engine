@@ -1952,13 +1952,16 @@ fn move_has_no_effect(state: &State, choice: &Choice, attacking_side_ref: &SideR
     {
         return true;
     } else if choice.move_id == Choices::ENCORE {
-        return match state
-            .get_side_immutable(&attacking_side_ref.get_other_side())
-            .last_used_move
-        {
-            LastUsedMove::None => true,
-            LastUsedMove::Move(_) => false,
-            LastUsedMove::Switch(_) => true,
+        return match defending_side.last_used_move {
+            LastUsedMove::Move(index) => matches!(
+                defender.moves[&index].id,
+                Choices::ENCORE
+                    | Choices::COPYCAT
+                    | Choices::SLEEPTALK
+                    | Choices::STRUGGLE
+                    | Choices::TRANSFORM
+            ),
+            LastUsedMove::None | LastUsedMove::Switch(_) => true,
         };
     } else if state.terrain_is_active(&Terrain::PSYCHICTERRAIN)
         && defender.is_grounded()

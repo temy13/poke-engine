@@ -27751,3 +27751,24 @@ fn test_a_pokemon_dragged_out_eats_its_sitrus_berry_first() {
         assert_eq!(Items::NONE, after.side_two.pokemon[PokemonIndex::P0].item);
     }
 }
+
+#[test]
+fn test_encore_fails_against_a_pokemon_whose_last_move_was_encore() {
+    let mut state = State::default();
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M1, Choices::ENCORE);
+    state.side_two.last_used_move = LastUsedMove::Move(PokemonMoveIndex::M1);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::ENCORE,
+        Choices::SPLASH,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch
+            .instruction_list
+            .iter()
+            .any(|i| matches!(i, Instruction::ApplyVolatileStatus(v) if v.volatile_status == PokemonVolatileStatus::ENCORE)));
+    }
+}
