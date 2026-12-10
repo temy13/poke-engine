@@ -24720,6 +24720,28 @@ fn test_oblivious_blocks_taunt() {
 }
 
 #[test]
+fn test_an_encore_bounced_by_magic_bounce_fails() {
+    let mut state = State::default();
+    state.side_one.get_active().ability = Abilities::MAGICBOUNCE;
+    state.side_one.last_used_move = LastUsedMove::Move(PokemonMoveIndex::M0);
+    state.side_two.last_used_move = LastUsedMove::Move(PokemonMoveIndex::M1);
+    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+        &mut state,
+        Choices::SPLASH,
+        Choices::ENCORE,
+    );
+    for branch in vec_of_instructions.iter() {
+        assert!(!branch.instruction_list.iter().any(|i| matches!(
+            i,
+            Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+                volatile_status: PokemonVolatileStatus::ENCORE,
+                ..
+            })
+        )));
+    }
+}
+
+#[test]
 fn test_making_a_substitute_frees_its_user_from_a_partial_trap() {
     let mut state = State::default();
     state

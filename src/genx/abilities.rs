@@ -3104,6 +3104,11 @@ pub fn ability_modify_attack_against(
             }
         }
         Abilities::MAGICBOUNCE => {
+            // a bounced Encore fails: its user's last move is the Encore itself
+            if attacker_choice.move_id == Choices::ENCORE {
+                attacker_choice.remove_all_effects();
+                return;
+            }
             if attacker_choice.flags.reflectable {
                 attacker_choice.target = MoveTarget::User;
                 if let Some(side_condition) = &mut attacker_choice.side_condition {
