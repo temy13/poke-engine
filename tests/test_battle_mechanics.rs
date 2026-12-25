@@ -14479,7 +14479,11 @@ fn test_trick_away_a_choice_item_frees_the_user() {
     );
 
     let list = &vec_of_instructions[0].instruction_list;
-    for index in [PokemonMoveIndex::M1, PokemonMoveIndex::M2, PokemonMoveIndex::M3] {
+    for index in [
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ] {
         let disabled = list.iter().position(|i| {
             *i == Instruction::DisableMove(DisableMoveInstruction {
                 side_ref: SideReference::SideOne,
@@ -14492,7 +14496,11 @@ fn test_trick_away_a_choice_item_frees_the_user() {
                 move_index: index,
             })
         });
-        assert!(disabled.is_some() && enabled.is_some() && disabled < enabled, "{:?}", list);
+        assert!(
+            disabled.is_some() && enabled.is_some() && disabled < enabled,
+            "{:?}",
+            list
+        );
     }
     assert!(list.iter().any(|i| matches!(
         i,
@@ -14551,7 +14559,10 @@ fn test_knockoff_on_a_choice_locked_pokemon_frees_it() {
         });
         assert_eq!(removed, freed, "{:?}", list);
     }
-    assert!(vec_of_instructions.iter().any(|b| b.instruction_list.iter().any(|i| matches!(i, Instruction::EnableMove(_)))));
+    assert!(vec_of_instructions.iter().any(|b| b
+        .instruction_list
+        .iter()
+        .any(|i| matches!(i, Instruction::EnableMove(_)))));
 }
 
 #[test]
@@ -26783,6 +26794,8 @@ fn test_triple_axel_rolls_accuracy_for_each_hit() {
     }
 }
 
+// a broken Disguise costs its holder 1/8 from gen 8 on, the generation of Triple Axel
+#[cfg(any(feature = "gen8", feature = "gen9", feature = "champions"))]
 #[test]
 fn test_triple_axel_hits_rise_so_disguise_absorbs_the_weakest() {
     let mut state = State::default();

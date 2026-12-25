@@ -23,8 +23,8 @@ use crate::instruction::{
 };
 use crate::pokemon::PokemonName;
 use crate::state::{
-    pokemon_index_iter, LastUsedMove, Pokemon, PokemonBoostableStat, PokemonMoveIndex, PokemonSideCondition,
-    PokemonStatus, PokemonType, Side, SideReference, State,
+    pokemon_index_iter, LastUsedMove, Pokemon, PokemonBoostableStat, PokemonMoveIndex,
+    PokemonSideCondition, PokemonStatus, PokemonType, Side, SideReference, State,
 };
 use std::cmp;
 

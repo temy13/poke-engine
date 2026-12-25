@@ -392,10 +392,6 @@ fn test_sleeptalk_rest_has_no_effect_at_full_hp() {
                 Instruction::DecrementRestTurns(DecrementRestTurnsInstruction {
                     side_ref: SideReference::SideOne,
                 }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
-                }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
                     stat: PokemonBoostableStat::Attack,
@@ -508,10 +504,6 @@ fn test_guaranteed_to_stay_asleep_sleeptalk_move_when_not_rested() {
                     pokemon_index: PokemonIndex::P0,
                     new_turns: 1,
                     previous_turns: 0,
-                }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
                 }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
@@ -626,10 +618,6 @@ fn test_small_chance_to_awaken_sleeptalk_move_when_not_rested() {
                     pokemon_index: PokemonIndex::P0,
                     new_turns: 2,
                     previous_turns: 1,
-                }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
                 }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
@@ -958,10 +946,6 @@ fn test_sleeptalk_can_call_rest() {
                 }),
                 Instruction::DecrementRestTurns(DecrementRestTurnsInstruction {
                     side_ref: SideReference::SideOne,
-                }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
                 }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
