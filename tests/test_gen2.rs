@@ -392,10 +392,6 @@ fn test_sleeptalk_rest_has_no_effect_at_full_hp() {
                 Instruction::DecrementRestTurns(DecrementRestTurnsInstruction {
                     side_ref: SideReference::SideOne,
                 }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
-                }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
                     stat: PokemonBoostableStat::Attack,
@@ -508,10 +504,6 @@ fn test_guaranteed_to_stay_asleep_sleeptalk_move_when_not_rested() {
                     pokemon_index: PokemonIndex::P0,
                     new_turns: 1,
                     previous_turns: 0,
-                }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
                 }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
@@ -626,10 +618,6 @@ fn test_small_chance_to_awaken_sleeptalk_move_when_not_rested() {
                     pokemon_index: PokemonIndex::P0,
                     new_turns: 2,
                     previous_turns: 1,
-                }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
                 }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
@@ -959,10 +947,6 @@ fn test_sleeptalk_can_call_rest() {
                 Instruction::DecrementRestTurns(DecrementRestTurnsInstruction {
                     side_ref: SideReference::SideOne,
                 }),
-                Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                    side_ref: SideReference::SideOne,
-                    volatile_status: PokemonVolatileStatus::CURSE,
-                }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
                     stat: PokemonBoostableStat::Attack,
@@ -1057,8 +1041,7 @@ fn test_mintberry_cures_rest() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::MINTBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::MINTBERRY as i16,
             }),
         ],
     }];
@@ -1104,8 +1087,7 @@ fn test_miracleberry_cures_rest() {
             }),
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::MIRACLEBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::MIRACLEBERRY as i16,
             }),
         ],
     }];
@@ -1129,8 +1111,7 @@ fn test_miracleberry_cures_paralysis_and_attack_does_not_branch() {
         instruction_list: vec![
             Instruction::ChangeItem(ChangeItemInstruction {
                 side_ref: SideReference::SideOne,
-                current_item: Items::MIRACLEBERRY,
-                new_item: Items::NONE,
+                item_change: Items::NONE as i16 - Items::MIRACLEBERRY as i16,
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
