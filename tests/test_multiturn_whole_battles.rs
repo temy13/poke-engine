@@ -49,6 +49,18 @@ fn battle(one: &[Choices], two: &[Choices]) -> State {
     state
 }
 
+/// The outcomes as near the root of a search, where a hit's rolls are told apart
+fn outcomes_by_roll(state: &mut State, one: MoveChoice, two: MoveChoice) -> Vec<(f32, State)> {
+    generate_instructions_from_move_pair(state, &one, &two, true)
+        .iter()
+        .map(|b| {
+            let mut after = state.clone();
+            after.apply_instructions(&b.instruction_list);
+            (b.percentage, after)
+        })
+        .collect()
+}
+
 /// The outcomes, checking that generating them leaves the state as it was
 fn outcomes(state: &mut State, one: MoveChoice, two: MoveChoice) -> Vec<(f32, State)> {
     let before = format!("{:?}", state);
@@ -2596,4 +2608,34 @@ fn test_struggle_into_a_disguise_costs_its_user() {
     let mimikyu = state.side_two.get_active_immutable();
     assert_eq!((mimikyu.id, mimikyu.hp), (PokemonName::MIMIKYUBUSTED, 875));
     assert_eq!(hp(&state.side_one), 750);
+}
+
+#[test]
+fn test_the_rolls_that_break_a_substitute_are_told_apart() {
+    let mut state = battle(&[Choices::TACKLE], &[Choices::SPLASH]);
+    let average = average_damage(&mut state) as i16;
+    let volatiles = &mut state.side_two.volatile_statuses;
+    volatiles.insert(PokemonVolatileStatus::SUBSTITUTE);
+    state.side_two.substitute_health = average + 1;
+    let broken: f32 = outcomes_by_roll(&mut state, M0, M0)
+        .iter()
+        .filter(|(_, after)| !has(&after.side_two, PokemonVolatileStatus::SUBSTITUTE))
+        .map(|(chance, _)| chance)
+        .sum();
+    assert!((20.0..80.0).contains(&broken), "{}", broken);
+}
+
+#[test]
+fn test_the_rolls_that_leave_too_little_for_the_poison_are_told_apart() {
+    let mut state = battle(&[Choices::TACKLE], &[Choices::SPLASH]);
+    let average = average_damage(&mut state) as i16;
+    state.side_two.get_active().status = PokemonStatus::POISON;
+    // the average hit just leaves enough
+    state.side_two.get_active().hp = average + 125 + 1;
+    let fallen: f32 = outcomes_by_roll(&mut state, M0, M0)
+        .iter()
+        .filter(|(_, after)| hp(&after.side_two) == 0)
+        .map(|(chance, _)| chance)
+        .sum();
+    assert!((20.0..80.0).contains(&fallen), "{}", fallen);
 }

@@ -17364,52 +17364,30 @@ fn test_population_bomb_with_widelens() {
         Choices::SPLASH,
     );
 
-    // each hit after the first lands 99% of the time: the five that knock out land 95% of the time
-    let expected_instructions = vec![
-        StateInstructions {
-            percentage: 0.99999905,
-            instruction_list: vec![],
-        },
-        StateInstructions {
-            percentage: 3.9009912,
-            instruction_list: vec![
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 24,
-                }),
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 24,
-                }),
-            ],
-        },
-        StateInstructions {
-            percentage: 95.099014,
-            instruction_list: vec![
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 24,
-                }),
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 24,
-                }),
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 24,
-                }),
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 24,
-                }),
-                Instruction::Damage(DamageInstruction {
-                    side_ref: SideReference::SideTwo,
-                    damage_amount: 4, // 24 * 4 = 96, 4 remaining on last hit
-                }),
-            ],
-        },
+    // each hit after the first lands 99% of the time: every count it can stop at is an outcome of its own,
+    // but for the five to ten that all knock out
+    let damage = |amounts: &[i16]| -> Vec<Instruction> {
+        let hit = |damage_amount: &i16| {
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: *damage_amount,
+            })
+        };
+        amounts.iter().map(hit).collect()
+    };
+    let expected = [
+        (1.0, damage(&[])),
+        (0.99, damage(&[24])),
+        (0.9801, damage(&[24, 24])),
+        (0.970299, damage(&[24, 24, 24])),
+        (0.960596, damage(&[24, 24, 24, 24])),
+        (95.099, damage(&[24, 24, 24, 24, 4])), // 4 remaining on the last hit
     ];
-    assert_eq!(expected_instructions, vec_of_instructions);
+    assert_eq!(expected.len(), vec_of_instructions.len());
+    for ((chance, instructions), branch) in expected.iter().zip(&vec_of_instructions) {
+        assert_eq!(*instructions, branch.instruction_list);
+        assert!((chance - branch.percentage).abs() < 0.001, "{:?}", branch);
+    }
 }
 
 #[test]

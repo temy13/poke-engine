@@ -4754,7 +4754,7 @@ fn hit_with_damage(
     let hit_counts = if choice.category == MoveCategory::Status {
         vec![(1, 1.0)]
     } else {
-        hit_counts(state, choice, &attacking_side, damage)
+        hit_counts(state, choice, &attacking_side)
     };
     let hit_counts: Vec<(i8, f32)> = hit_counts
         .into_iter()
@@ -4827,13 +4827,11 @@ fn hit_with_damage(
     }
 }
 
-/// How many times `choice` hits once it has hit, and the chance of each. `damage` is the most one
-/// hit does, and its crit.
+/// How many times `choice` hits once it has hit, and the chance of each
 fn hit_counts(
     state: &State,
     choice: &Choice,
     attacking_side: &SideReference,
-    damage: Option<(i16, i16)>,
 ) -> Vec<(i8, f32)> {
     let attacker = state
         .get_side_immutable(attacking_side)
@@ -4862,26 +4860,7 @@ fn hit_counts(
             vec![(10, 1.0)]
         }
         MultiHitMove::PopulationBomb => {
-            let defender = state
-                .get_side_immutable(&attacking_side.get_other_side())
-                .get_active_immutable();
-            let average_hit = damage.map_or(0, |(max, _)| (max as f32 * 0.925) as i16);
-            let hits_to_knock_out = if average_hit > 0 {
-                (defender.hp + average_hit - 1) / average_hit
-            } else {
-                i16::MAX
-            };
-            // the target's Rocky Helmet or Rough Skin can knock the user out partway
-            let recoil_per_hit = contact_cost_per_hit(attacker, defender, choice);
-            let hits_to_faint = if recoil_per_hit > 0 {
-                (attacker.hp + recoil_per_hit - 1) / recoil_per_hit
-            } else {
-                i16::MAX
-            };
-            population_bomb_hit_counts(
-                chance_to_hit(state, choice, attacking_side),
-                &[hits_to_knock_out, hits_to_faint],
-            )
+            population_bomb_hit_counts(chance_to_hit(state, choice, attacking_side))
         }
         MultiHitMove::TripleAxel if skill_link || loaded_dice => vec![(3, 1.0)],
         // the second and third hits each roll accuracy again, and the move stops at a miss
@@ -4910,43 +4889,15 @@ fn contact_cost_per_hit(attacker: &Pokemon, defender: &Pokemon, choice: &Choice)
     cost
 }
 
-/// Population Bomb rolls accuracy again for each hit after the first and stops at a miss: it hits
-/// `n` times with chance p^(n-1)(1-p), or all 10 with p^9. Branching on every count costs too much,
-/// so the counts are grouped between the `cuts` (the counts at which something changes, such as
-/// the target being knocked out), each group at its average count.
-fn population_bomb_hit_counts(p: f32, cuts: &[i16]) -> Vec<(i8, f32)> {
-    let chance_of = |hits: i16| {
-        if hits < 10 {
-            p.powi(hits as i32 - 1) * (1.0 - p)
-        } else {
-            p.powi(9)
-        }
-    };
-    let mut bounds: Vec<i16> = cuts
-        .iter()
-        .copied()
-        .filter(|c| *c > 1 && *c <= 10)
-        .collect();
-    bounds.push(1);
-    bounds.push(11);
-    bounds.sort();
-    bounds.dedup();
-    let mut groups = vec![];
-    for band in bounds.windows(2) {
-        let (low, high) = (band[0], band[1]);
-        let (total, weighted) = (low..high).fold((0.0, 0.0), |(total, weighted), hits| {
-            (
-                total + chance_of(hits),
-                weighted + chance_of(hits) * hits as f32,
-            )
-        });
-        if total > 0.0 {
-            // the rounded average must stay inside its group
-            let hits = ((weighted / total).round() as i16).clamp(low, high - 1);
-            groups.push((hits as i8, total));
-        }
-    }
-    groups
+/// Population Bomb rolls accuracy for each of its ten hits and stops at the first miss. `p` is the chance of one
+/// to hit; the first has.
+fn population_bomb_hit_counts(p: f32) -> Vec<(i8, f32)> {
+    (1..=10)
+        .map(|hits| {
+            let stops = if hits < 10 { 1.0 - p } else { 1.0 };
+            (hits as i8, p.powi(hits - 1) * stops)
+        })
+        .collect()
 }
 
 /// Deal `damage` `hit_count` times (branching on a KO roll or a crit) and run the rest of the move.
@@ -4976,14 +4927,25 @@ fn hit_with_damage_times(
         let min_damage_dealt = (max_damage_dealt as f32 * 0.85) as i16;
         // the damage one hit must do for all of them together to knock out
         let sitrus = sitrus_between_hits(state, &attacking_side, hit_count);
-        let kill_damage_per_hit = kill_damage_per_hit(
+        // what a Substitute takes splits the rolls where it breaks
+        let hits_substitute = hit_count == 1
+            && substitute_stops(
+                choice,
+                attacker_side.get_active_immutable(),
+                defender_side,
+            );
+        let kill_damage_per_hit = if hits_substitute {
+            defender_side.substitute_health
+        } else {
+            kill_damage_per_hit(
             defender_active.hp,
             hit_count,
             choice.hits_twice && fixed_damage.is_none(),
             defense_change_per_hit(state, choice, &attacking_side),
             halved_at_full_hp(state, choice, &attacking_side),
             sitrus,
-        );
+            )
+        };
         if fixed_damage.is_some() {
             regular_damage = max_damage_dealt;
         } else if branch_on_damage
@@ -5018,14 +4980,14 @@ fn hit_with_damage_times(
             regular_damage = average_non_kill_damage;
 
             // of the rolls that do not knock out, those that leave too little HP for the target's
-            // later Substitute, Life Orb, recoil or Rocky Helmet, or for the end-of-turn sandstorm,
+            // later Substitute, Life Orb, recoil or Rocky Helmet, or for what it loses at the end of the turn,
             // are their own branch
             let cost = later_self_cost(state, &attacking_side, choice, defender_choice)
-                + sandstorm_damage_this_turn(state, defender_active);
+                + lost_at_the_end_of_turn(state, &attacking_side.get_other_side());
             let ((paying_damage, num_paying), _) =
                 split_damage_rolls(max_damage_dealt, defender_active.hp - cost);
             let num_short = num_non_kill_rolls - num_paying;
-            if hit_count == 1 && cost > 0 && num_paying > 0 && num_short > 0 {
+            if hit_count == 1 && !hits_substitute && cost > 0 && num_paying > 0 && num_short > 0 {
                 let short_damage = ((average_non_kill_damage as i32 * num_non_kill_rolls as i32
                     - paying_damage as i32 * num_paying as i32)
                     / num_short as i32) as i16;
@@ -5084,10 +5046,10 @@ fn hit_with_damage_times(
             // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
             // the HP it pays after this hit for a Substitute, its Life Orb, recoil or Rocky Helmet
             let later_self_cost = later_self_cost(state, &attacking_side, choice, defender_choice);
-            let sandstorm = sandstorm_damage_this_turn(state, defender_active);
-            // the Berry is also eaten when the end-of-turn sandstorm takes its holder to half
+            let lost_later = lost_at_the_end_of_turn(state, &attacking_side.get_other_side());
+            // the Berry is also eaten when the end of the turn takes its holder to half
             let sitrus_threshold =
-                defender_active.hp - defender_active.maxhp / 2 - later_self_cost - sandstorm;
+                defender_active.hp - defender_active.maxhp / 2 - later_self_cost - lost_later;
             let eats_sitrus = hit_count == 1
                 && defender_active.item == Items::SITRUSBERRY
                 && sitrus_threshold > 0
@@ -5123,11 +5085,11 @@ fn hit_with_damage_times(
             if eats_sitrus {
                 thresholds.push(sitrus_threshold);
             }
-            if later_self_cost > 0 && hit_count == 1 {
+            if later_self_cost > 0 && hit_count == 1 && !hits_substitute {
                 thresholds.push(defender_active.hp - later_self_cost);
             }
-            if sandstorm > 0 && hit_count == 1 {
-                thresholds.push(defender_active.hp - sandstorm);
+            if lost_later > 0 && hit_count == 1 && !hits_substitute {
+                thresholds.push(defender_active.hp - lost_later);
             }
             if let Some((numerator, denominator)) = returned {
                 if hit_count == 1 && choice.first_move && !attacker_survives_anyway {
@@ -5256,15 +5218,39 @@ fn takes_sandstorm_damage(pkmn: &Pokemon) -> bool {
         || pkmn.has_type(&PokemonType::ROCK))
 }
 
-/// The sandstorm damage the target takes at the end of this turn: a hit that leaves no more HP
-/// than this knocks it out by the turn's end
-fn sandstorm_damage_this_turn(state: &State, pkmn: &Pokemon) -> i16 {
+/// What the target loses at the end of this turn, its Leftovers' healing taken off: a hit that leaves no more
+/// HP than this knocks it out by the turn's end
+fn lost_at_the_end_of_turn(state: &State, side_ref: &SideReference) -> i16 {
+    let side = state.get_side_immutable(side_ref);
+    let pkmn = side.get_active_immutable();
+    let has = |volatile_status| side.volatile_statuses.contains(&volatile_status);
+    let mut lost = 0;
     let ends_now = state.weather.turns_remaining == 1;
     if state.weather_is_active(&Weather::SAND) && !ends_now && takes_sandstorm_damage(pkmn) {
-        (pkmn.maxhp as f32 * 0.0625) as i16
-    } else {
-        0
+        lost += (pkmn.maxhp as f32 * 0.0625) as i16;
     }
+    if pkmn.ability == Abilities::MAGICGUARD {
+        return lost;
+    }
+    lost += match pkmn.status {
+        PokemonStatus::BURN if cfg!(feature = "gen4") => pkmn.maxhp / 8,
+        PokemonStatus::BURN => pkmn.maxhp / 16,
+        PokemonStatus::POISON if pkmn.ability != Abilities::POISONHEAL => pkmn.maxhp / 8,
+        PokemonStatus::TOXIC if pkmn.ability != Abilities::POISONHEAL => {
+            pkmn.maxhp / 16 * (side.side_conditions.toxic_count as i16 + 1).min(15)
+        }
+        _ => 0,
+    };
+    if has(PokemonVolatileStatus::LEECHSEED) {
+        lost += pkmn.maxhp / 8;
+    }
+    if has(PokemonVolatileStatus::PARTIALLYTRAPPED) {
+        lost += (pkmn.maxhp as f32 * PARTIALLY_TRAPPED_DAMAGE_PCT) as i16;
+    }
+    if lost > 0 && pkmn.item == Items::LEFTOVERS && !has(PokemonVolatileStatus::HEALBLOCK) {
+        lost -= pkmn.maxhp / 16;
+    }
+    lost
 }
 
 /// Whether Multiscale or Shadow Shield halved the move's damage because its holder was at full HP:
@@ -9524,9 +9510,9 @@ pub fn expected_damage(
     item_modify_attack_being_used(state, &mut choice, attacking_side_ref);
     item_modify_attack_against(state, &mut choice, attacking_side_ref);
     last_power_changes(state, &mut choice, attacking_side_ref);
-    let Some((mut damage, crit)) =
+    let Some(mut damage) =
         calculate_damage(state, attacking_side_ref, &choice, DamageRolls::Average)
-            .map(|(damage, crit)| (damage as f32, crit))
+            .map(|(damage, _)| damage as f32)
     else {
         return 0.0;
     };
@@ -9542,12 +9528,7 @@ pub fn expected_damage(
     if damage <= 0.0 {
         return 0.0;
     }
-    hit_counts(
-        state,
-        &choice,
-        attacking_side_ref,
-        Some((damage as i16, crit)),
-    )
+    hit_counts(state, &choice, attacking_side_ref)
     .into_iter()
     .map(|(hits, chance)| {
         let each = if choice.multi_hit() == MultiHitMove::TripleAxel {
@@ -9625,12 +9606,15 @@ mod tests {
 
     #[test]
     fn test_population_bomb_knocks_out_when_its_hits_reach_the_count_needed() {
-        let counts = population_bomb_hit_counts(0.9, &[5]);
-        assert_eq!(2, counts.len());
-        assert!(counts[0].0 < 5);
-        assert!(counts[1].0 >= 5);
-        assert!((counts[1].1 - 0.9f32.powi(4)).abs() < 1e-6);
-        assert!((counts[0].1 + counts[1].1 - 1.0).abs() < 1e-6);
+        let counts = population_bomb_hit_counts(0.9);
+        assert_eq!(10, counts.len());
+        // five hits or more take four that hit after the first
+        let chance = |least: i8| -> f32 {
+            let enough = counts.iter().filter(|(hits, _)| *hits >= least);
+            enough.map(|(_, chance)| chance).sum()
+        };
+        assert!((chance(5) - 0.9f32.powi(4)).abs() < 1e-6);
+        assert!((chance(1) - 1.0).abs() < 1e-6);
     }
 
     #[test]
