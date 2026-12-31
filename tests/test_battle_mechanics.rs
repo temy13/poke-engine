@@ -9,8 +9,8 @@ use poke_engine::engine::generate_instructions::{
 };
 use poke_engine::engine::items::Items;
 use poke_engine::engine::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
-use poke_engine::instruction::Instruction::ToggleSideOneForceSwitch;
 use poke_engine::instruction::ChangeWeightInstruction;
+use poke_engine::instruction::Instruction::ToggleSideOneForceSwitch;
 use poke_engine::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
     ChangeDamageDealtDamageInstruction, ChangeDamageDealtMoveCategoryInstruction,

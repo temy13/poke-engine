@@ -236,7 +236,11 @@ fn terrain_modifier(
         Terrain::GRASSYTERRAIN => {
             if choice.move_type == PokemonType::GRASS && attacker_grounded {
                 terrain_boost
-            } else if choice.move_id == Choices::EARTHQUAKE {
+            } else if matches!(
+                choice.move_id,
+                Choices::EARTHQUAKE | Choices::BULLDOZE | Choices::MAGNITUDE
+            ) && defender_grounded
+            {
                 0.5
             } else {
                 1.0

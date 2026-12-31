@@ -7,8 +7,8 @@ use super::generate_instructions::{
     PROTECT_VOLATILES,
 };
 use super::items::{
-    eat_held_berry, fling_base_power, is_berry,
-    terrain_turns, weather_turns, Items, BIG_ROOT_MULTIPLIER,
+    eat_held_berry, fling_base_power, is_berry, terrain_turns, weather_turns, Items,
+    BIG_ROOT_MULTIPLIER,
 };
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use super::transform::transform_into;
@@ -21,8 +21,8 @@ use crate::instruction::{
     ChangeItemInstruction, ChangeSideConditionInstruction, ChangeStatusInstruction,
     ChangeSubsituteHealthInstruction, ChangeTerrain, ChangeType, ChangeWeather,
     ChangeWishInstruction, DamageInstruction, HealInstruction, Instruction,
-    RemoveVolatileStatusInstruction, SetFutureSightInstruction, SetSleepTurnsInstruction,
-    StateInstructions, ToggleTrickRoomInstruction, SetLastUsedMoveInstruction,
+    RemoveVolatileStatusInstruction, SetFutureSightInstruction, SetLastUsedMoveInstruction,
+    SetSleepTurnsInstruction, StateInstructions, ToggleTrickRoomInstruction,
 };
 use crate::pokemon::PokemonName;
 use crate::state::{
@@ -376,7 +376,9 @@ pub fn modify_choice(
             }
         }
         Choices::EXPANDINGFORCE => {
-            if state.terrain.terrain_type == Terrain::PSYCHICTERRAIN {
+            if state.terrain.terrain_type == Terrain::PSYCHICTERRAIN
+                && attacking_side.active_is_grounded()
+            {
                 attacker_choice.base_power *= 1.5;
             }
         }
@@ -445,7 +447,9 @@ pub fn modify_choice(
             attacker_choice.move_type = attacking_side.get_active_immutable().types.0;
         }
         Choices::MISTYEXPLOSION => {
-            if state.terrain.terrain_type == Terrain::MISTYTERRAIN {
+            if state.terrain.terrain_type == Terrain::MISTYTERRAIN
+                && attacking_side.active_is_grounded()
+            {
                 attacker_choice.base_power *= 1.5;
             }
         }
@@ -528,7 +532,7 @@ pub fn modify_choice(
         }
         Choices::RISINGVOLTAGE => {
             if state.terrain.terrain_type == Terrain::ELECTRICTERRAIN
-                && defending_side.get_active_immutable().is_grounded()
+                && defending_side.active_is_grounded()
             {
                 attacker_choice.base_power *= 2.0;
             }
@@ -619,6 +623,7 @@ pub fn modify_choice(
                 attacker_choice.flags.contact = true;
             }
         }
+        Choices::TERRAINPULSE if !attacking_side.active_is_grounded() => {}
         Choices::TERRAINPULSE => match state.terrain.terrain_type {
             Terrain::ELECTRICTERRAIN => {
                 attacker_choice.move_type = PokemonType::ELECTRIC;

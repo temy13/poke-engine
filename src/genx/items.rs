@@ -1849,7 +1849,8 @@ pub fn use_up_hit_items(
     }
     let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
     let attacker = attacking_side.get_active();
-    if choice.uses_gem && attacker.item != Items::NONE {
+    // Fake Out after its first turn out fails and keeps the Gem
+    if choice.uses_gem && choice.category != MoveCategory::Status && attacker.item != Items::NONE {
         instructions
             .instruction_list
             .push(Instruction::ChangeItem(ChangeItemInstruction {

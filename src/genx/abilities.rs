@@ -1,34 +1,32 @@
 #![allow(unused_variables)]
-use super::damage_calc::effectiveness_of_hit;
-use super::generate_instructions::{
-    end_volatile, generate_instructions_from_increment_side_condition,
-};
 use super::choice_effects::{
     counter_damage, release_choice_lock, strength_sap_heal, substitute_stops,
 };
+use super::damage_calc::effectiveness_of_hit;
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
+use super::generate_instructions::{
+    end_volatile, generate_instructions_from_increment_side_condition,
+};
 use super::items::{get_choice_move_disable_instructions, terrain_turns, weather_turns, Items};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use super::transform::transform_into;
 use crate::choices::{
-    SideCondition,
     Boost, Choice, Choices, Effect, Heal, MoveCategory, MoveTarget, MultiHitMove, Secondary,
-    StatBoosts, VolatileStatus, MOVES,
+    SideCondition, StatBoosts, VolatileStatus, MOVES,
 };
 use crate::define_enum_with_from_str;
 use crate::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
-    ChangeItemInstruction, ChangeSideConditionInstruction, ChangeTerrain,
-    ChangeType, ChangeVolatileStatusDurationInstruction, ChangeWeather, ChangeWeightInstruction,
-    DamageInstruction,
-    FormeChangeInstruction, HealInstruction, Instruction, RemoveVolatileStatusInstruction,
-    StateInstructions,
+    ChangeItemInstruction, ChangeSideConditionInstruction, ChangeTerrain, ChangeType,
+    ChangeVolatileStatusDurationInstruction, ChangeWeather, ChangeWeightInstruction,
+    DamageInstruction, FormeChangeInstruction, HealInstruction, Instruction,
+    RemoveVolatileStatusInstruction, StateInstructions,
 };
 use crate::pokemon::PokemonName;
 use crate::state::{
-    Gender, LastUsedMove, Pokemon, PokemonBoostableStat, PokemonSideCondition, PokemonStatus, PokemonType,
-    Side, SideReference, State,
+    Gender, LastUsedMove, Pokemon, PokemonBoostableStat, PokemonSideCondition, PokemonStatus,
+    PokemonType, Side, SideReference, State,
 };
 use std::cmp;
 
@@ -509,8 +507,7 @@ pub fn disguise_takes_hit(
             MoveCategory::Physical | MoveCategory::Special
         )
         && !substitute_stops(choice, attacker, defending_side)
-        && (hits_ghosts
-            || type_effectiveness_modifier(&choice.move_type, defending_pkmn) != 0.0)
+        && (hits_ghosts || type_effectiveness_modifier(&choice.move_type, defending_pkmn) != 0.0)
         && !ignores_target_ability(
             attacking_side.get_active_immutable(),
             choice,
@@ -747,6 +744,7 @@ pub fn ability_before_move(
     side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) {
+    let remembers_last_move = state.use_last_used_move;
     let (attacking_side, defending_side) = state.get_both_sides(side_ref);
     let transformed = attacking_side
         .volatile_statuses
@@ -829,8 +827,13 @@ pub fn ability_before_move(
             // a move that fails as it is tried, or that only charges, does not change the type
             let user = attacking_side.get_active_immutable();
             let power_herb = user.item == Items::POWERHERB;
-            if !fails_as_tried(choice, defender_choice, attacking_side, defending_side)
-                && (!choice.flags.charge || power_herb)
+            if !fails_as_tried(
+                choice,
+                defender_choice,
+                attacking_side,
+                defending_side,
+                remembers_last_move,
+            ) && (!choice.flags.charge || power_herb)
                 && choice.move_type != PokemonType::TYPELESS
                 && !attacking_side
                     .volatile_statuses
@@ -1001,10 +1004,7 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::MOXIE | Abilities::CHILLINGNEIGH | Abilities::ASONEGLASTRIER => {
-            if damage_dealt > 0
-                && !lost_on_touch
-                && defending_side.get_active_immutable().hp == 0
-            {
+            if damage_dealt > 0 && !lost_on_touch && defending_side.get_active_immutable().hp == 0 {
                 apply_boost_instruction(
                     attacking_side,
                     &PokemonBoostableStat::Attack,
@@ -1016,10 +1016,7 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::GRIMNEIGH | Abilities::ASONESPECTRIER => {
-            if damage_dealt > 0
-                && !lost_on_touch
-                && defending_side.get_active_immutable().hp == 0
-            {
+            if damage_dealt > 0 && !lost_on_touch && defending_side.get_active_immutable().hp == 0 {
                 apply_boost_instruction(
                     attacking_side,
                     &PokemonBoostableStat::SpecialAttack,
@@ -1031,10 +1028,7 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::BEASTBOOST | Abilities::EELEVATE => {
-            if damage_dealt > 0
-                && !lost_on_touch
-                && defending_side.get_active_immutable().hp == 0
-            {
+            if damage_dealt > 0 && !lost_on_touch && defending_side.get_active_immutable().hp == 0 {
                 // Eelevate goes by the stats without their stages
                 let highest_stat = &if active_pkmn.ability == Abilities::EELEVATE {
                     attacking_side.get_active_immutable().highest_stat()
@@ -1400,14 +1394,15 @@ pub fn ability_on_switch_out(
                 ));
                 active_pkmn.id = PokemonName::PALAFINHERO;
                 active_pkmn.recalculate_stats(side_ref, instructions);
-                let change_hg = PALAFIN_HERO_WEIGHT_HG - (active_pkmn.weight_kg * 10.0).round() as i16;
+                let change_hg =
+                    PALAFIN_HERO_WEIGHT_HG - (active_pkmn.weight_kg * 10.0).round() as i16;
                 if change_hg != 0 {
-                    instructions.instruction_list.push(Instruction::ChangeWeight(
-                        ChangeWeightInstruction {
+                    instructions
+                        .instruction_list
+                        .push(Instruction::ChangeWeight(ChangeWeightInstruction {
                             side_ref: *side_ref,
                             change_hg,
-                        },
-                    ));
+                        }));
                     active_pkmn.weight_kg = PALAFIN_HERO_WEIGHT_HG as f32 / 10.0;
                 }
             }
@@ -2470,14 +2465,18 @@ pub fn fails_as_tried(
     defender_choice: &Choice,
     attacking_side: &Side,
     defending_side: &Side,
+    remembers_last_move: bool,
 ) -> bool {
     match choice.move_id {
         Choices::SUCKERPUNCH | Choices::THUNDERCLAP => {
             !choice.first_move || defender_choice.category == MoveCategory::Status
         }
-        Choices::FAKEOUT | Choices::FIRSTIMPRESSION => {
-            matches!(attacking_side.last_used_move, LastUsedMove::Move(_))
-        }
+        Choices::FAKEOUT | Choices::FIRSTIMPRESSION => match attacking_side.last_used_move {
+            LastUsedMove::Move(_) => true,
+            // it could not move in its first turn out
+            LastUsedMove::None => remembers_last_move,
+            LastUsedMove::Switch(_) => false,
+        },
         // nobody is left to act this turn: the opponent switched, or has moved already
         Choices::PROTECT
         | Choices::DETECT
@@ -2486,9 +2485,7 @@ pub fn fails_as_tried(
         | Choices::BANEFULBUNKER
         | Choices::BURNINGBULWARK
         | Choices::SILKTRAP
-        | Choices::ENDURE => {
-            !choice.first_move || defender_choice.category == MoveCategory::Switch
-        }
+        | Choices::ENDURE => !choice.first_move || defender_choice.category == MoveCategory::Switch,
         Choices::BURNUP => !attacking_side
             .get_active_immutable()
             .has_type(&PokemonType::FIRE),
@@ -2574,7 +2571,8 @@ pub fn ability_modify_attack_being_used(
         Abilities::PRANKSTER => {
             // Magic Bounce sends the move back before the Dark type can be immune to it
             let target = defending_side.get_active_immutable();
-            let bounced = target.ability == Abilities::MAGICBOUNCE && attacker_choice.flags.reflectable;
+            let bounced =
+                target.ability == Abilities::MAGICBOUNCE && attacker_choice.flags.reflectable;
             if attacker_choice.category == MoveCategory::Status
                 && !bounced
                 && targets_the_opposing_pokemon(attacker_choice)
@@ -3044,8 +3042,7 @@ pub fn ability_modify_attack_being_used(
 /// A status move that Magic Bounce sends back meets its first user's own ability and types: true when that
 /// is all that comes of it
 fn user_answers_its_own_move(choice: &mut Choice, user: &Pokemon) -> bool {
-    let powder_immune = user.has_type(&PokemonType::GRASS)
-        || user.ability == Abilities::OVERCOAT;
+    let powder_immune = user.has_type(&PokemonType::GRASS) || user.ability == Abilities::OVERCOAT;
     if user.ability == Abilities::GOODASGOLD || (choice.flags.powder && powder_immune) {
         choice.fail();
         return true;
@@ -3077,9 +3074,7 @@ fn user_answers_its_own_move(choice: &mut Choice, user: &Pokemon) -> bool {
         }
         (Abilities::SAPSIPPER, PokemonType::GRASS) => boosts = Some(boost(|b| b.attack = 1)),
         (Abilities::MOTORDRIVE, PokemonType::ELECTRIC) => boosts = Some(boost(|b| b.speed = 1)),
-        (Abilities::WELLBAKEDBODY, PokemonType::FIRE) => {
-            boosts = Some(boost(|b| b.defense = 2))
-        }
+        (Abilities::WELLBAKEDBODY, PokemonType::FIRE) => boosts = Some(boost(|b| b.defense = 2)),
         _ => return false,
     }
     choice.fail();

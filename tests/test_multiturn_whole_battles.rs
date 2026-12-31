@@ -2836,3 +2836,111 @@ fn test_rage_fist_counts_every_hit_of_a_move_that_gets_through_a_substitute() {
     play(&mut state, M0, M0);
     assert_eq!(state.side_two.volatile_status_durations.times_attacked, 2);
 }
+
+#[test]
+fn test_a_terrain_helps_only_a_user_on_the_ground() {
+    for (attack, terrain, times) in [
+        // the terrain's 1.3 on top of what the move itself gains
+        (Choices::EXPANDINGFORCE, Terrain::PSYCHICTERRAIN, 1.95),
+        (Choices::TERRAINPULSE, Terrain::PSYCHICTERRAIN, 2.6),
+    ] {
+        let damage = |item, terrain| {
+            let mut state = battle(&[attack], &[Choices::SPLASH]);
+            state.side_one.get_active().item = item;
+            state.terrain.terrain_type = terrain;
+            state.terrain.turns_remaining = 5;
+            average_damage(&mut state)
+        };
+        let plain = damage(Items::NONE, Terrain::NONE);
+        assert_eq!(damage(Items::AIRBALLOON, terrain), plain, "{attack:?}");
+        let ratio = damage(Items::NONE, terrain) / plain;
+        assert!(
+            (ratio - times).abs() < 0.2 || (ratio - times / 1.5).abs() < 0.2,
+            "{attack:?} {ratio}"
+        );
+    }
+}
+
+#[test]
+fn test_grassy_glide_goes_first_only_from_the_ground() {
+    for (item, first) in [(Items::NONE, true), (Items::AIRBALLOON, false)] {
+        let mut state = battle(&[Choices::GRASSYGLIDE], &[Choices::TACKLE]);
+        state.side_one.get_active().speed = 1;
+        state.side_one.get_active().item = item;
+        state.terrain.terrain_type = Terrain::GRASSYTERRAIN;
+        state.terrain.turns_remaining = 5;
+        state.side_two.get_active().hp = 1;
+        state.side_one.get_active().hp = 1;
+        state.side_two.get_active().hp = 1;
+        play(&mut state, M0, M0);
+        assert_eq!(hp(&state.side_one) > 0, first, "{item:?}");
+    }
+}
+
+#[test]
+fn test_grassy_terrain_halves_bulldoze_too() {
+    let damage = |terrain| {
+        let mut state = battle(&[Choices::BULLDOZE], &[Choices::SPLASH]);
+        state.terrain.terrain_type = terrain;
+        state.terrain.turns_remaining = 1;
+        let after = outcomes(&mut state, M0, M0);
+        after
+            .iter()
+            .map(|o| 1000 - hp(&o.1.side_two))
+            .min()
+            .unwrap()
+    };
+    // Grassy Terrain also heals a sixteenth at the turn's end
+    let (plain, halved) = (damage(Terrain::NONE), damage(Terrain::GRASSYTERRAIN));
+    assert!(halved <= plain / 2, "{plain} {halved}");
+}
+
+#[test]
+fn test_a_fake_out_that_comes_too_late_keeps_the_gem() {
+    let mut state = battle(&[Choices::FAKEOUT], &[Choices::SPLASH]);
+    state.side_one.get_active().item = Items::NORMALGEM;
+    state.side_one.last_used_move = LastUsedMove::Move(PokemonMoveIndex::M0);
+    play(&mut state, M0, M0);
+    assert_eq!(state.side_one.get_active().item, Items::NORMALGEM);
+}
+
+#[test]
+fn test_a_fake_out_after_a_first_turn_lost_does_not_change_proteans_type() {
+    let mut state = battle(&[Choices::FAKEOUT], &[Choices::SPLASH]);
+    let user = state.side_one.get_active();
+    user.ability = Abilities::PROTEAN;
+    user.types = (PokemonType::WATER, PokemonType::TYPELESS);
+    state.side_one.last_used_move = LastUsedMove::None;
+    play(&mut state, M0, M0);
+    let types = state.side_one.get_active_immutable().types;
+    assert_eq!(types.0, PokemonType::WATER);
+}
+
+#[test]
+fn test_a_mental_herb_frees_one_that_is_bound_already() {
+    // handed on by Baton Pass
+    let mut state = battle(&[Choices::BATONPASS], &[Choices::SPLASH]);
+    state.side_one.pokemon.pkmn[1].item = Items::MENTALHERB;
+    let volatiles = &mut state.side_one.volatile_statuses;
+    volatiles.insert(PokemonVolatileStatus::HEALBLOCK);
+    play(&mut state, M0, M0);
+    play(
+        &mut state,
+        MoveChoice::Switch(PokemonIndex::P1),
+        MoveChoice::None,
+    );
+    assert!(!has(&state.side_one, PokemonVolatileStatus::HEALBLOCK));
+    assert_eq!(state.side_one.get_active().item, Items::NONE);
+
+    // come by with a Trick
+    let mut state = battle(&[Choices::TRICK], &[Choices::SPLASH]);
+    state.side_one.get_active().item = Items::MENTALHERB;
+    state.side_two.last_used_move = LastUsedMove::Move(PokemonMoveIndex::M0);
+    for bond in [PokemonVolatileStatus::TAUNT, PokemonVolatileStatus::ENCORE] {
+        state.side_two.volatile_statuses.insert(bond);
+    }
+    play(&mut state, M0, M0);
+    assert!(!has(&state.side_two, PokemonVolatileStatus::TAUNT));
+    assert!(!has(&state.side_two, PokemonVolatileStatus::ENCORE));
+    assert_eq!(state.side_two.get_active().item, Items::NONE);
+}

@@ -536,7 +536,10 @@ impl Pokemon {
                     LastUsedMove::Move(last_used_move) => {
                         if encored && last_used_move != &iter.pokemon_move_index {
                             continue;
-                        } else if tormented && !struggled && last_used_move == &iter.pokemon_move_index {
+                        } else if tormented
+                            && !struggled
+                            && last_used_move == &iter.pokemon_move_index
+                        {
                             continue;
                         } else if (self.moves[last_used_move].id == Choices::BLOODMOON
                             || self.moves[last_used_move].id == Choices::GIGATONHAMMER)
@@ -1448,8 +1451,7 @@ impl State {
             {
                 // an Emergency Exit at the end of the turn: both replace theirs together
                 self.side_two.add_switches(&mut side_two_options);
-            } else if let Some(index) =
-                kept_switch(self.side_two.switch_out_move_second_saved_move)
+            } else if let Some(index) = kept_switch(self.side_two.switch_out_move_second_saved_move)
             {
                 side_two_options.push(MoveChoice::Switch(index));
             } else if self.side_two.switch_out_move_second_saved_move == Choices::NONE
@@ -1475,8 +1477,7 @@ impl State {
             {
                 // an Emergency Exit at the end of the turn: both replace theirs together
                 self.side_one.add_switches(&mut side_one_options);
-            } else if let Some(index) =
-                kept_switch(self.side_one.switch_out_move_second_saved_move)
+            } else if let Some(index) = kept_switch(self.side_one.switch_out_move_second_saved_move)
             {
                 side_one_options.push(MoveChoice::Switch(index));
             } else if self.side_one.switch_out_move_second_saved_move == Choices::NONE

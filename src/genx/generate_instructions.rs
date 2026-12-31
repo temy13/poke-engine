@@ -516,6 +516,7 @@ fn switch_in_effects(
 ) {
     ability_on_switch_in(state, &switching_side_ref, incoming_instructions);
     item_on_switch_in(state, &switching_side_ref, incoming_instructions);
+    use_mental_herb(state, &switching_side_ref, incoming_instructions);
     trace_newcomer(state, &switching_side_ref, incoming_instructions);
     forecast(state, incoming_instructions);
 }
@@ -1249,6 +1250,54 @@ fn meets_mental_herb(
     true
 }
 
+/// A Mental Herb that comes to one already bound (Trick), or on one a Baton Pass binds, frees it too
+fn use_mental_herb(
+    state: &mut State,
+    side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    use PokemonVolatileStatus::*;
+    let side = state.get_side(side_ref);
+    let holder = side.get_active_immutable();
+    if holder.item != Items::MENTALHERB || holder.hp == 0 {
+        return;
+    }
+    let mut freed = false;
+    for volatile_status in [ATTRACT, TAUNT, ENCORE, TORMENT, DISABLE, HEALBLOCK] {
+        if !side.volatile_statuses.contains(&volatile_status) {
+            continue;
+        }
+        freed = true;
+        let given_back = (volatile_status == DISABLE)
+            .then(|| disabled_move_index(side))
+            .flatten();
+        end_volatile(
+            side,
+            side_ref,
+            volatile_status,
+            &mut instructions.instruction_list,
+        );
+        if let Some(move_index) = given_back {
+            side.get_active().moves[&move_index].disabled = false;
+            instructions
+                .instruction_list
+                .push(Instruction::EnableMove(EnableMoveInstruction {
+                    side_ref: *side_ref,
+                    move_index,
+                }));
+        }
+    }
+    if freed {
+        side.get_active().item = Items::NONE;
+        instructions
+            .instruction_list
+            .push(Instruction::ChangeItem(ChangeItemInstruction {
+                side_ref: *side_ref,
+                item_change: Items::NONE as i16 - Items::MENTALHERB as i16,
+            }));
+    }
+}
+
 /// Ends a volatile status that is counted and takes its count back to zero
 pub fn end_volatile(
     side: &mut Side,
@@ -1266,6 +1315,7 @@ pub fn end_volatile(
     let durations = &mut side.volatile_status_durations;
     let count = match volatile_status {
         PokemonVolatileStatus::CONFUSION => &mut durations.confusion,
+        PokemonVolatileStatus::DISABLE => &mut durations.disable,
         PokemonVolatileStatus::ENCORE => &mut durations.encore,
         PokemonVolatileStatus::LOCKEDMOVE => &mut durations.lockedmove,
         PokemonVolatileStatus::PARTIALLYTRAPPED => &mut durations.partiallytrapped,
@@ -1536,7 +1586,9 @@ pub fn immune_to_status(
 
     if target_pkmn.status != PokemonStatus::NONE || target_pkmn.hp <= 0 {
         true
-    } else if state.terrain.terrain_type == Terrain::MISTYTERRAIN && target_pkmn.is_grounded() {
+    } else if state.terrain.terrain_type == Terrain::MISTYTERRAIN
+        && target_side.active_is_grounded()
+    {
         true
     } else if (target_side
         .volatile_statuses
@@ -1566,7 +1618,7 @@ pub fn immune_to_status(
             }
             PokemonStatus::SLEEP => {
                 (state.terrain.terrain_type == Terrain::ELECTRICTERRAIN
-                    && target_pkmn.is_grounded())
+                    && target_side.active_is_grounded())
                     || [
                         Abilities::INSOMNIA,
                         Abilities::SWEETVEIL,
@@ -3152,7 +3204,13 @@ fn before_move(
     }
 
     // a move that fails as it is tried does so before a King's Shield can answer it
-    if fails_as_tried(choice, defender_choice, attacking_side, defending_side) {
+    if fails_as_tried(
+        choice,
+        defender_choice,
+        attacking_side,
+        defending_side,
+        state.use_last_used_move,
+    ) {
         choice.remove_all_effects();
         protect_stops = false;
     }
@@ -5634,7 +5692,10 @@ fn modify_choice_priority(state: &State, side_reference: &SideReference, choice:
     let side = state.get_side_immutable(side_reference);
     let active_pkmn = side.get_active_immutable();
 
-    if choice.move_id == Choices::GRASSYGLIDE && state.terrain_is_active(&Terrain::GRASSYTERRAIN) {
+    if choice.move_id == Choices::GRASSYGLIDE
+        && state.terrain_is_active(&Terrain::GRASSYTERRAIN)
+        && side.active_is_grounded()
+    {
         choice.priority += 1;
     }
 
@@ -8124,6 +8185,7 @@ fn after_move_finish(state: &mut State, final_instructions: &mut Vec<StateInstru
 
         for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
             use_white_herb(state, &side_ref, state_instructions);
+            use_mental_herb(state, &side_ref, state_instructions);
             // Mold Breaker gets past an ability that then cures its holder at once
             cure_what_the_ability_forbids(state, &side_ref, state_instructions);
 

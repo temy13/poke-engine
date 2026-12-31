@@ -30,8 +30,7 @@ fn test_fake_out_fails_after_a_first_turn_it_could_not_move_in() {
 
     // asleep on its first turn out, awake on the second
     state.side_one.get_active().status = PokemonStatus::SLEEP;
-    let branches =
-        generate_instructions_from_move_pair(&mut state, &M0, &MoveChoice::None, false);
+    let branches = generate_instructions_from_move_pair(&mut state, &M0, &MoveChoice::None, false);
     let asleep = branches
         .iter()
         .max_by(|a, b| a.percentage.total_cmp(&b.percentage))
