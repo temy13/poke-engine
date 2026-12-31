@@ -3573,6 +3573,15 @@ pub fn ability_modify_attack_against(
                 return;
             }
             if attacker_choice.flags.reflectable {
+                // the move sent back keeps its priority, and Psychic Terrain guards its user too
+                if attacker_choice.priority > 0
+                    && attacker_choice.side_condition.is_none()
+                    && state.terrain_is_active(&Terrain::PSYCHICTERRAIN)
+                    && attacking_side.active_is_grounded()
+                {
+                    attacker_choice.fail();
+                    return;
+                }
                 let user_is_behind_substitute =
                     substitute_stops(attacker_choice, target_pkmn, attacking_side);
                 if user_is_behind_substitute {

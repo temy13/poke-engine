@@ -2715,3 +2715,54 @@ fn test_pain_split_sets_off_an_emergency_exit_only_on_one_hurt_this_turn() {
         );
     }
 }
+
+#[test]
+fn test_facade_is_not_doubled_by_the_sleep_its_user_wakes_from() {
+    let dealt = |status: PokemonStatus| {
+        let mut state = battle(&[Choices::FACADE], &[Choices::SPLASH]);
+        state.side_one.get_active().status = status;
+        // the last turn of the sleep: it wakes up and moves
+        state.side_one.get_active().sleep_turns = 2;
+        average_damage(&mut state)
+    };
+    let plain = dealt(PokemonStatus::NONE);
+    assert!(plain > 0.0);
+    assert_eq!(dealt(PokemonStatus::SLEEP), plain);
+    assert!(dealt(PokemonStatus::POISON) > plain * 1.5);
+}
+
+#[test]
+fn test_psychic_terrain_stops_a_prankster_move_sent_back() {
+    for (user_floats, dropped) in [(false, 0), (true, -1)] {
+        let mut state = battle(&[Choices::CHARM], &[Choices::SPLASH]);
+        state.terrain.terrain_type = Terrain::PSYCHICTERRAIN;
+        state.terrain.turns_remaining = 5;
+        let user = state.side_one.get_active();
+        user.ability = Abilities::PRANKSTER;
+        if user_floats {
+            user.types.1 = PokemonType::FLYING;
+        }
+        let bouncer = state.side_two.get_active();
+        bouncer.ability = Abilities::MAGICBOUNCE;
+        bouncer.types.1 = PokemonType::FLYING;
+        play(&mut state, M0, M0);
+        assert_eq!(state.side_one.attack_boost.min(0).max(-1), dropped);
+        assert_eq!(state.side_two.attack_boost, 0);
+    }
+}
+
+#[test]
+fn test_corrosion_does_not_help_toxic_spikes_poison_a_steel_type() {
+    for (kind, status) in [
+        (PokemonType::STEEL, PokemonStatus::NONE),
+        (PokemonType::NORMAL, PokemonStatus::TOXIC),
+    ] {
+        let mut state = battle(&[Choices::SPLASH], &[Choices::SPLASH]);
+        state.side_one.side_conditions.toxic_spikes = 2;
+        state.side_one.pokemon.pkmn[1].types = (kind, PokemonType::TYPELESS);
+        state.side_two.get_active().ability = Abilities::CORROSION;
+        play(&mut state, MoveChoice::Switch(PokemonIndex::P1), M0);
+        assert_eq!(state.side_one.get_active_immutable().status, status);
+        assert_eq!(state.side_one.side_conditions.toxic_spikes, 2);
+    }
+}

@@ -793,7 +793,11 @@ pub fn modify_choice(
         }
 
         Choices::FACADE => {
-            if attacking_side.get_active_immutable().status != PokemonStatus::NONE {
+            // not asleep: it wakes up before it moves
+            if !matches!(
+                attacking_side.get_active_immutable().status,
+                PokemonStatus::NONE | PokemonStatus::SLEEP
+            ) {
                 attacker_choice.base_power *= 2.0;
             }
         }

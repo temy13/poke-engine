@@ -873,8 +873,10 @@ fn entry_hazards(
             && switched_in_pkmn.is_grounded()
             && !falls_before_toxic_spikes(side)
         {
-            // a Poison type takes them away, Corrosion on the other side or not
+            // a Poison type takes them away and a Steel type walks over them, Corrosion on the
+            // other side or not
             if !switched_in_pkmn.has_type(&PokemonType::POISON)
+                && !switched_in_pkmn.has_type(&PokemonType::STEEL)
                 && !immune_to_status(
                     &state,
                     &MoveTarget::User,
