@@ -2559,3 +2559,41 @@ fn test_pickup_takes_what_was_used_before_it_came_in() {
         assert_eq!(state.side_one.get_active().item, Items::NONE);
     }
 }
+
+#[test]
+fn test_an_emergency_exit_on_the_rocks_comes_before_the_other_sides_switch() {
+    let mut state = battle(&[Choices::SPLASH], &[Choices::SPLASH]);
+    state.side_one.side_conditions.stealth_rock = 1;
+    state.side_one.pokemon.pkmn[1].ability = Abilities::EMERGENCYEXIT;
+    state.side_one.pokemon.pkmn[1].hp = 510;
+    state.side_two.get_active().status = PokemonStatus::POISON;
+    state.side_two.pokemon.pkmn[2].status = PokemonStatus::POISON;
+    let to_third = MoveChoice::Switch(PokemonIndex::P2);
+    play(&mut state, OUT, to_third);
+    // it chooses before it sees whom the other side sends in
+    assert_eq!(state.side_two.active_index, PokemonIndex::P0);
+    let (one, two) = state.get_all_options();
+    assert!(one.contains(&to_third));
+    assert_eq!(two, vec![to_third]);
+    // and the position can be written down and read back
+    let mut state = State::deserialize(&state.serialize());
+    state.set_conditional_mechanics();
+    play(&mut state, to_third, to_third);
+    assert_eq!(state.side_one.active_index, PokemonIndex::P2);
+    assert_eq!(state.side_two.active_index, PokemonIndex::P2);
+    assert!(!state.side_one.force_switch && !state.side_two.force_switch);
+    // the turn has ended once
+    assert_eq!(hp(&state.side_two), 875);
+    assert_eq!(state.side_two.pokemon.pkmn[0].hp, 1000);
+}
+
+#[test]
+fn test_struggle_into_a_disguise_costs_its_user() {
+    let mut state = battle(&[Choices::SPLASH], &[Choices::SPLASH]);
+    state.side_two.get_active().id = PokemonName::MIMIKYU;
+    state.side_two.get_active().ability = Abilities::DISGUISE;
+    play(&mut state, MoveChoice::Struggle, M0);
+    let mimikyu = state.side_two.get_active_immutable();
+    assert_eq!((mimikyu.id, mimikyu.hp), (PokemonName::MIMIKYUBUSTED, 875));
+    assert_eq!(hp(&state.side_one), 750);
+}

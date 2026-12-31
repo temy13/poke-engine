@@ -1334,6 +1334,27 @@ impl Side {
     }
 }
 
+const KEPT_SWITCHES: [(PokemonIndex, Choices); 6] = [
+    (PokemonIndex::P0, Choices::SWITCHTOP0),
+    (PokemonIndex::P1, Choices::SWITCHTOP1),
+    (PokemonIndex::P2, Choices::SWITCHTOP2),
+    (PokemonIndex::P3, Choices::SWITCHTOP3),
+    (PokemonIndex::P4, Choices::SWITCHTOP4),
+    (PokemonIndex::P5, Choices::SWITCHTOP5),
+];
+
+/// A switch chosen but not made yet, as `switch_out_move_second_saved_move` keeps it
+pub fn keep_switch(index: PokemonIndex) -> Choices {
+    KEPT_SWITCHES[index as usize].1
+}
+
+fn kept_switch(saved: Choices) -> Option<PokemonIndex> {
+    KEPT_SWITCHES
+        .iter()
+        .find(|(_, choice)| *choice == saved)
+        .map(|(index, _)| *index)
+}
+
 impl State {
     pub fn root_get_all_options(&self) -> (Vec<MoveChoice>, Vec<MoveChoice>) {
         #[cfg(feature = "bss")]
@@ -1425,6 +1446,10 @@ impl State {
             {
                 // an Emergency Exit at the end of the turn: both replace theirs together
                 self.side_two.add_switches(&mut side_two_options);
+            } else if let Some(index) =
+                kept_switch(self.side_two.switch_out_move_second_saved_move)
+            {
+                side_two_options.push(MoveChoice::Switch(index));
             } else if self.side_two.switch_out_move_second_saved_move == Choices::NONE
                 || side_two_active.hp <= 0
             {
@@ -1448,6 +1473,10 @@ impl State {
             {
                 // an Emergency Exit at the end of the turn: both replace theirs together
                 self.side_one.add_switches(&mut side_one_options);
+            } else if let Some(index) =
+                kept_switch(self.side_one.switch_out_move_second_saved_move)
+            {
+                side_one_options.push(MoveChoice::Switch(index));
             } else if self.side_one.switch_out_move_second_saved_move == Choices::NONE
                 || side_one_active.hp <= 0
             {

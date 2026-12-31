@@ -43,7 +43,7 @@ use super::items::{
     item_modify_attack_being_used, item_on_switch_in, item_scales_damage, power_with_gem_and_berry,
     sitrus_berry, unnerves, use_up_hit_items, Items, BIG_ROOT_MULTIPLIER,
 };
-use super::state::{multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather};
+use super::state::{keep_switch, multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
 use crate::instruction::{
     ChangeStatusInstruction, DamageInstruction, Instruction, StateInstructions, SwitchInstruction,
@@ -7521,7 +7521,11 @@ fn run_move(
             &mut instructions,
         );
     }
-    if dealt_damage || choice.protected_against {
+    // Struggle costs its user also when a Disguise took the hit
+    if dealt_damage
+        || choice.protected_against
+        || (does_damage && choice.move_id == Choices::STRUGGLE)
+    {
         pay_after_move(state, choice, &attacking_side, &mut instructions);
     }
 
@@ -8290,7 +8294,11 @@ fn entry_may_be_tied(state: &State, one: &MoveChoice, two: &MoveChoice) -> bool 
     match (one, two) {
         (MoveChoice::Switch(_), MoveChoice::Switch(_)) => {
             let replaces = |side: &Side| side.get_active_immutable().hp == 0 || side.force_switch;
-            replaces(&state.side_one) && replaces(&state.side_two) || speeds_are_tied(state)
+            match (replaces(&state.side_one), replaces(&state.side_two)) {
+                (true, true) => true,
+                (false, false) => speeds_are_tied(state),
+                _ => false,
+            }
         }
         (MoveChoice::MoveMega(_), MoveChoice::MoveMega(_)) => speeds_are_tied(state),
         _ => false,
@@ -9081,7 +9089,13 @@ fn move_pair_instructions(
 
     // run switches; when both switch, the faster one does first (the slower under Trick Room), so
     // only the later one's switch-in ability meets the new opponent
-    let mut switches = entry_order(state, tie_goes_to).map(|side_ref| match side_ref {
+    // and one an Emergency Exit has sent out before a switch the other side still has to make
+    let order = match (state.side_one.force_switch, state.side_two.force_switch) {
+        (true, false) => [SideReference::SideOne, SideReference::SideTwo],
+        (false, true) => [SideReference::SideTwo, SideReference::SideOne],
+        _ => entry_order(state, tie_goes_to),
+    };
+    let mut switches = order.map(|side_ref| match side_ref {
         SideReference::SideOne => (side_ref, side_one_move),
         SideReference::SideTwo => (side_ref, side_two_move),
     });
@@ -9109,15 +9123,26 @@ fn move_pair_instructions(
             (SideReference::SideTwo, &MoveChoice::None),
         ];
     }
-    for (side_ref, side_move) in switches {
+    for turn in 0..2 {
+        let (side_ref, side_move) = switches[turn];
         if let MoveChoice::Switch(switch_id) = side_move {
+            // the first to switch has to leave again, before this one's (which is kept)
+            if turn == 1 && matches!(switches[0].1, MoveChoice::Switch(_)) {
+                let first = state.get_side_immutable(&switches[0].0);
+                if first.force_switch {
+                    break;
+                }
+            }
             if state.get_side_immutable(&side_ref).is_reviving() {
                 revive(state, *switch_id, &side_ref, &mut incoming_instructions);
                 continue;
             }
-            let opponent_next_move = match side_ref {
-                SideReference::SideOne => side_two_choice.move_id,
-                SideReference::SideTwo => side_one_choice.move_id,
+            let opponent_next_move = match (turn, switches[1].1) {
+                (0, MoveChoice::Switch(index)) => keep_switch(*index),
+                _ => match side_ref {
+                    SideReference::SideOne => side_two_choice.move_id,
+                    SideReference::SideTwo => side_one_choice.move_id,
+                },
             };
             switch_that_may_not_stay(
                 state,

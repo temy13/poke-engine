@@ -20680,6 +20680,14 @@ define_enum_with_from_str! {
         ZENHEADBUTT,
         ZINGZAP,
         ZIPPYZAP,
+        // no moves: the switch a side has chosen and still has to make, once the other side's Emergency Exit
+        // has been answered (`switch_out_move_second_saved_move`)
+        SWITCHTOP0,
+        SWITCHTOP1,
+        SWITCHTOP2,
+        SWITCHTOP3,
+        SWITCHTOP4,
+        SWITCHTOP5,
     },
     default = NONE
 }
