@@ -49,6 +49,7 @@ pub enum PokemonSideCondition {
     ToxicCount,
     ToxicSpikes,
     WideGuard,
+    HazardOrder,
 }
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
@@ -117,6 +118,17 @@ pub enum PokemonBoostableStat {
     Speed,
     Evasion,
     Accuracy,
+}
+
+define_enum_with_from_str! {
+    #[repr(u8)]
+    #[derive(Debug, PartialEq, Copy, Clone)]
+    Gender {
+        NONE,
+        M,
+        F,
+    },
+    default = NONE
 }
 
 define_enum_with_from_str! {
@@ -618,6 +630,8 @@ pub struct SideConditions {
     pub toxic_count: i8,
     pub toxic_spikes: i8,
     pub wide_guard: i8,
+    /// Which hazards were laid before Toxic Spikes, and so are met before them: 1 Stealth Rock, 2 Spikes
+    pub hazard_order: i8,
 }
 impl SideConditions {
     pub fn pprint(&self) -> String {
@@ -641,6 +655,7 @@ impl SideConditions {
             ("toxic_count", self.toxic_count),
             ("toxic_spikes", self.toxic_spikes),
             ("wide_guard", self.wide_guard),
+            ("hazard_order", self.hazard_order),
         ];
 
         let mut output = String::new();
@@ -656,7 +671,7 @@ impl SideConditions {
     }
     pub fn serialize(&self) -> String {
         format!(
-            "{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{}",
+            "{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{}",
             self.aurora_veil,
             self.crafty_shield,
             self.healing_wish,
@@ -676,6 +691,7 @@ impl SideConditions {
             self.toxic_count,
             self.toxic_spikes,
             self.wide_guard,
+            self.hazard_order,
         )
     }
     pub fn deserialize(serialized: &str) -> SideConditions {
@@ -700,6 +716,8 @@ impl SideConditions {
             toxic_count: split[16].parse::<i8>().unwrap(),
             toxic_spikes: split[17].parse::<i8>().unwrap(),
             wide_guard: split[18].parse::<i8>().unwrap(),
+            // a state written before it was kept knows of no order
+            hazard_order: split.get(19).and_then(|o| o.parse().ok()).unwrap_or(0),
         }
     }
 }
@@ -725,6 +743,7 @@ impl Default for SideConditions {
             toxic_count: 0,
             toxic_spikes: 0,
             wide_guard: 0,
+            hazard_order: 0,
         }
     }
 }
@@ -793,6 +812,12 @@ pub struct VolatileStatusDurations {
     pub yawn: i8,
     pub disable: i8,
     pub times_attacked: i8,
+    /// How many times a partial trap (Infestation, Magma Storm) has hurt its target
+    pub partiallytrapped: i8,
+    /// Ends of turns since Throat Chop hit
+    pub throatchop: i8,
+    /// Ends of turns since Psychic Noise hit
+    pub healblock: i8,
 }
 
 impl Default for VolatileStatusDurations {
@@ -806,6 +831,9 @@ impl Default for VolatileStatusDurations {
             yawn: 0,
             disable: 0,
             times_attacked: 0,
+            partiallytrapped: 0,
+            throatchop: 0,
+            healblock: 0,
         }
     }
 }
@@ -821,6 +849,9 @@ impl VolatileStatusDurations {
             ("yawn", self.yawn),
             ("disable", self.disable),
             ("times_attacked", self.times_attacked),
+            ("partiallytrapped", self.partiallytrapped),
+            ("throatchop", self.throatchop),
+            ("healblock", self.healblock),
         ];
 
         let mut output = String::new();
@@ -837,7 +868,7 @@ impl VolatileStatusDurations {
 
     pub fn serialize(&self) -> String {
         format!(
-            "{};{};{};{};{};{};{};{}",
+            "{};{};{};{};{};{};{};{};{};{};{}",
             self.confusion,
             self.encore,
             self.lockedmove,
@@ -845,7 +876,10 @@ impl VolatileStatusDurations {
             self.taunt,
             self.yawn,
             self.disable,
-            self.times_attacked
+            self.times_attacked,
+            self.partiallytrapped,
+            self.throatchop,
+            self.healblock
         )
     }
     pub fn deserialize(serialized: &str) -> VolatileStatusDurations {
@@ -860,6 +894,9 @@ impl VolatileStatusDurations {
             // a state written before Disable had a duration has none
             disable: split.get(6).map_or(0, |d| d.parse::<i8>().unwrap()),
             times_attacked: split.get(7).map_or(0, |d| d.parse::<i8>().unwrap()),
+            partiallytrapped: split.get(8).map_or(0, |d| d.parse::<i8>().unwrap()),
+            throatchop: split.get(9).map_or(0, |d| d.parse::<i8>().unwrap()),
+            healblock: split.get(10).map_or(0, |d| d.parse::<i8>().unwrap()),
         }
     }
 }
@@ -892,6 +929,8 @@ pub struct Pokemon {
     pub moves: PokemonMoves,
     // the Berry it ate last (Showdown's lastItem), which Harvest regrows
     pub eaten_berry: Items,
+    // what Attract and Cute Charm go by; none for one that has none, or whose is not known
+    pub gender: Gender,
 }
 
 impl Default for Pokemon {
@@ -927,6 +966,7 @@ impl Default for Pokemon {
                 m3: Default::default(),
             },
             eaten_berry: Items::NONE,
+            gender: Gender::NONE,
         }
     }
 }
@@ -983,7 +1023,7 @@ impl Pokemon {
             self.evs.0, self.evs.1, self.evs.2, self.evs.3, self.evs.4, self.evs.5
         );
         format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             self.id,
             self.level,
             self.types.0.to_string(),
@@ -1014,6 +1054,7 @@ impl Pokemon {
             self.terastallized,
             self.tera_type.to_string(),
             self.eaten_berry.to_string(),
+            self.gender.to_string(),
         )
     }
 
@@ -1072,6 +1113,9 @@ impl Pokemon {
             eaten_berry: split
                 .get(29)
                 .map_or(Items::NONE, |item| Items::from_str(item).unwrap()),
+            gender: split
+                .get(30)
+                .map_or(Gender::NONE, |gender| Gender::from_str(gender).unwrap()),
         }
     }
 }
@@ -1302,6 +1346,7 @@ impl Side {
             PokemonSideCondition::ToxicCount => self.side_conditions.toxic_count,
             PokemonSideCondition::ToxicSpikes => self.side_conditions.toxic_spikes,
             PokemonSideCondition::WideGuard => self.side_conditions.wide_guard,
+            PokemonSideCondition::HazardOrder => self.side_conditions.hazard_order,
         }
     }
     pub fn update_side_condition(&mut self, side_condition: PokemonSideCondition, amount: i8) {
@@ -1325,6 +1370,7 @@ impl Side {
             PokemonSideCondition::ToxicCount => self.side_conditions.toxic_count += amount,
             PokemonSideCondition::ToxicSpikes => self.side_conditions.toxic_spikes += amount,
             PokemonSideCondition::WideGuard => self.side_conditions.wide_guard += amount,
+            PokemonSideCondition::HazardOrder => self.side_conditions.hazard_order += amount,
         }
     }
     pub fn get_alive_pkmn_indices(&self) -> Vec<PokemonIndex> {
@@ -1351,6 +1397,8 @@ pub struct State {
     pub team_preview: bool,
     pub use_last_used_move: bool,
     pub use_damage_dealt: bool,
+    /// every move used costs its PP; without it only a move with less than 10 left does
+    pub use_exact_pp: bool,
 }
 impl Default for State {
     fn default() -> State {
@@ -1372,6 +1420,7 @@ impl Default for State {
             team_preview: false,
             use_damage_dealt: false,
             use_last_used_move: false,
+            use_exact_pp: false,
         };
 
         // many tests rely on the speed of side 2's active pokemon being greater than side_one's
@@ -1384,6 +1433,8 @@ impl State {
         //  0 if battle is not over
         //  1 if side one has won
         // -1 if side two has won
+        // With both sides' last Pokemon down the position alone does not tell who won (this gives it
+        // to side two): `outcome_after` does.
         if self.side_one.pokemon.into_iter().all(|p| p.hp <= 0) {
             return -1.0;
         }
@@ -1391,6 +1442,34 @@ impl State {
             return 1.0;
         }
         0.0
+    }
+
+    /// battle_is_over of the state `turn` led to, for a turn that may have taken both sides' last
+    /// Pokemon: the side whose Pokemon fell last wins, as Showdown has it (Battle.checkWin). A Life Orb
+    /// or recoil that takes the attacker after its target wins, an Explosion's user falls first and
+    /// loses.
+    pub fn outcome_after(&mut self, turn: &[Instruction]) -> f32 {
+        let over = self.battle_is_over();
+        let standing = |side: &Side| side.pokemon.into_iter().any(|p| p.hp > 0);
+        if over == 0.0 || standing(&self.side_one) || standing(&self.side_two) {
+            return over;
+        }
+        let mut last = None;
+        for (i, instruction) in turn.iter().enumerate().rev() {
+            self.reverse_one_instruction(instruction);
+            if standing(&self.side_one) {
+                last = Some((i, 1.0));
+                break;
+            }
+            if standing(&self.side_two) {
+                last = Some((i, -1.0));
+                break;
+            }
+        }
+        for instruction in &turn[last.map_or(0, |(i, _)| i)..] {
+            self.apply_one_instruction(instruction);
+        }
+        last.map_or(over, |(_, outcome)| outcome)
     }
 
     pub fn get_side(&mut self, side_ref: &SideReference) -> &mut Side {
@@ -1493,29 +1572,30 @@ impl State {
         side_ref: &SideReference,
         vec_to_add_to: &mut Vec<Instruction>,
     ) {
+        // an empty slot stays disabled: enabled, it would be a move to choose
         let active = self.get_side(side_ref).get_active();
-        if active.moves.m0.disabled {
+        if active.moves.m0.disabled && active.moves.m0.id != Choices::NONE {
             active.moves.m0.disabled = false;
             vec_to_add_to.push(Instruction::EnableMove(EnableMoveInstruction {
                 side_ref: *side_ref,
                 move_index: PokemonMoveIndex::M0,
             }));
         }
-        if active.moves.m1.disabled {
+        if active.moves.m1.disabled && active.moves.m1.id != Choices::NONE {
             active.moves.m1.disabled = false;
             vec_to_add_to.push(Instruction::EnableMove(EnableMoveInstruction {
                 side_ref: *side_ref,
                 move_index: PokemonMoveIndex::M1,
             }));
         }
-        if active.moves.m2.disabled {
+        if active.moves.m2.disabled && active.moves.m2.id != Choices::NONE {
             active.moves.m2.disabled = false;
             vec_to_add_to.push(Instruction::EnableMove(EnableMoveInstruction {
                 side_ref: *side_ref,
                 move_index: PokemonMoveIndex::M2,
             }));
         }
-        if active.moves.m3.disabled {
+        if active.moves.m3.disabled && active.moves.m3.id != Choices::NONE {
             active.moves.m3.disabled = false;
             vec_to_add_to.push(Instruction::EnableMove(EnableMoveInstruction {
                 side_ref: *side_ref,
@@ -1627,6 +1707,7 @@ impl State {
             PokemonSideCondition::ToxicCount => side.side_conditions.toxic_count += amount,
             PokemonSideCondition::ToxicSpikes => side.side_conditions.toxic_spikes += amount,
             PokemonSideCondition::WideGuard => side.side_conditions.wide_guard += amount,
+            PokemonSideCondition::HazardOrder => side.side_conditions.hazard_order += amount,
         }
     }
 
@@ -1661,6 +1742,15 @@ impl State {
             }
             PokemonVolatileStatus::YAWN => {
                 side.volatile_status_durations.yawn += amount;
+            }
+            PokemonVolatileStatus::PARTIALLYTRAPPED => {
+                side.volatile_status_durations.partiallytrapped += amount;
+            }
+            PokemonVolatileStatus::THROATCHOP => {
+                side.volatile_status_durations.throatchop += amount;
+            }
+            PokemonVolatileStatus::HEALBLOCK => {
+                side.volatile_status_durations.healblock += amount;
             }
             _ => panic!(
                 "Invalid volatile status for increment_volatile_status_duration: {:?}",
@@ -1824,6 +1914,9 @@ impl State {
 
     pub fn apply_one_instruction(&mut self, instruction: &Instruction) {
         match instruction {
+            Instruction::HealBenched(i) => {
+                self.get_side(&i.side_ref).pokemon[i.pokemon_index].hp += i.heal_amount
+            }
             Instruction::Damage(instruction) => {
                 self.damage(&instruction.side_ref, instruction.damage_amount)
             }
@@ -2042,6 +2135,9 @@ impl State {
 
     pub fn reverse_one_instruction(&mut self, instruction: &Instruction) {
         match instruction {
+            Instruction::HealBenched(i) => {
+                self.get_side(&i.side_ref).pokemon[i.pokemon_index].hp -= i.heal_amount
+            }
             Instruction::Damage(instruction) => {
                 self.heal(&instruction.side_ref, instruction.damage_amount)
             }
@@ -2490,6 +2586,7 @@ impl State {
             team_preview: split[5].parse::<bool>().unwrap(),
             use_damage_dealt: false,
             use_last_used_move: false,
+            use_exact_pp: false,
         };
         state.set_conditional_mechanics();
         state

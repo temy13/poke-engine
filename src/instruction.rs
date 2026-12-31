@@ -7,10 +7,22 @@ use crate::state::{
 use std::fmt;
 use std::fmt::Formatter;
 
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq)]
 pub struct StateInstructions {
     pub percentage: f32,
     pub instruction_list: Vec<Instruction>,
+}
+
+impl Clone for StateInstructions {
+    /// A branch grows after it is split off: leave it the room, or its first push copies it again
+    fn clone(&self) -> Self {
+        let mut instruction_list = Vec::with_capacity(self.instruction_list.len() + 8);
+        instruction_list.extend_from_slice(&self.instruction_list);
+        StateInstructions {
+            percentage: self.percentage,
+            instruction_list,
+        }
+    }
 }
 
 impl Default for StateInstructions {
@@ -47,6 +59,7 @@ pub enum Instruction {
     ChangeStatus(ChangeStatusInstruction),
     Heal(HealInstruction),
     Damage(DamageInstruction),
+    HealBenched(HealBenchedInstruction),
     Boost(BoostInstruction),
     ChangeSideCondition(ChangeSideConditionInstruction),
     ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction),
@@ -131,6 +144,11 @@ impl fmt::Debug for Instruction {
             Instruction::Heal(h) => {
                 write!(f, "Heal {:?}: {:?}", h.side_ref, h.heal_amount)
             }
+            Instruction::HealBenched(h) => write!(
+                f,
+                "HealBenched {:?}-{:?}: {}",
+                h.side_ref, h.pokemon_index, h.heal_amount
+            ),
             Instruction::Damage(d) => {
                 write!(f, "Damage {:?}: {}", d.side_ref, d.damage_amount)
             }
@@ -495,6 +513,14 @@ pub struct ChangeStatInstruction {
 #[derive(Debug, PartialEq, Clone)]
 pub struct HealInstruction {
     pub side_ref: SideReference,
+    pub heal_amount: i16,
+}
+
+/// Revival Blessing brings back a Pokemon that is not on the field
+#[derive(Debug, PartialEq, Clone)]
+pub struct HealBenchedInstruction {
+    pub side_ref: SideReference,
+    pub pokemon_index: PokemonIndex,
     pub heal_amount: i16,
 }
 

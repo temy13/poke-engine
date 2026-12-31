@@ -1,6 +1,6 @@
 #![allow(unused_variables)]
 use super::abilities::{sheer_force_applies, Abilities};
-use super::damage_calc::{effectiveness_of_hit, type_effectiveness_modifier};
+use super::damage_calc::effectiveness_of_hit;
 use super::generate_instructions::{apply_boost_instruction, immune_to_status};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
@@ -375,23 +375,33 @@ fn ate_berry(
 /// A resist Berry answers a damaging move whose damage is calculated: not a Status move of its
 /// type, nor a fixed amount like Counter's
 fn resist_berry_can_answer(choice: &Choice) -> bool {
-    choice.category != MoveCategory::Status
-        && !matches!(
-            choice.move_id,
-            Choices::COUNTER | Choices::MIRRORCOAT | Choices::METALBURST | Choices::COMEUPPANCE
-        )
+    choice.category != MoveCategory::Status && !deals_fixed_damage(choice.move_id)
+}
+
+/// The move's damage does not come from its power, its type or anyone's stats
+fn deals_fixed_damage(move_id: Choices) -> bool {
+    matches!(
+        move_id,
+        Choices::COUNTER
+            | Choices::MIRRORCOAT
+            | Choices::METALBURST
+            | Choices::COMEUPPANCE
+            | Choices::SEISMICTOSS
+            | Choices::NIGHTSHADE
+            | Choices::SUPERFANG
+            | Choices::RUINATION
+            | Choices::NATURESMADNESS
+            | Choices::ENDEAVOR
+            | Choices::FINALGAMBIT
+    )
 }
 
 fn damage_reduction_berry(
-    defending_pkmn: &mut Pokemon,
     choice: &mut Choice,
     pkmn_type: &PokemonType,
 ) {
-    if resist_berry_can_answer(choice)
-        && &choice.move_type == pkmn_type
-        && type_effectiveness_modifier(pkmn_type, &defending_pkmn) > 1.0
-    {
-        choice.base_power /= 2.0;
+    // whether the hit is super effective is seen once the move is final: meets_resist_berry
+    if resist_berry_can_answer(choice) && &choice.move_type == pkmn_type {
         choice.uses_target_berry = true;
     }
 }
@@ -400,16 +410,19 @@ fn damage_reduction_berry(
 NormalGem, FlyingGem, etc.
 */
 fn power_up_gem(choice: &mut Choice, gem_type: PokemonType) {
-    if &choice.move_type == &gem_type {
-        #[cfg(feature = "gen5")]
-        {
-            choice.base_power *= 1.5;
-        }
-        #[cfg(not(feature = "gen5"))]
-        {
-            choice.base_power *= 1.3;
-        }
+    if &choice.move_type == &gem_type && choice.category != MoveCategory::Status {
         choice.uses_gem = true;
+    }
+}
+
+/// What the gem or the resist Berry item_before_move found does to the power, once modify_choice has set
+/// it (Low Kick, Gyro Ball)
+pub fn power_with_gem_and_berry(choice: &mut Choice) {
+    if choice.uses_gem {
+        choice.base_power *= if cfg!(feature = "gen5") { 1.5 } else { 1.3 };
+    }
+    if choice.uses_target_berry {
+        choice.base_power /= 2.0;
     }
 }
 
@@ -930,31 +943,30 @@ pub fn item_before_move(
     let defending_pkmn = defending_side.get_active();
     match usable_item(defending_pkmn.item, active_pkmn.ability) {
         Items::CHOPLEBERRY => {
-            damage_reduction_berry(defending_pkmn, choice, &PokemonType::FIGHTING)
+            damage_reduction_berry(choice, &PokemonType::FIGHTING)
         }
-        Items::BABIRIBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::STEEL),
-        Items::CHARTIBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::ROCK),
+        Items::BABIRIBERRY => damage_reduction_berry(choice, &PokemonType::STEEL),
+        Items::CHARTIBERRY => damage_reduction_berry(choice, &PokemonType::ROCK),
         Items::CHILANBERRY => {
             // no type effectiveness check for chilan
             if resist_berry_can_answer(choice) && &choice.move_type == &PokemonType::NORMAL {
-                choice.base_power /= 2.0;
                 choice.uses_target_berry = true;
             }
         }
-        Items::COBABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::FLYING),
-        Items::COLBURBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::DARK),
-        Items::HABANBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::DRAGON),
-        Items::KASIBBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::GHOST),
-        Items::KEBIABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::POISON),
-        Items::OCCABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::FIRE),
-        Items::PASSHOBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::WATER),
-        Items::PAYAPABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::PSYCHIC),
-        Items::RINDOBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::GRASS),
-        Items::ROSELIBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::FAIRY),
-        Items::SHUCABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::GROUND),
-        Items::TANGABERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::BUG),
-        Items::WACANBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::ELECTRIC),
-        Items::YACHEBERRY => damage_reduction_berry(defending_pkmn, choice, &PokemonType::ICE),
+        Items::COBABERRY => damage_reduction_berry(choice, &PokemonType::FLYING),
+        Items::COLBURBERRY => damage_reduction_berry(choice, &PokemonType::DARK),
+        Items::HABANBERRY => damage_reduction_berry(choice, &PokemonType::DRAGON),
+        Items::KASIBBERRY => damage_reduction_berry(choice, &PokemonType::GHOST),
+        Items::KEBIABERRY => damage_reduction_berry(choice, &PokemonType::POISON),
+        Items::OCCABERRY => damage_reduction_berry(choice, &PokemonType::FIRE),
+        Items::PASSHOBERRY => damage_reduction_berry(choice, &PokemonType::WATER),
+        Items::PAYAPABERRY => damage_reduction_berry(choice, &PokemonType::PSYCHIC),
+        Items::RINDOBERRY => damage_reduction_berry(choice, &PokemonType::GRASS),
+        Items::ROSELIBERRY => damage_reduction_berry(choice, &PokemonType::FAIRY),
+        Items::SHUCABERRY => damage_reduction_berry(choice, &PokemonType::GROUND),
+        Items::TANGABERRY => damage_reduction_berry(choice, &PokemonType::BUG),
+        Items::WACANBERRY => damage_reduction_berry(choice, &PokemonType::ELECTRIC),
+        Items::YACHEBERRY => damage_reduction_berry(choice, &PokemonType::ICE),
         _ => {}
     }
     match usable_item(active_pkmn.item, defending_pkmn.ability) {
@@ -1019,7 +1031,10 @@ pub fn item_before_move(
         Items::SALACBERRY if active_pkmn.hp <= active_pkmn.maxhp / 4 => {
             boost_berry(side_ref, state, PokemonBoostableStat::Speed, instructions)
         }
-        Items::CHOICESPECS | Items::CHOICEBAND | Items::CHOICESCARF => {
+        // Struggle, which is none of its moves, locks nothing
+        Items::CHOICESPECS | Items::CHOICEBAND | Items::CHOICESCARF
+            if choice.move_id != Choices::STRUGGLE =>
+        {
             let ins = get_choice_move_disable_instructions(active_pkmn, side_ref, &choice.move_id);
             for i in ins {
                 state.apply_one_instruction(&i);
@@ -1318,6 +1333,7 @@ pub fn item_modify_attack_against(
         }
         Items::WEAKNESSPOLICY => {
             if attacking_choice.category != MoveCategory::Status
+                && !deals_fixed_damage(attacking_choice.move_id)
                 && effectiveness_of_hit(
                     defending_side,
                     defending_side.get_active_immutable(),
@@ -1433,9 +1449,11 @@ pub fn item_modify_attack_being_used(
             }
         }
         Items::EXPERTBELT => {
-            if type_effectiveness_modifier(
-                &attacking_choice.move_type,
-                &defending_side.get_active_immutable(),
+            if effectiveness_of_hit(
+                defending_side,
+                defending_side.get_active_immutable(),
+                attacking_side.get_active_immutable(),
+                attacking_choice,
             ) > 1.0
             {
                 attacking_choice.base_power *= 1.2;

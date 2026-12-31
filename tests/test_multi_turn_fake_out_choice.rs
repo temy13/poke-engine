@@ -5,7 +5,7 @@
 use poke_engine::choices::Choices;
 use poke_engine::engine::generate_instructions::generate_instructions_from_move_pair;
 use poke_engine::engine::state::MoveChoice;
-use poke_engine::state::{PokemonIndex, PokemonMoveIndex, State};
+use poke_engine::state::{LastUsedMove, PokemonIndex, PokemonMoveIndex, State};
 
 const M0: MoveChoice = MoveChoice::Move(PokemonMoveIndex::M0);
 const M1: MoveChoice = MoveChoice::Move(PokemonMoveIndex::M1);
@@ -63,6 +63,8 @@ fn fake_out_is_offered_only_on_the_first_turn_out() {
             [choice, Choices::SPLASH],
             [Choices::SPLASH, Choices::TACKLE],
         );
+        // as the battle's start sends it out
+        states[0].1.side_one.last_used_move = LastUsedMove::Switch(PokemonIndex::P0);
         assert!(states[0].1.root_get_all_options().0.contains(&M0));
         states = play(states, M1, M0);
         assert!(!states[0].1.root_get_all_options().0.contains(&M0));
