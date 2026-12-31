@@ -1519,6 +1519,18 @@ impl State {
                     side.volatile_status_durations.disable = 0;
                     false
                 }
+                // else the next Pokemon to be Encored starts with these turns already used
+                PokemonVolatileStatus::ENCORE => {
+                    instructions.push(Instruction::ChangeVolatileStatusDuration(
+                        ChangeVolatileStatusDurationInstruction {
+                            side_ref: *side_ref,
+                            volatile_status: *pkmn_volatile_status,
+                            amount: -1 * side.volatile_status_durations.encore,
+                        },
+                    ));
+                    side.volatile_status_durations.encore = 0;
+                    false
+                }
                 PokemonVolatileStatus::TAUNT => {
                     instructions.push(Instruction::ChangeVolatileStatusDuration(
                         ChangeVolatileStatusDurationInstruction {
@@ -1546,6 +1558,21 @@ impl State {
 
         // Clean up by re-setting the volatile statuses
         side.volatile_statuses = volatile_statuses;
+
+        // Soak changes types without the TYPECHANGE volatile, and ends with a switch all the same. A
+        // Mega's types differ from its base types too, and stay.
+        let active = side.get_active();
+        if active.types == (PokemonType::WATER, PokemonType::TYPELESS)
+            && active.base_types != active.types
+            && !active.mega_evolved
+        {
+            instructions.push(Instruction::ChangeType(ChangeType {
+                side_ref: *side_ref,
+                new_types: active.base_types,
+                old_types: active.types,
+            }));
+            active.types = active.base_types;
+        }
 
         // the hits Rage Fist counts start again from a switch-in, unless passed by Baton Pass
         if side.volatile_status_durations.times_attacked != 0 && !baton_passing {

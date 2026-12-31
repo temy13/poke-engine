@@ -11560,6 +11560,7 @@ fn test_fakeout_into_fakeout_sets_last_used_move() {
 }
 
 #[test]
+#[cfg(not(feature = "champions"))]
 fn test_sleep_clause_prevents_sleep_move_used_on_opponent() {
     let mut state = State::default();
     state.side_two.pokemon[PokemonIndex::P1].status = PokemonStatus::SLEEP;

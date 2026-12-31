@@ -300,6 +300,33 @@ fn generate_instructions_from_switch(
     switching_side_ref: SideReference,
     incoming_instructions: &mut StateInstructions,
 ) {
+    put_on_the_field(
+        state,
+        new_pokemon_index,
+        switching_side_ref,
+        incoming_instructions,
+    );
+    switch_in_effects(state, switching_side_ref, incoming_instructions);
+}
+
+/// What a Pokemon's ability and item do as it comes in, after the hazards
+fn switch_in_effects(
+    state: &mut State,
+    switching_side_ref: SideReference,
+    incoming_instructions: &mut StateInstructions,
+) {
+    ability_on_switch_in(state, &switching_side_ref, incoming_instructions);
+    item_on_switch_in(state, &switching_side_ref, incoming_instructions);
+    forecast(state, incoming_instructions);
+}
+
+/// The switch itself, up to the hazards the new Pokemon meets
+fn put_on_the_field(
+    state: &mut State,
+    new_pokemon_index: PokemonIndex,
+    switching_side_ref: SideReference,
+    incoming_instructions: &mut StateInstructions,
+) {
     let should_last_used_move = state.use_last_used_move;
 
     let (side, opposite_side) = state.get_both_sides(&switching_side_ref);
@@ -532,11 +559,21 @@ fn generate_instructions_from_switch(
         if side.side_conditions.sticky_web == 1 && switched_in_pkmn.is_grounded() {
             // a pkmn switching in doesn't have any other speed drops,
             // so no need to check for going below -6
+            // The web is the opponent's: Clear Body stops it, Competitive and Defiant answer it. A
+            // Substitute passed on does not stop it.
+            let source = if side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::SUBSTITUTE)
+            {
+                switching_side_ref
+            } else {
+                switching_side_ref.get_other_side()
+            };
             apply_boost_instruction(
                 side,
                 &PokemonBoostableStat::Speed,
                 &-1,
-                &switching_side_ref,
+                &source,
                 &switching_side_ref,
                 incoming_instructions,
             );
@@ -629,10 +666,6 @@ fn generate_instructions_from_switch(
             }
         }
     }
-
-    ability_on_switch_in(state, &switching_side_ref, incoming_instructions);
-    item_on_switch_in(state, &switching_side_ref, incoming_instructions);
-    forecast(state, incoming_instructions);
 }
 
 fn generate_instructions_from_increment_side_condition(
@@ -1009,9 +1042,10 @@ pub fn immune_to_status(
                         Abilities::VITALSPIRIT,
                     ]
                     .contains(&target_pkmn.ability)
-                    || (status_target == &MoveTarget::Opponent
+                    // sleep clause, which Champions' ranked battles do not have
+                    || (cfg!(not(feature = "champions"))
+                        && status_target == &MoveTarget::Opponent
                         && target_side.has_alive_non_rested_sleeping_pkmn())
-                // sleep clause
             }
 
             #[cfg(any(
@@ -2222,6 +2256,10 @@ fn before_move(
     modify_choice(state, choice, defender_choice, attacking_side);
 
     ability_modify_attack_being_used(state, choice, defender_choice, attacking_side);
+    // an absorbing ability rewrites the move, but Protect stops it first
+    let mut protect_stops = choice.flags.protect;
+    let status_move = choice.category == MoveCategory::Status;
+    let contact = choice.flags.contact;
     ability_modify_attack_against(state, choice, defender_choice, attacking_side);
 
     item_modify_attack_being_used(state, choice, attacking_side);
@@ -2285,9 +2323,18 @@ fn before_move(
         choice.remove_all_effects();
     }
 
+    // Healing Wish and Shed Tail fail, and cost nothing, with nobody to switch to
+    if matches!(choice.move_id, Choices::HEALINGWISH | Choices::SHEDTAIL)
+        && attacking_side.visible_alive_pkmn() <= 1
+    {
+        choice.remove_all_effects();
+        choice.protected_against = true; // skips the special effect Shed Tail pays its HP in
+    }
+
     // Counter and its kin with nothing to return fail before a King's Shield can answer them
     if counter_damage(choice, defending_side) == Some(0) {
         choice.remove_all_effects();
+        protect_stops = false;
     }
 
     // modify choice if defender has protect active
@@ -2310,9 +2357,10 @@ fn before_move(
             || defending_side
                 .volatile_statuses
                 .contains(&PokemonVolatileStatus::KINGSSHIELD))
-            && choice.category != MoveCategory::Status))
-        && choice.flags.protect
+            && !status_move))
+        && protect_stops
     {
+        choice.flags.contact = contact;
         choice.remove_effects_for_protect();
         choice.protected_against = true;
         if choice.crash.is_some() {
@@ -2419,7 +2467,9 @@ fn generate_instructions_from_existing_status_conditions(
     attacker_choice: &Choice,
     incoming_instructions: &mut StateInstructions,
     final_instructions: &mut Vec<StateInstructions>,
-) {
+) -> usize {
+    // Returns how many of the branches it adds are ones in which the move is not made
+    let earlier_branches = final_instructions.len();
     let (attacking_side, _defending_side) = state.get_both_sides(attacking_side_ref);
     let charge_lost =
         aborted_move_loses_charge(attacking_side, attacking_side_ref, attacker_choice);
@@ -2659,6 +2709,7 @@ fn generate_instructions_from_existing_status_conditions(
         incoming_instructions.update_percentage(1.0 - HIT_SELF_IN_CONFUSION_CHANCE);
     }
 
+    let stuck = final_instructions.len() - earlier_branches;
     if attacking_side.side_conditions.protect > 0 {
         if let Some(vs) = &attacker_choice.volatile_status {
             if PROTECT_VOLATILES.contains(&vs.volatile_status) {
@@ -2671,6 +2722,36 @@ fn generate_instructions_from_existing_status_conditions(
             }
         }
     }
+    stuck
+}
+
+/// Takes out of a branch in which its user was asleep, frozen, paralyzed or confused what only making
+/// the move does and before_move has already written, from instruction `start` on: the lock of a Choice
+/// item, the PP, Protean's type and Stance Change's forme. The move does not become the last one used
+/// either, though the user's first turn out is over.
+fn take_back_unmade_move(branch: &mut StateInstructions, start: usize, user: &SideReference) {
+    let mut kept = branch.instruction_list.split_off(start);
+    kept.retain_mut(|instruction| match instruction {
+        Instruction::DisableMove(i) => i.side_ref != *user,
+        Instruction::DecrementPP(i) => i.side_ref != *user,
+        Instruction::ChangeType(i) => i.side_ref != *user,
+        Instruction::ApplyVolatileStatus(i) => {
+            i.side_ref != *user || i.volatile_status != PokemonVolatileStatus::TYPECHANGE
+        }
+        Instruction::FormeChange(i) => i.side_ref != *user,
+        Instruction::ChangeAttack(i)
+        | Instruction::ChangeDefense(i)
+        | Instruction::ChangeSpecialAttack(i)
+        | Instruction::ChangeSpecialDefense(i)
+        | Instruction::ChangeSpeed(i) => i.side_ref != *user,
+        Instruction::SetLastUsedMove(i) if i.side_ref == *user => {
+            let first_turn = matches!(i.previous_last_used_move, LastUsedMove::Switch(_));
+            i.last_used_move = LastUsedMove::None;
+            first_turn
+        }
+        _ => true,
+    });
+    branch.instruction_list.extend(kept);
 }
 
 pub fn generate_instructions_from_move(
@@ -2682,25 +2763,24 @@ pub fn generate_instructions_from_move(
     mut final_instructions: &mut Vec<StateInstructions>,
     branch_on_damage: bool,
 ) {
+    // `state` is still as the decision found it: a side that only waits while the other one replaces a
+    // fainted Pokemon or finishes a U-turn has not spent its recharge turn
+    let opponent = state.get_side_immutable(&attacking_side.get_other_side());
+    let waiting = defender_choice.category == MoveCategory::Switch
+        && (opponent.force_switch || opponent.get_active_immutable().hp == 0);
+
     if choice.category == MoveCategory::Switch {
         final_instructions.push(incoming_instructions);
         return;
     }
 
-    if state.use_damage_dealt {
-        reset_damage_dealt(
-            state.get_side(&attacking_side),
-            &attacking_side,
-            &mut incoming_instructions,
-        );
-    }
-
     let attacker_side = state.get_side(&attacking_side);
 
     if choice.move_id == Choices::NONE {
-        if attacker_side
-            .volatile_statuses
-            .contains(&PokemonVolatileStatus::MUSTRECHARGE)
+        if !waiting
+            && attacker_side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::MUSTRECHARGE)
         {
             incoming_instructions
                 .instruction_list
@@ -2986,6 +3066,7 @@ pub fn generate_instructions_from_move(
         return;
     }
 
+    let before_the_move = incoming_instructions.instruction_list.len();
     before_move(
         state,
         choice,
@@ -3031,13 +3112,17 @@ pub fn generate_instructions_from_move(
     }
 
     if !choice.sleep_talk_move {
-        generate_instructions_from_existing_status_conditions(
+        let earlier_branches = final_instructions.len();
+        let stuck = generate_instructions_from_existing_status_conditions(
             state,
             &attacking_side,
             &choice,
             &mut incoming_instructions,
             &mut final_instructions,
         );
+        for branch in &mut final_instructions[earlier_branches..earlier_branches + stuck] {
+            take_back_unmade_move(branch, before_the_move, &attacking_side);
+        }
     }
     let attacker = state
         .get_side_immutable(&attacking_side)
@@ -3064,6 +3149,8 @@ pub fn generate_instructions_from_move(
     } else if attacker.status == PokemonStatus::SLEEP && !choice.sleep_talk_move {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         if incoming_instructions.percentage > 0.0 {
+            // asleep from Rest
+            take_back_unmade_move(&mut incoming_instructions, before_the_move, &attacking_side);
             final_instructions.push(incoming_instructions);
         }
         return;
@@ -3981,9 +4068,10 @@ fn get_effective_speed(state: &State, side_reference: &SideReference) -> i16 {
             boosted_speed *= 2.0
         }
         Abilities::UNBURDEN
-            if side
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::UNBURDEN) =>
+            if active_pkmn.item == Items::NONE
+                && side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::UNBURDEN) =>
         {
             boosted_speed *= 2.0
         }
@@ -4382,6 +4470,11 @@ fn add_end_of_turn_instructions(
     shed_skin_cures: &[SideReference],
 ) {
     if state.side_one.force_switch || state.side_two.force_switch {
+        return;
+    }
+    // the battle ends with the last Pokemon's knock-out: end-of-turn damage can no longer take
+    // the winner's last one too, which would read as a loss for side one (battle_is_over)
+    if state.battle_is_over() != 0.0 {
         return;
     }
 
@@ -4895,6 +4988,34 @@ fn add_end_of_turn_instructions(
                             volatile_status: PokemonVolatileStatus::LOCKEDMOVE,
                         },
                     ));
+                // the other moves come back, but for what a Choice item or Disable still holds
+                let choice_locked = matches!(
+                    side.get_active_immutable().item,
+                    Items::CHOICEBAND | Items::CHOICESPECS | Items::CHOICESCARF
+                );
+                let disabled = side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::DISABLE);
+                if !choice_locked && !disabled {
+                    let active = side.get_active();
+                    for move_index in [
+                        PokemonMoveIndex::M0,
+                        PokemonMoveIndex::M1,
+                        PokemonMoveIndex::M2,
+                        PokemonMoveIndex::M3,
+                    ] {
+                        let slot = &mut active.moves[&move_index];
+                        if slot.disabled && slot.id != Choices::NONE {
+                            slot.disabled = false;
+                            incoming_instructions
+                                .instruction_list
+                                .push(Instruction::EnableMove(EnableMoveInstruction {
+                                    side_ref: *side_ref,
+                                    move_index,
+                                }));
+                        }
+                    }
+                }
                 if !side
                     .volatile_statuses
                     .contains(&PokemonVolatileStatus::CONFUSION)
@@ -6162,6 +6283,8 @@ pub fn generate_instructions_for_bss_team_preview(
         ability_on_switch_in(state, side_ref, &mut state_instructions);
         item_on_switch_in(state, side_ref, &mut state_instructions);
     }
+    use_white_herb(state, &SideReference::SideOne, &mut state_instructions);
+    use_white_herb(state, &SideReference::SideTwo, &mut state_instructions);
     forecast(state, &mut state_instructions);
     state.reverse_instructions(&state_instructions.instruction_list);
 
@@ -6213,7 +6336,54 @@ pub fn generate_instructions_from_move_pair(
         harvest_at_end_of_turn(state, &mut branches);
         throat_chop_at_end_of_turn(state, &mut branches);
     }
+    unburden_after_item_loss(state, &mut branches);
     branches
+}
+
+/// Unburden doubles its holder's Speed once the item it held on the field is gone, until it switches out.
+/// A pass of its own because an item can be lost in many places; it counts from the next decision on.
+fn unburden_after_item_loss(state: &mut State, branches: &mut Vec<StateInstructions>) {
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let has_unburden = |p: &Pokemon| p.hp > 0 && p.ability == Abilities::UNBURDEN;
+        if !state
+            .get_side_immutable(&side_ref)
+            .pokemon
+            .into_iter()
+            .any(has_unburden)
+        {
+            continue;
+        }
+        for branch in branches.iter_mut() {
+            // the last thing that happened to the side's item since its active Pokemon came in
+            let changed = branch.instruction_list.iter().rev().find_map(|i| match i {
+                Instruction::ChangeItem(c) if c.side_ref == side_ref => Some(true),
+                Instruction::Switch(s) if s.side_ref == side_ref => Some(false),
+                _ => None,
+            });
+            if changed != Some(true) {
+                continue;
+            }
+            state.apply_instructions(&branch.instruction_list);
+            let side = state.get_side_immutable(&side_ref);
+            let active = side.get_active_immutable();
+            let lightened = has_unburden(active)
+                && active.item == Items::NONE
+                && !side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::UNBURDEN);
+            state.reverse_instructions(&branch.instruction_list);
+            if lightened {
+                branch
+                    .instruction_list
+                    .push(Instruction::ApplyVolatileStatus(
+                        ApplyVolatileStatusInstruction {
+                            side_ref,
+                            volatile_status: PokemonVolatileStatus::UNBURDEN,
+                        },
+                    ));
+            }
+        }
+    }
 }
 
 /// Throat Chop lasts the rest of the turn it hits in and all of the next: it ends at the end of a
@@ -6448,6 +6618,19 @@ fn move_pair_instructions(
     let mut state_instructions_vec: Vec<StateInstructions> = Vec::with_capacity(4);
     let mut incoming_instructions: StateInstructions = StateInstructions::default();
 
+    // Counter, Avalanche and the like answer the damage of this turn only, also when the other side
+    // switches or has yet to move. The turn a U-turn interrupted goes on with what it had.
+    if state.use_damage_dealt && !state.side_one.force_switch && !state.side_two.force_switch {
+        for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+            reset_damage_dealt(
+                state.get_side_immutable(&side_ref),
+                &side_ref,
+                &mut incoming_instructions,
+            );
+        }
+        state.apply_instructions(&incoming_instructions.instruction_list);
+    }
+
     // short-circuit if pursuit hitting a switching target
     // pursuit screws up some assumptions so it's just easier to separate the logic if we detect
     // that pursuit is being used against a switching target
@@ -6502,6 +6685,31 @@ fn move_pair_instructions(
         && (side_two_speed > side_one_speed) != state.trick_room.active
     {
         switches.reverse();
+    }
+    if let (true, true, MoveChoice::Switch(one), MoveChoice::Switch(two)) = (
+        s1_replacing_fainted_pkmn,
+        s2_replacing_fainted_pkmn,
+        side_one_move,
+        side_two_move,
+    ) {
+        // Both replace a fainted Pokemon: both are in before the abilities act, the faster one's
+        // first, so an Intimidate meets the new opponent whichever side it is on
+        for (side_ref, index) in [(SideReference::SideOne, one), (SideReference::SideTwo, two)] {
+            put_on_the_field(state, *index, side_ref, &mut incoming_instructions);
+        }
+        let side_two_first = get_effective_speed(state, &SideReference::SideTwo)
+            > get_effective_speed(state, &SideReference::SideOne);
+        let mut order = [SideReference::SideOne, SideReference::SideTwo];
+        if side_two_first != state.trick_room.active {
+            order.reverse();
+        }
+        for side_ref in order {
+            switch_in_effects(state, side_ref, &mut incoming_instructions);
+        }
+        switches = [
+            (SideReference::SideOne, &MoveChoice::None),
+            (SideReference::SideTwo, &MoveChoice::None),
+        ];
     }
     for (side_ref, side_move) in switches {
         if let MoveChoice::Switch(switch_id) = side_move {

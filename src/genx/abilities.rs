@@ -1638,6 +1638,10 @@ pub fn ability_on_switch_in(
     instructions: &mut StateInstructions,
 ) {
     let (attacking_side, defending_side) = state.get_both_sides_immutable(side_ref);
+    // knocked out by the hazards as it came in: no Intimidate, no weather
+    if attacking_side.get_active_immutable().hp == 0 {
+        return;
+    }
     if defending_side.get_active_immutable().ability == Abilities::NEUTRALIZINGGAS {
         return;
     }

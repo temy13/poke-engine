@@ -370,6 +370,8 @@ pub fn modify_choice(
         }
         Choices::FAKEOUT | Choices::FIRSTIMPRESSION => match attacking_side.last_used_move {
             LastUsedMove::Move(_) => attacker_choice.remove_all_effects(),
+            // its first turn is over too when it could not move in it (flinched, asleep, paralyzed)
+            LastUsedMove::None if state.use_last_used_move => attacker_choice.remove_all_effects(),
             _ => {}
         },
         Choices::GROWTH => {
@@ -993,7 +995,7 @@ pub fn choice_after_damage_hit(
                 instructions.instruction_list.push(typechange_instruction);
             }
         }
-        Choices::RAGINGBULL => {
+        Choices::RAGINGBULL | Choices::PSYCHICFANGS | Choices::BRICKBREAK => {
             if defending_side.side_conditions.reflect > 0 {
                 instructions
                     .instruction_list
@@ -1648,7 +1650,11 @@ pub fn choice_special_effect(
                 }));
             attacker.item = Items::NONE;
         }
-        Choices::SOAK => {
+        Choices::SOAK
+            if !defending_side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::SUBSTITUTE) =>
+        {
             let defender = defending_side.get_active();
             let water = (PokemonType::WATER, PokemonType::TYPELESS);
             if defender.types != water {
