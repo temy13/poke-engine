@@ -1,4 +1,5 @@
 use super::abilities::{ignores_target_ability, Abilities, PARENTAL_BOND_MULTIPLIER};
+use super::items::Items;
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
 use crate::choices::{Choices, MOVES};
@@ -56,6 +57,9 @@ const TYPE_MATCHUP_DAMAGE_MULTIPICATION: [[f32; 19]; 19] = [
 /* 17 */ [1.0, 0.5, 1.0, 1.0, 1.0, 1.0, 2.0, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 0.5, 1.0, 1.0],
 /* 18 */ [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 ];
+
+/// 1.3 as the games keep it, in 4096ths: just enough to round a half up
+pub const THIRTY_PERCENT_MORE: f32 = 5325.0 / 4096.0;
 
 #[cfg(any(feature = "gen4", feature = "gen5"))]
 pub const CRIT_MULTIPLIER: f32 = 2.0;
@@ -215,42 +219,46 @@ fn burn_modifier(choice: &Choice, attacker: &Pokemon) -> f32 {
 
 fn terrain_modifier(
     terrain: &Terrain,
-    attacker: &Pokemon,
-    defender: &Pokemon,
+    attacker_grounded: bool,
+    defender_grounded: bool,
     choice: &Choice,
 ) -> f32 {
     #[cfg(any(feature = "champions", feature = "gen9", feature = "gen8"))]
-    let terrain_boost = 1.3;
+    let terrain_boost = THIRTY_PERCENT_MORE;
 
     #[cfg(not(any(feature = "champions", feature = "gen9", feature = "gen8")))]
     let terrain_boost = 1.5;
 
     match terrain {
         Terrain::ELECTRICTERRAIN => {
-            if choice.move_type == PokemonType::ELECTRIC && attacker.is_grounded() {
+            if choice.move_type == PokemonType::ELECTRIC && attacker_grounded {
                 terrain_boost
             } else {
                 1.0
             }
         }
         Terrain::GRASSYTERRAIN => {
-            if choice.move_type == PokemonType::GRASS && attacker.is_grounded() {
+            if choice.move_type == PokemonType::GRASS && attacker_grounded {
                 terrain_boost
-            } else if choice.move_id == Choices::EARTHQUAKE {
+            } else if matches!(
+                choice.move_id,
+                Choices::EARTHQUAKE | Choices::BULLDOZE | Choices::MAGNITUDE
+            ) && defender_grounded
+            {
                 0.5
             } else {
                 1.0
             }
         }
         Terrain::MISTYTERRAIN => {
-            if choice.move_type == PokemonType::DRAGON && defender.is_grounded() {
+            if choice.move_type == PokemonType::DRAGON && defender_grounded {
                 0.5
             } else {
                 1.0
             }
         }
         Terrain::PSYCHICTERRAIN => {
-            if choice.move_type == PokemonType::PSYCHIC && attacker.is_grounded() {
+            if choice.move_type == PokemonType::PSYCHIC && attacker_grounded {
                 terrain_boost
             } else {
                 1.0
@@ -260,18 +268,23 @@ fn terrain_modifier(
     }
 }
 
+/// Charge doubles the power itself, and Flash Fire raises the attack: the damage formula adds to and
+/// rounds what comes of it, unlike what `volatile_status_modifier` multiplies
+fn power_from_volatile_statuses(choice: &Choice, attacking_side: &Side) -> f32 {
+    let atk = &attacking_side.volatile_statuses;
+    match choice.move_type {
+        PokemonType::ELECTRIC if atk.contains(&PokemonVolatileStatus::CHARGE) => 2.0,
+        PokemonType::FIRE if atk.contains(&PokemonVolatileStatus::FLASHFIRE) => 1.5,
+        _ => 1.0,
+    }
+}
+
 fn volatile_status_modifier(choice: &Choice, attacking_side: &Side, defending_side: &Side) -> f32 {
     let mut modifier = 1.0;
     let atk = &attacking_side.volatile_statuses;
-    if atk.contains(&PokemonVolatileStatus::FLASHFIRE) && choice.move_type == PokemonType::FIRE {
-        modifier *= 1.5;
-    }
     if atk.contains(&PokemonVolatileStatus::SLOWSTART) && choice.category == MoveCategory::Physical
     {
         modifier *= 0.5;
-    }
-    if atk.contains(&PokemonVolatileStatus::CHARGE) && choice.move_type == PokemonType::ELECTRIC {
-        modifier *= 2.0;
     }
     if (atk.contains(&PokemonVolatileStatus::PROTOSYNTHESISATK)
         || atk.contains(&PokemonVolatileStatus::QUARKDRIVEATK))
@@ -332,7 +345,16 @@ pub fn effectiveness_of_hit(
     _type_effectiveness_modifier(
         &choice.move_type,
         &get_defending_types(defending_side, defender, attacker, choice),
-    )
+    ) * freeze_dry_on_water(choice, defender)
+}
+
+/// Freeze-Dry is strong against Water, which resists Ice
+fn freeze_dry_on_water(choice: &Choice, defender: &Pokemon) -> f32 {
+    if choice.move_id == Choices::FREEZEDRY && defender.has_type(&PokemonType::WATER) {
+        4.0
+    } else {
+        1.0
+    }
 }
 
 fn get_defending_types(
@@ -348,6 +370,10 @@ fn get_defending_types(
     if side
         .volatile_statuses
         .contains(&PokemonVolatileStatus::ROOST)
+        || (attacking_choice.move_type == PokemonType::GROUND
+            && side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::SMACKDOWN))
     {
         if defender_types.0 == PokemonType::FLYING {
             defender_types = (PokemonType::TYPELESS, defender_types.1);
@@ -556,6 +582,194 @@ fn get_attacking_and_defending_stats(
     )
 }
 
+/// Whether the target is on the ground for `choice`, whose user may ignore the Levitate that keeps it up
+pub fn target_is_grounded(attacker: &Pokemon, defending_side: &Side, choice: &Choice) -> bool {
+    let defender = defending_side.get_active_immutable();
+    defending_side.active_is_grounded()
+        || (matches!(defender.ability, Abilities::LEVITATE | Abilities::EELEVATE)
+            && !defender.has_type(&PokemonType::FLYING)
+            && defender.item != Items::AIRBALLOON
+            && ignores_target_ability(attacker, choice, &defender.ability))
+}
+
+fn screens_modifier(attacker: &Pokemon, defending_side: &Side, choice: &Choice) -> f32 {
+    // these two shatter the screens before they hit
+    let breaks_screens = matches!(choice.move_id, Choices::PSYCHICFANGS | Choices::BRICKBREAK);
+    let conditions = &defending_side.side_conditions;
+    let screened = conditions.aurora_veil > 0
+        || match choice.category {
+            MoveCategory::Physical => conditions.reflect > 0,
+            MoveCategory::Special => conditions.light_screen > 0,
+            _ => false,
+        };
+    if screened && attacker.ability != Abilities::INFILTRATOR && !breaks_screens {
+        0.5
+    } else {
+        1.0
+    }
+}
+
+/// Rounds as the games do when they apply a modifier: to the nearest whole, a half down
+fn round_half_down(value: f32) -> f32 {
+    (value - 0.501).ceil()
+}
+
+/// The 16 damage rolls of a hit. In Champions the roll comes before what follows it (STAB, the type, Life Orb), each
+/// rounded; elsewhere it scales the finished damage.
+#[derive(Debug, Clone, Copy)]
+pub struct DamageRoll {
+    before: f32,
+    stab: f32,
+    /// a resisted hit is halved, and rounded, once for each type that resists it
+    halvings: u8,
+    strengthened: f32,
+    last: f32,
+    /// Triple Axel's fewer hits are the weaker ones
+    scale: f32,
+}
+
+impl DamageRoll {
+    /// Damage that does not go through the steps
+    pub fn plain(max: f32) -> Self {
+        DamageRoll {
+            before: max,
+            stab: 1.0,
+            halvings: 0,
+            strengthened: 1.0,
+            last: 1.0,
+            scale: 1.0,
+        }
+    }
+
+    pub fn scaled(mut self, scale: f32) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.max() == 0
+    }
+
+    /// The damage at `part` of the highest roll, from 0.85 to 1
+    fn at(&self, part: f32) -> f32 {
+        if cfg!(not(feature = "champions")) {
+            return (self.before * self.scale).floor() * part;
+        }
+        // 0.95 of 60 is 57, however the float has it
+        let mut damage = (self.before * part + 0.001).floor();
+        let rolled = damage;
+        damage = round_half_down(damage * self.stab);
+        for _ in 0..self.halvings {
+            damage = (damage / 2.0).floor();
+        }
+        damage = round_half_down(damage * self.strengthened);
+        damage = round_half_down(damage * self.last);
+        if rolled > 0.0 && self.strengthened > 0.0 && self.last > 0.0 {
+            damage = damage.max(1.0);
+        }
+        (damage * self.scale).floor()
+    }
+
+    pub fn max(&self) -> i16 {
+        self.at(1.0) as i16
+    }
+
+    pub fn min(&self) -> i16 {
+        self.at(0.85) as i16
+    }
+
+    pub fn average(&self) -> f32 {
+        self.at(0.925)
+    }
+
+    /// The rolls from the lowest up
+    pub fn all(self) -> impl Iterator<Item = i16> {
+        (0..16).map(move |i| self.at(0.85 + 0.01 * i as f32) as i16)
+    }
+}
+
+/// The rolls of a hit, rounded at each step as Showdown does (getDamage and modifyDamage in battle-actions.ts).
+/// Without the steps in between, a hit on a weakness comes out up to 6% too strong.
+fn stepwise_damage(
+    (attacking_side, attacker, attack): (&Side, &Pokemon, i16),
+    (defending_side, defender, defense): (&Side, &Pokemon, i16),
+    weather: &Weather,
+    terrain: &Terrain,
+    choice: &Choice,
+    crit: bool,
+) -> DamageRoll {
+    // Charge doubles the power, Flash Fire the user's attack
+    let volatile = power_from_volatile_statuses(choice, attacking_side);
+    let flash_fire = choice.move_type == PokemonType::FIRE;
+    let mut power = choice.base_power * if flash_fire { 1.0 } else { volatile };
+    let attack = attack as f32 * choice.attack_modifier * if flash_fire { volatile } else { 1.0 };
+    let attack = round_half_down(attack).max(1.0);
+    let defense = round_half_down(defense as f32 * choice.defense_modifier).max(1.0);
+    if *terrain != Terrain::NONE {
+        power *= terrain_modifier(
+            terrain,
+            attacking_side.active_is_grounded(),
+            target_is_grounded(attacker, defending_side, choice),
+            choice,
+        );
+    }
+    let power = round_half_down(power).max(1.0);
+    let level = (2.0 * attacker.level as f32 / 5.0).floor() + 2.0;
+    let mut damage = ((level * power * attack / defense).floor() / 50.0).floor() + 2.0;
+
+    let without_weather =
+        |p: &Pokemon| matches!(p.ability, Abilities::CLOUDNINE | Abilities::AIRLOCK);
+    if !without_weather(attacker) && !without_weather(defender) {
+        damage = round_half_down(damage * weather_modifier(&choice.move_type, weather));
+    }
+    if crit {
+        damage = (damage * CRIT_MULTIPLIER).floor();
+    }
+    let mut stab = stab_modifier(&choice.move_type, attacker);
+    if attacker.ability == Abilities::ADAPTABILITY && stab > 1.0 {
+        stab = if stab == 2.0 { 2.25 } else { 2.0 };
+    }
+    let mut effectiveness = if defender.terastallized && choice.move_type == PokemonType::STELLAR {
+        2.0
+    } else {
+        let types = get_defending_types(defending_side, defender, attacker, choice);
+        if *weather == Weather::DELTASTREAM {
+            strong_winds_type_effectiveness_modifier(&choice.move_type, &types)
+        } else {
+            _type_effectiveness_modifier(&choice.move_type, &types)
+        }
+    };
+    effectiveness *= freeze_dry_on_water(choice, defender);
+    let mut halvings = 0;
+    while effectiveness > 0.0 && effectiveness < 1.0 {
+        halvings += 1;
+        effectiveness *= 2.0;
+    }
+
+    let mut last = volatile_status_modifier(choice, attacking_side, defending_side)
+        * defender_ability_damage_modifier(attacker, defender, choice)
+        * choice.damage_modifier;
+    if crit {
+        if attacker.ability == Abilities::SNIPER {
+            last *= 1.5;
+        }
+    } else {
+        last *= screens_modifier(attacker, defending_side, choice);
+    }
+    // Parental Bond scales the damage after the base formula's +2, not the base power
+    if choice.hits_twice {
+        last *= PARENTAL_BOND_MULTIPLIER / 2.0;
+    }
+    DamageRoll {
+        before: damage,
+        stab,
+        halvings,
+        strengthened: effectiveness * burn_modifier(choice, attacker),
+        last,
+        scale: 1.0,
+    }
+}
+
 fn common_pkmn_damage_calc(
     attacking_side: &Side,
     attacker: &Pokemon,
@@ -574,7 +788,9 @@ fn common_pkmn_damage_calc(
     let mut common_damage = 2.0 * attacker.level as f32;
     common_damage = common_damage.floor() / 5.0;
     common_damage = common_damage.floor() + 2.0;
-    common_damage = common_damage.floor() * choice.base_power;
+    common_damage = common_damage.floor()
+        * choice.base_power
+        * power_from_volatile_statuses(choice, attacking_side);
 
     damage = common_damage * attacking_stat as f32 / defending_stat as f32;
     damage = damage.floor() / 50.0;
@@ -607,7 +823,14 @@ fn common_pkmn_damage_calc(
     damage_modifier *= stab_modifier(&choice.move_type, &attacker);
     damage_modifier *= burn_modifier(&choice, &attacker);
     damage_modifier *= volatile_status_modifier(&choice, attacking_side, defending_side);
-    damage_modifier *= terrain_modifier(terrain, attacker, defender, &choice);
+    if *terrain != Terrain::NONE {
+        damage_modifier *= terrain_modifier(
+            terrain,
+            attacking_side.active_is_grounded(),
+            target_is_grounded(attacker, defending_side, choice),
+            &choice,
+        );
+    }
     // Parental Bond scales the damage after the base formula's +2, not the base power
     if choice.hits_twice {
         damage_modifier *= PARENTAL_BOND_MULTIPLIER / 2.0;
@@ -629,7 +852,9 @@ fn defender_ability_damage_modifier(
     if ignores_target_ability(attacker, choice, &defender.ability) {
         return 1.0;
     }
-    let super_effective = type_effectiveness_modifier(&choice.move_type, defender) > 1.0;
+    let super_effective = type_effectiveness_modifier(&choice.move_type, defender)
+        * freeze_dry_on_water(choice, defender)
+        > 1.0;
     match defender.ability {
         Abilities::MULTISCALE | Abilities::SHADOWSHIELD if defender.hp == defender.maxhp => 0.5,
         Abilities::FILTER | Abilities::SOLIDROCK | Abilities::PRISMARMOR if super_effective => 0.75,
@@ -658,12 +883,27 @@ pub fn calculate_damage(
     state: &State,
     attacking_side: &SideReference,
     choice: &Choice,
-    _damage_rolls: DamageRolls,
+    damage_rolls: DamageRolls,
 ) -> Option<(i16, i16)> {
+    let of = |roll: DamageRoll| match damage_rolls {
+        DamageRolls::Average => roll.average() as i16,
+        DamageRolls::Min => roll.min(),
+        DamageRolls::Max => roll.max(),
+    };
+    let (regular, crit) = calculate_rolls(state, attacking_side, choice)?;
+    Some((of(regular), of(crit)))
+}
+
+/// The rolls of a regular hit and of a crit
+pub fn calculate_rolls(
+    state: &State,
+    attacking_side: &SideReference,
+    choice: &Choice,
+) -> Option<(DamageRoll, DamageRoll)> {
     if choice.category == MoveCategory::Status || choice.category == MoveCategory::Switch {
         return None;
     } else if choice.base_power == 0.0 {
-        return Some((0, 0));
+        return Some((DamageRoll::plain(0.0), DamageRoll::plain(0.0)));
     }
     let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side);
     let attacker = attacking_side.get_active_immutable();
@@ -685,6 +925,23 @@ pub fn calculate_damage(
             effective_weather,
         );
 
+    if cfg!(feature = "champions") {
+        let hit = |attack: i16, defense: i16, crit: bool| {
+            stepwise_damage(
+                (attacking_side, attacker, attack),
+                (defending_side, defender, defense),
+                &effective_weather,
+                &state.terrain.terrain_type,
+                choice,
+                crit,
+            )
+        };
+        return Some((
+            hit(attacking_stat, defending_stat, false),
+            hit(crit_attacking_stat, crit_defending_stat, true),
+        ));
+    }
+
     let (mut damage, mut crit_damage) = common_pkmn_damage_calc(
         attacking_side,
         attacker,
@@ -698,19 +955,7 @@ pub fn calculate_damage(
         &state.terrain.terrain_type,
         choice,
     );
-    if attacker.ability != Abilities::INFILTRATOR {
-        if defending_side.side_conditions.aurora_veil > 0 {
-            damage *= 0.5
-        } else if defending_side.side_conditions.reflect > 0
-            && choice.category == MoveCategory::Physical
-        {
-            damage *= 0.5
-        } else if defending_side.side_conditions.light_screen > 0
-            && choice.category == MoveCategory::Special
-        {
-            damage *= 0.5
-        }
-    }
+    damage *= screens_modifier(attacker, defending_side, choice);
 
     let defender_modifier = defender_ability_damage_modifier(attacker, defender, choice);
     damage *= defender_modifier;
@@ -721,22 +966,7 @@ pub fn calculate_damage(
         crit_damage *= 1.5;
     }
 
-    match _damage_rolls {
-        DamageRolls::Average => {
-            damage = damage.floor() * 0.925;
-            crit_damage = crit_damage.floor() * 0.925;
-        }
-        DamageRolls::Min => {
-            damage = damage.floor() * 0.85;
-            crit_damage = crit_damage.floor() * 0.85;
-        }
-        DamageRolls::Max => {
-            damage = damage.floor();
-            crit_damage = crit_damage.floor();
-        }
-    }
-
-    Some((damage as i16, crit_damage as i16))
+    Some((DamageRoll::plain(damage), DamageRoll::plain(crit_damage)))
 }
 
 pub fn calculate_futuresight_damage(
@@ -747,6 +977,21 @@ pub fn calculate_futuresight_damage(
     let attacking_stat = attacking_side.pokemon[attacking_side_pokemon_index].special_attack;
     let defending_stat = defending_side.get_active_immutable().special_defense;
     let attacker = attacking_side.get_active_immutable();
+    if cfg!(feature = "champions") {
+        let hit = stepwise_damage(
+            (attacking_side, attacker, attacking_stat),
+            (
+                defending_side,
+                defending_side.get_active_immutable(),
+                defending_stat,
+            ),
+            &Weather::NONE,
+            &Terrain::NONE,
+            MOVES.get(&Choices::FUTURESIGHT).unwrap(),
+            false,
+        );
+        return hit.average() as i16;
+    }
     let (mut damage, _) = common_pkmn_damage_calc(
         attacking_side,
         attacker,
@@ -1178,7 +1423,10 @@ mod tests {
             DamageRolls::Average,
         );
 
-        assert_eq!(15, dmg.unwrap().0);
+        assert_eq!(
+            if cfg!(feature = "champions") { 16 } else { 15 },
+            dmg.unwrap().0
+        );
     }
 
     macro_rules! weather_tests {
@@ -1377,7 +1625,7 @@ mod tests {
         }
     }
     burn_tests! {
-        test_physical_move_when_burned_reduces: (MoveCategory::Physical, 15),
+        test_physical_move_when_burned_reduces: (MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
         test_special_move_when_burned_does_not_reduce: (MoveCategory::Special, 32),
     }
 
@@ -1406,14 +1654,14 @@ mod tests {
         }
     }
     screens_tests! {
-        test_reflect_reduces_physical_damage_by_half: (1, 0, 0, MoveCategory::Physical, 15),
-        test_lightscreen_reduces_special_damage_by_half: (0, 1, 0, MoveCategory::Special, 15),
-        test_auroraveil_reduces_physical_damage_by_half: (0, 0, 1, MoveCategory::Physical, 15),
-        test_auroraveil_reduces_special_damage_by_half: (0, 0, 1, MoveCategory::Special, 15),
+        test_reflect_reduces_physical_damage_by_half: (1, 0, 0, MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_lightscreen_reduces_special_damage_by_half: (0, 1, 0, MoveCategory::Special, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_auroraveil_reduces_physical_damage_by_half: (0, 0, 1, MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_auroraveil_reduces_special_damage_by_half: (0, 0, 1, MoveCategory::Special, if cfg!(feature = "champions") { 16 } else { 15 }),
         test_reflect_does_not_reduce_special_damage: (1, 0, 0, MoveCategory::Special, 32),
         test_light_screen_does_not_reduce_physical_damage: (0, 1, 0, MoveCategory::Physical, 32),
-        test_auroraveil_does_not_stack_with_reflect: (1, 1, 1, MoveCategory::Physical, 15),
-        test_auroraveil_does_not_stack_with_lightscreen: (1, 1, 1, MoveCategory::Special, 15),
+        test_auroraveil_does_not_stack_with_reflect: (1, 1, 1, MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_auroraveil_does_not_stack_with_lightscreen: (1, 1, 1, MoveCategory::Special, if cfg!(feature = "champions") { 16 } else { 15 }),
     }
 
     macro_rules! volatile_status_tests{
@@ -1496,14 +1744,14 @@ mod tests {
             vec![PokemonVolatileStatus::TARSHOT],
             PokemonType::FIRE,
             Choices::NONE,
-            97
+            96
         ),
         test_glaiverush_doubles_damage_against: (
             vec![],
             vec![PokemonVolatileStatus::GLAIVERUSH],
             PokemonType::NORMAL,
             Choices::NONE,
-            97
+            if cfg!(feature = "champions") { 96 } else { 97 }
         ),
         test_phantomforce_on_defender_causes_0_damage: (
             vec![],

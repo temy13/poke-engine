@@ -16600,7 +16600,12 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
             move_id: Choices::STRUGGLE,
             base_power: 50.0,
             category: MoveCategory::Physical,
-            move_type: PokemonType::NORMAL,
+            // typeless from generation 2 on
+            move_type: if cfg!(feature = "gen1") {
+                PokemonType::NORMAL
+            } else {
+                PokemonType::TYPELESS
+            },
             flags: Flags {
                 contact: true,
                 protect: true,
@@ -20675,6 +20680,14 @@ define_enum_with_from_str! {
         ZENHEADBUTT,
         ZINGZAP,
         ZIPPYZAP,
+        // no moves: the switch a side has chosen and still has to make, once the other side's Emergency Exit
+        // has been answered (`switch_out_move_second_saved_move`)
+        SWITCHTOP0,
+        SWITCHTOP1,
+        SWITCHTOP2,
+        SWITCHTOP3,
+        SWITCHTOP4,
+        SWITCHTOP5,
     },
     default = NONE
 }
@@ -20964,6 +20977,11 @@ pub struct Choice {
     // move hits
     pub uses_gem: bool,
     pub uses_target_berry: bool,
+    // what multiplies the user's attack, the target's defense and the damage at the very end. Each is rounded on its
+    // own in Champions, as Showdown does; the other generations put them all into the base power
+    pub attack_modifier: f32,
+    pub defense_modifier: f32,
+    pub damage_modifier: f32,
 }
 
 impl fmt::Debug for Choice {
@@ -21053,6 +21071,32 @@ impl Choice {
         self.side_condition = None;
         self.secondaries = None;
     }
+    /// The move does nothing at all, its special effect (Trick, Pain Split, Skill Swap...) included
+    pub fn scale_attack(&mut self, by: f32) {
+        if cfg!(feature = "champions") {
+            self.attack_modifier *= by;
+        } else {
+            self.base_power *= by;
+        }
+    }
+    pub fn scale_defense(&mut self, by: f32) {
+        if cfg!(feature = "champions") {
+            self.defense_modifier *= by;
+        } else {
+            self.base_power /= by;
+        }
+    }
+    pub fn scale_damage(&mut self, by: f32) {
+        if cfg!(feature = "champions") {
+            self.damage_modifier *= by;
+        } else {
+            self.base_power *= by;
+        }
+    }
+    pub fn fail(&mut self) {
+        self.remove_all_effects();
+        self.protected_against = true;
+    }
     pub fn remove_all_effects(&mut self) {
         self.category = MoveCategory::Status;
         self.flags.clear_all();
@@ -21102,6 +21146,9 @@ impl Default for Choice {
             protected_against: false,
             uses_gem: false,
             uses_target_berry: false,
+            attack_modifier: 1.0,
+            defense_modifier: 1.0,
+            damage_modifier: 1.0,
         }
     }
 }

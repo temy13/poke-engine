@@ -2,6 +2,7 @@ use crate::engine::abilities::Abilities;
 use crate::engine::items::Items;
 use crate::pokemon::PokemonName;
 use crate::state::PokemonType;
+use std::str::FromStr;
 
 pub struct MegaEvolveData {
     pub id: PokemonName,
@@ -12,6 +13,20 @@ pub struct MegaEvolveData {
 }
 
 impl PokemonName {
+    /// The types of a Pokemon that has mega evolved with `item`. Only its mega name is known, so its
+    /// base forme is found by name.
+    pub fn types_of_mega(&self, item: Items) -> Option<(PokemonType, PokemonType)> {
+        let name = format!("{:?}", self);
+        let base = match self {
+            PokemonName::FLOETTEMEGA => PokemonName::FLOETTEETERNAL,
+            PokemonName::TATSUGIRICURLYMEGA => PokemonName::TATSUGIRI,
+            PokemonName::MEOWSTICMMEGA => PokemonName::MEOWSTIC,
+            PokemonName::ZYGARDEMEGA => PokemonName::ZYGARDECOMPLETE,
+            _ => PokemonName::from_str(&name[..name.rfind("MEGA")?]).ok()?,
+        };
+        base.mega_evolve_target(item).map(|mega| mega.types)
+    }
+
     /*
     Base Stats are only required to re-calculate stats when a pokemon changes forme
     so not every pokemon will be here
