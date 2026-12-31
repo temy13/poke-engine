@@ -275,6 +275,8 @@ define_enum_with_from_str! {
         CUDCHEW,
         // a counter, kept in the volatile status durations, of the hits taken since switching in
         TIMESATTACKED,
+        // another such counter: `felled_by_hits`
+        FELLEDBYHITS,
         // its last move failed: only a Pokemon that knows Temper Flare or Stomping Tantrum has it
         MOVEFAILED,
         // Struggle was its last move, not the one `last_used_move` still names

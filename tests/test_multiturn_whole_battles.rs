@@ -2611,6 +2611,38 @@ fn test_struggle_into_a_disguise_costs_its_user() {
 }
 
 #[test]
+fn test_one_revived_counts_the_hits_that_felled_it() {
+    // the second hit of the two is what fells it, or the only one
+    for (attack, hp_left, felled) in [(Choices::TACKLE, 1, 1), (Choices::DOUBLEHIT, 30, 2)] {
+        let mut state = battle(&[Choices::RAGEFIST], &[Choices::SPLASH, attack]);
+        let first = state.side_one.get_active();
+        first.id = PokemonName::ANNIHILAPE;
+        first.types = (PokemonType::FIGHTING, PokemonType::TYPELESS);
+        first.hp = hp_left;
+        // it had been hit before, which is forgotten
+        state.side_one.volatile_status_durations.times_attacked = 3;
+        let rescuer = &mut state.side_one.pokemon.pkmn[1];
+        rescuer.replace_move(PokemonMoveIndex::M0, Choices::REVIVALBLESSING);
+        let back = MoveChoice::Switch(PokemonIndex::P0);
+        play(&mut state, M0, M1);
+        assert_eq!(hp(&state.side_one), 0);
+        let durations = &state.side_one.volatile_status_durations;
+        assert_eq!(durations.felled_by_hits, felled);
+        play(&mut state, OUT, WAIT);
+        play(&mut state, M0, M0);
+        play(&mut state, back, M0);
+        let mut state = State::deserialize(&state.serialize());
+        state.set_conditional_mechanics();
+        play(&mut state, back, M0);
+        let durations = &state.side_one.volatile_status_durations;
+        assert_eq!(
+            (durations.times_attacked, durations.felled_by_hits),
+            (felled, 0)
+        );
+    }
+}
+
+#[test]
 fn test_the_rolls_that_break_a_substitute_are_told_apart() {
     let mut state = battle(&[Choices::TACKLE], &[Choices::SPLASH]);
     let average = average_damage(&mut state) as i16;

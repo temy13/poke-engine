@@ -28,6 +28,9 @@ class VolatileStatusDurations:
     :type throatchop: int
     :param healblock: Ends of turns since Psychic Noise hit
     :type healblock: int
+    :param felled_by_hits: The hits of the move that felled the side's Rage Fist user, which count again once Revival
+        Blessing has brought it back and it comes in; give them while it waits on the bench
+    :type felled_by_hits: int
     """
 
     confusion: int
@@ -41,6 +44,7 @@ class VolatileStatusDurations:
     partiallytrapped: int
     throatchop: int
     healblock: int
+    felled_by_hits: int
 
     def __init__(
         self,
@@ -55,6 +59,7 @@ class VolatileStatusDurations:
         partiallytrapped: int = 0,
         throatchop: int = 0,
         healblock: int = 0,
+        felled_by_hits: int = 0,
     ) -> None: ...
 
 class SideConditions:

@@ -767,6 +767,17 @@ fn put_on_the_field(
         .instruction_list
         .push(switch_instruction);
 
+    let kept_hits = side.volatile_status_durations.felled_by_hits;
+    if kept_hits > 0 && knows_rage_fist(side.get_active_immutable()) {
+        set_felled_by_hits(side, &switching_side_ref, 0, incoming_instructions);
+        side.volatile_status_durations.times_attacked += kept_hits;
+        incoming_instructions.instruction_list.push(count_volatile(
+            &switching_side_ref,
+            PokemonVolatileStatus::TIMESATTACKED,
+            kept_hits,
+        ));
+    }
+
     if should_last_used_move {
         set_last_used_move_as_switch(
             side,
@@ -2426,6 +2437,49 @@ fn set_damage_dealt(
     }
 }
 
+fn knows_rage_fist(pokemon: &Pokemon) -> bool {
+    pokemon.moves.into_iter().any(|m| m.id == Choices::RAGEFIST)
+}
+
+/// Showdown counts the hits of a move once it is over, when a Pokemon it knocked out has had its count cleared:
+/// those hits alone wait for a Revival Blessing. A side has one user of Rage Fist, so it keeps one such count.
+fn keep_felling_hits(
+    state: &mut State,
+    attacking_side: &SideReference,
+    hits: i8,
+    instructions: &mut StateInstructions,
+) {
+    let side_ref = attacking_side.get_other_side();
+    let side = state.get_side(&side_ref);
+    let felled = side.get_active_immutable();
+    if felled.hp > 0
+        || !knows_rage_fist(felled)
+        || side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::TRANSFORM)
+    {
+        return;
+    }
+    set_felled_by_hits(side, &side_ref, cmp::min(hits, 6), instructions);
+}
+
+fn set_felled_by_hits(
+    side: &mut Side,
+    side_ref: &SideReference,
+    hits: i8,
+    instructions: &mut StateInstructions,
+) {
+    let amount = hits - side.volatile_status_durations.felled_by_hits;
+    if amount != 0 {
+        side.volatile_status_durations.felled_by_hits = hits;
+        instructions.instruction_list.push(count_volatile(
+            side_ref,
+            PokemonVolatileStatus::FELLEDBYHITS,
+            amount,
+        ));
+    }
+}
+
 /// Rage Fist gains 50 base power, up to 350, for each hit its user has taken since switching in.
 /// Only a Pokemon that knows it counts them, to keep the count out of every other state.
 fn count_hit_for_rage_fist(
@@ -2435,12 +2489,9 @@ fn count_hit_for_rage_fist(
     instructions: &mut StateInstructions,
 ) {
     let side = state.get_side(hit_side_ref);
-    let knows_rage_fist = side
-        .get_active_immutable()
-        .moves
-        .into_iter()
-        .any(|m| m.id == Choices::RAGEFIST);
-    if damage <= 0 || !knows_rage_fist || side.volatile_status_durations.times_attacked >= 6 {
+    if damage <= 0
+        || !knows_rage_fist(side.get_active_immutable())
+        || side.volatile_status_durations.times_attacked >= 6 {
         return;
     }
     instructions
@@ -7301,7 +7352,9 @@ fn run_move(
         let side = state.get_side_immutable(&attacking_side.get_other_side());
         side.get_active_immutable().hp + side.substitute_health
     };
+    let mut hits_landed = 0;
     for hit in 0..hit_count {
+        hits_landed += 1;
         // Triple Axel's hits rise 20, 40, 60: `damage_amount` is their average over `hit_count`
         // hits, which Disguise's absorbing the first one would get wrong
         let damage_amount = if rising_power {
@@ -7399,6 +7452,9 @@ fn run_move(
         }
     } // end multi-hit
     choice.recoil = later_recoil;
+    if does_damage {
+        keep_felling_hits(state, &attacking_side, hits_landed, &mut instructions);
+    }
     // each hit of a Fire move thaws its target after its own chance to burn: the second may burn it
     if does_damage && !hit_sub && hit_count > 1 && choice.move_type == PokemonType::FIRE {
         thaw_after_hit(state, choice, &attacking_side, &mut instructions);
