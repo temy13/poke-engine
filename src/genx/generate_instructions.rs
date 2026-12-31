@@ -35,8 +35,8 @@ use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRo
 use super::items::{
     eat_berry_again, get_choice_move_disable_instructions, is_berry, item_before_move,
     item_end_of_turn, item_late_end_of_turn, item_modify_attack_against,
-    item_modify_attack_being_used, item_on_switch_in, sitrus_berry, unnerves, use_up_hit_items,
-    Items, BIG_ROOT_MULTIPLIER,
+    item_modify_attack_being_used, item_on_switch_in, item_scales_damage, sitrus_berry, unnerves,
+    use_up_hit_items, Items, BIG_ROOT_MULTIPLIER,
 };
 use super::state::{multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
@@ -7260,6 +7260,113 @@ pub fn calculate_damage_rolls(
         Some(return_vec)
     } else {
         None
+    }
+}
+
+/// The damage `choice` is expected to do in all when it hits, every modifier of the battle's own steps
+/// applied (abilities, items, a power that depends on the position, the number of hits), for reading a
+/// position: `state` is neither copied nor changed, unlike calculate_damage_rolls. The target is taken
+/// to attack (Sucker Punch works); `moves_first` is for the moves that ask. Not capped at the target's HP.
+pub fn expected_damage(
+    state: &State,
+    attacking_side_ref: &SideReference,
+    choice: &Choice,
+    moves_first: bool,
+) -> f32 {
+    static FOE_ATTACKS: std::sync::LazyLock<Choice> =
+        std::sync::LazyLock::new(|| MOVES.get(&Choices::TACKLE).unwrap().clone());
+    if choice.category == MoveCategory::Status || choice.category == MoveCategory::Switch {
+        return 0.0;
+    }
+    let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
+    let attacker = attacking_side.get_active_immutable();
+    let defender = defending_side.get_active_immutable();
+    let reaches = |move_type| type_effectiveness_modifier(move_type, defender) > 0.0;
+    let fixed = match choice.move_id {
+        Choices::SEISMICTOSS => Some((PokemonType::NORMAL, attacker.level as i16)),
+        Choices::NIGHTSHADE => Some((PokemonType::GHOST, attacker.level as i16)),
+        Choices::FINALGAMBIT => Some((PokemonType::GHOST, attacker.hp)),
+        Choices::ENDEAVOR => Some((PokemonType::NORMAL, (defender.hp - attacker.hp).max(0))),
+        Choices::SUPERFANG => Some((PokemonType::NORMAL, defender.hp / 2)),
+        Choices::NATURESMADNESS => Some((PokemonType::FAIRY, defender.hp / 2)),
+        Choices::RUINATION => Some((PokemonType::DARK, defender.hp / 2)),
+        _ => None,
+    };
+    if let Some((move_type, damage)) = fixed {
+        return if reaches(&move_type) {
+            damage as f32
+        } else {
+            0.0
+        };
+    }
+    // it attacks in Blade Forme, whose stats only the forme change works out
+    if attacker.ability == Abilities::STANCECHANGE && attacker.id == PokemonName::AEGISLASH {
+        let mut state = state.clone();
+        let active = state.get_side(attacking_side_ref).get_active();
+        active.id = PokemonName::AEGISLASHBLADE;
+        active.recalculate_stats(attacking_side_ref, &mut StateInstructions::default());
+        return expected_damage(&state, attacking_side_ref, choice, moves_first);
+    }
+
+    let mut choice = choice.clone();
+    choice.first_move = moves_first;
+    choice.flags.charge = false;
+    item_scales_damage(attacker, defender, &mut choice);
+    modify_choice(state, &mut choice, &FOE_ATTACKS, attacking_side_ref);
+    ability_modify_attack_being_used(state, &mut choice, &FOE_ATTACKS, attacking_side_ref);
+    ability_modify_attack_against(state, &mut choice, &FOE_ATTACKS, attacking_side_ref);
+    item_modify_attack_being_used(state, &mut choice, attacking_side_ref);
+    item_modify_attack_against(state, &mut choice, attacking_side_ref);
+    let Some((mut damage, crit)) =
+        calculate_damage(state, attacking_side_ref, &choice, DamageRolls::Average)
+            .map(|(damage, crit)| (damage as f32, crit))
+    else {
+        return 0.0;
+    };
+    // Protean's change of type comes before the hit
+    if matches!(attacker.ability, Abilities::PROTEAN | Abilities::LIBERO)
+        && !attacking_side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::TYPECHANGE)
+        && !attacker.has_type(&choice.move_type)
+    {
+        damage *= 1.5;
+    }
+    if damage <= 0.0 {
+        return 0.0;
+    }
+    hit_counts(
+        state,
+        &choice,
+        attacking_side_ref,
+        Some((damage as i16, crit)),
+    )
+    .into_iter()
+    .map(|(hits, chance)| {
+        let each = if choice.multi_hit() == MultiHitMove::TripleAxel {
+            damage * (hits as f32 + 1.0) / 4.0
+        } else {
+            damage
+        };
+        chance * hits as f32 * each
+    })
+    .sum()
+}
+
+/// Which active Pokemon moves first at equal priority, Trick Room included: 1.0 side one's, -1.0 side
+/// two's, 0.0 neither (the same speed)
+pub fn speed_order(state: &State) -> f32 {
+    let one = get_effective_speed(state, &SideReference::SideOne);
+    let two = get_effective_speed(state, &SideReference::SideTwo);
+    let order = match one.cmp(&two) {
+        std::cmp::Ordering::Greater => 1.0,
+        std::cmp::Ordering::Equal => 0.0,
+        std::cmp::Ordering::Less => -1.0,
+    };
+    if state.trick_room.active {
+        -order
+    } else {
+        order
     }
 }
 

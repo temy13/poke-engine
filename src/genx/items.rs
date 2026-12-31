@@ -382,11 +382,7 @@ fn resist_berry_can_answer(choice: &Choice) -> bool {
         )
 }
 
-fn damage_reduction_berry(
-    defending_pkmn: &mut Pokemon,
-    choice: &mut Choice,
-    pkmn_type: &PokemonType,
-) {
+fn damage_reduction_berry(defending_pkmn: &Pokemon, choice: &mut Choice, pkmn_type: &PokemonType) {
     if resist_berry_can_answer(choice)
         && &choice.move_type == pkmn_type
         && type_effectiveness_modifier(pkmn_type, &defending_pkmn) > 1.0
@@ -916,18 +912,8 @@ pub fn eat_berry_again(
     }
 }
 
-pub fn item_before_move(
-    state: &mut State,
-    choice: &mut Choice,
-    side_ref: &SideReference,
-    instructions: &mut StateInstructions,
-) {
-    let (attacking_side, defending_side) = state.get_both_sides(side_ref);
-    let heal_blocked = attacking_side
-        .volatile_statuses
-        .contains(&PokemonVolatileStatus::HEALBLOCK);
-    let active_pkmn = attacking_side.get_active();
-    let defending_pkmn = defending_side.get_active();
+/// What the target's damage-halving Berry and the attacker's Gem do to the move's power
+pub fn item_scales_damage(active_pkmn: &Pokemon, defending_pkmn: &Pokemon, choice: &mut Choice) {
     match usable_item(defending_pkmn.item, active_pkmn.ability) {
         Items::CHOPLEBERRY => {
             damage_reduction_berry(defending_pkmn, choice, &PokemonType::FIGHTING)
@@ -976,6 +962,24 @@ pub fn item_before_move(
         Items::ROCKGEM => power_up_gem(choice, PokemonType::ROCK),
         Items::GRASSGEM => power_up_gem(choice, PokemonType::GRASS),
         Items::FAIRYGEM => power_up_gem(choice, PokemonType::FAIRY),
+        _ => {}
+    }
+}
+
+pub fn item_before_move(
+    state: &mut State,
+    choice: &mut Choice,
+    side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let (attacking_side, defending_side) = state.get_both_sides(side_ref);
+    let heal_blocked = attacking_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::HEALBLOCK);
+    let active_pkmn = attacking_side.get_active();
+    let defending_pkmn = defending_side.get_active();
+    item_scales_damage(active_pkmn, defending_pkmn, choice);
+    match usable_item(active_pkmn.item, defending_pkmn.ability) {
         Items::LUMBERRY if active_pkmn.status != PokemonStatus::NONE => {
             lum_berry(side_ref, attacking_side, instructions)
         }
