@@ -866,7 +866,10 @@ pub fn ability_before_move(
         }
         #[cfg(any(feature = "gen6", feature = "gen7", feature = "gen8"))]
         Abilities::PROTEAN | Abilities::LIBERO => {
-            if !is_only_type(active_pkmn, choice.move_type) && !active_pkmn.terastallized {
+            if !fails_before_type_change(choice, defender_choice)
+                && !is_only_type(active_pkmn, choice.move_type)
+                && !active_pkmn.terastallized
+            {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeType(ChangeType {
@@ -2426,6 +2429,13 @@ pub fn ability_on_switch_in(
 fn is_only_type(pkmn: &Pokemon, pkmn_type: PokemonType) -> bool {
     pkmn.types.0 == pkmn_type
         && (pkmn.types.1 == PokemonType::TYPELESS || pkmn.types.1 == pkmn_type)
+}
+
+/// A Sucker Punch that fails does so before Protean and Libero change its user's type
+#[cfg(any(feature = "gen6", feature = "gen7", feature = "gen8"))]
+fn fails_before_type_change(choice: &Choice, defender_choice: &Choice) -> bool {
+    matches!(choice.move_id, Choices::SUCKERPUNCH | Choices::THUNDERCLAP)
+        && (!choice.first_move || defender_choice.category == MoveCategory::Status)
 }
 
 /// Whether Sheer Force strips this move's added effects (and powers it up)

@@ -26926,6 +26926,8 @@ fn test_triple_axel_rolls_accuracy_for_each_hit() {
     }
 }
 
+// a broken Disguise costs its holder 1/8 from gen 8 on, the generation of Triple Axel
+#[cfg(any(feature = "gen8", feature = "gen9", feature = "champions"))]
 #[test]
 fn test_triple_axel_hits_rise_so_disguise_absorbs_the_weakest() {
     let mut state = State::default();
