@@ -2525,12 +2525,6 @@ fn generate_instructions_from_damage(
     */
     let mut hit_sub = false;
     let mut hit_the_pokemon = false;
-    count_hit_for_rage_fist(
-        state,
-        &attacking_side_ref.get_other_side(),
-        calculated_damage,
-        incoming_instructions,
-    );
     let attacking_side = state.get_side(attacking_side_ref);
     let attacking_pokemon = attacking_side.get_active();
 
@@ -3839,7 +3833,14 @@ fn take_back_unmade_move(branch: &mut StateInstructions, start: usize, user: &Si
         Instruction::DecrementPP(i) => i.side_ref != *user,
         Instruction::ChangeType(i) => i.side_ref != *user,
         Instruction::ApplyVolatileStatus(i) => {
-            i.side_ref != *user || i.volatile_status != PokemonVolatileStatus::TYPECHANGE
+            i.side_ref != *user
+                || !matches!(
+                    i.volatile_status,
+                    PokemonVolatileStatus::TYPECHANGE | PokemonVolatileStatus::STRUGGLED
+                )
+        }
+        Instruction::RemoveVolatileStatus(i) => {
+            i.side_ref != *user || i.volatile_status != PokemonVolatileStatus::STRUGGLED
         }
         Instruction::FormeChange(i) => i.side_ref != *user,
         Instruction::ChangeAttack(i)
@@ -7370,6 +7371,7 @@ fn run_move(
         side.get_active_immutable().hp + side.substitute_health
     };
     let mut hits_landed = 0;
+    let mut hits_on_substitute = 0;
     for hit in 0..hit_count {
         hits_landed += 1;
         // Triple Axel's hits rise 20, 40, 60: `damage_amount` is their average over `hit_count`
@@ -7400,6 +7402,19 @@ fn run_move(
                     &mut instructions,
                 );
                 let dealt = before - hp_and_substitute(state);
+                // the hits a Substitute took count only for a move that then goes on to its holder
+                if hit_sub {
+                    hits_on_substitute += 1;
+                } else {
+                    for _ in 0..=std::mem::take(&mut hits_on_substitute) {
+                        count_hit_for_rage_fist(
+                            state,
+                            &attacking_side.get_other_side(),
+                            hit_damage,
+                            &mut instructions,
+                        );
+                    }
+                }
                 match later_recoil {
                     Some(fraction) if hit_sub && dealt > 0 => {
                         take_recoil(state, dealt, fraction, &attacking_side, &mut instructions)
@@ -7818,6 +7833,18 @@ fn run_move(
                 }
             }
         }
+    }
+
+    // the berry its holder eats for the hit leaves room for what Pickpocket takes
+    if choice.flags.contact
+        && !hit_sub
+        && state
+            .get_side_immutable(&attacking_side.get_other_side())
+            .get_active_immutable()
+            .ability
+            == Abilities::PICKPOCKET
+    {
+        eat_sitrus_berry_at_half_hp(state, &attacking_side.get_other_side(), &mut instructions);
     }
 
     // a Life Orb that Pickpocket takes costs its old holder nothing

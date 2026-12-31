@@ -2766,3 +2766,73 @@ fn test_corrosion_does_not_help_toxic_spikes_poison_a_steel_type() {
         assert_eq!(state.side_one.side_conditions.toxic_spikes, 2);
     }
 }
+
+#[test]
+fn test_pickpocket_takes_an_item_once_its_holder_has_eaten_for_the_hit() {
+    for (left, taken) in [(500, true), (501, false)] {
+        let mut state = battle(&[Choices::TACKLE], &[Choices::SPLASH]);
+        let average = average_damage(&mut state) as i16;
+        state.side_one.get_active().item = Items::LIFEORB;
+        let with_orb = average_damage(&mut state) as i16;
+        assert!(with_orb > average);
+        let holder = state.side_two.get_active();
+        holder.ability = Abilities::PICKPOCKET;
+        holder.item = Items::SITRUSBERRY;
+        holder.hp = left + with_orb;
+        play(&mut state, M0, M0);
+        let (attacker, holder) = (
+            state.side_one.get_active_immutable(),
+            state.side_two.get_active_immutable(),
+        );
+        if taken {
+            assert_eq!((attacker.item, holder.item), (Items::NONE, Items::LIFEORB));
+            assert_eq!((attacker.hp, holder.hp), (1000, left + 250));
+        } else {
+            assert_eq!(
+                (attacker.item, holder.item),
+                (Items::LIFEORB, Items::SITRUSBERRY)
+            );
+            assert_eq!((attacker.hp, holder.hp), (900, left));
+        }
+    }
+}
+
+#[test]
+fn test_a_struggle_its_user_sleeps_through_is_not_its_last_move() {
+    let mut state = battle(&[Choices::ENCORE, Choices::SPLASH], &[Choices::TACKLE]);
+    state.side_two.last_used_move = LastUsedMove::Move(PokemonMoveIndex::M0);
+    let sleeper = state.side_two.get_active();
+    sleeper.status = PokemonStatus::SLEEP;
+    sleeper.moves[&PokemonMoveIndex::M0].disabled = true;
+    play(&mut state, M1, MoveChoice::Struggle);
+    assert!(!has(&state.side_two, PokemonVolatileStatus::STRUGGLED));
+    play(&mut state, M0, MoveChoice::Struggle);
+    assert!(has(&state.side_two, PokemonVolatileStatus::ENCORE));
+}
+
+#[test]
+fn test_rage_fist_does_not_count_what_a_substitute_takes() {
+    for (substitute, count) in [(None, 1), (Some(1), 0), (Some(999), 0)] {
+        let mut state = battle(&[Choices::TACKLE], &[Choices::RAGEFIST]);
+        state.side_one.get_active().speed = 500;
+        if let Some(health) = substitute {
+            let volatiles = &mut state.side_two.volatile_statuses;
+            volatiles.insert(PokemonVolatileStatus::SUBSTITUTE);
+            state.side_two.substitute_health = health;
+        }
+        play(&mut state, M0, M0);
+        let durations = &state.side_two.volatile_status_durations;
+        assert_eq!(durations.times_attacked, count, "{substitute:?}");
+    }
+}
+
+#[test]
+fn test_rage_fist_counts_every_hit_of_a_move_that_gets_through_a_substitute() {
+    let mut state = battle(&[Choices::DOUBLEHIT], &[Choices::RAGEFIST]);
+    state.side_one.get_active().speed = 500;
+    let volatiles = &mut state.side_two.volatile_statuses;
+    volatiles.insert(PokemonVolatileStatus::SUBSTITUTE);
+    state.side_two.substitute_health = 1;
+    play(&mut state, M0, M0);
+    assert_eq!(state.side_two.volatile_status_durations.times_attacked, 2);
+}
