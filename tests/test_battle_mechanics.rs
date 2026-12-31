@@ -20002,6 +20002,8 @@ fn test_drought() {
 fn test_pre_gen9_snowwarning() {
     let mut state = State::default();
     state.side_one.pokemon[PokemonIndex::P1].ability = Abilities::SNOWWARNING;
+    // the hail hurts the faster one first
+    state.side_one.pokemon[PokemonIndex::P1].speed = 101;
 
     let vec_of_instructions = generate_instructions_with_state_assertion(
         &mut state,
