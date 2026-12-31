@@ -6,18 +6,28 @@ class VolatileStatusDurations:
     """
     Durations for volatile statuses on a SideSlot.
 
-    :param confusion: Confusion turns remaining
+    :param confusion: Moves the confusion has touched (it ends with the 2nd to the 5th made in it)
     :type confusion: int
-    :param encore: Encore turns remaining
+    :param encore: Ends of turns Encore has lasted (it ends with the third)
     :type encore: int
-    :param lockedmove: Locked move turns remaining
+    :param lockedmove: Turns the locking move (Outrage) has been made
     :type lockedmove: int
     :param slowstart: Slow Start turns remaining
     :type slowstart: int
-    :param taunt: Taunt turns remaining
+    :param taunt: Ends of turns Taunt has lasted (it ends with the third)
     :type taunt: int
     :param yawn: Yawn turns remaining
     :type yawn: int
+    :param disable: Ends of turns Disable has left
+    :type disable: int
+    :param times_attacked: Hits taken since switching in (Rage Fist)
+    :type times_attacked: int
+    :param partiallytrapped: Times a partial trap (Infestation, Magma Storm) has hurt its target
+    :type partiallytrapped: int
+    :param throatchop: Ends of turns since Throat Chop hit
+    :type throatchop: int
+    :param healblock: Ends of turns since Psychic Noise hit
+    :type healblock: int
     """
 
     confusion: int
@@ -26,6 +36,11 @@ class VolatileStatusDurations:
     slowstart: int
     taunt: int
     yawn: int
+    disable: int
+    times_attacked: int
+    partiallytrapped: int
+    throatchop: int
+    healblock: int
 
     def __init__(
         self,
@@ -35,6 +50,11 @@ class VolatileStatusDurations:
         slowstart: int = 0,
         taunt: int = 0,
         yawn: int = 0,
+        disable: int = 0,
+        times_attacked: int = 0,
+        partiallytrapped: int = 0,
+        throatchop: int = 0,
+        healblock: int = 0,
     ) -> None: ...
 
 class SideConditions:
@@ -203,6 +223,10 @@ class Pokemon:
     :type times_attacked: int
     :param stellar_boosted_types: For pokemon terastallized into the Stellar type, this keeps track the types that have been boosted by Stellar Boost.
     :type stellar_boosted_types: list[str]
+    :param eaten_berry: The last Berry this Pokemon ate, which Harvest and Cud Chew bring back
+    :type eaten_berry: str
+    :param gender: "m", "f" or "none"; Attract and Cute Charm go by it
+    :type gender: str
     """
 
     id: str
@@ -231,6 +255,8 @@ class Pokemon:
     moves: List[Move]
     times_attacked: int
     stellar_boosted_types: Optional[list[str]]
+    eaten_berry: str
+    gender: str
 
     def __init__(
         self,
@@ -260,6 +286,8 @@ class Pokemon:
         tera_type: str = "typeless",
         times_attacked: int = 0,
         stellar_boosted_types: Optional[list[str]] = None,
+        eaten_berry: str = "none",
+        gender: str = "none",
     ) -> None: ...
     @staticmethod
     def create_fainted() -> Pokemon: ...

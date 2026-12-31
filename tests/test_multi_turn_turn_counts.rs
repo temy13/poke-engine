@@ -68,8 +68,8 @@ fn confusion_touches_two_to_five_moves() {
         .side_two
         .volatile_statuses
         .insert(PokemonVolatileStatus::CONFUSION);
-    // the chance that the next move is still confused, after each move
-    for left in [75.0, 50.0, 25.0, 0.0] {
+    // the chance that it is still confused after each move: it ends as its holder comes to make one, never the first
+    for left in [100.0, 75.0, 50.0, 25.0, 0.0] {
         states = play(states, M0, M0);
         let confused = chance(&states, |s| {
             s.side_two

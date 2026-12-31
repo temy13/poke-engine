@@ -215,8 +215,8 @@ fn burn_modifier(choice: &Choice, attacker: &Pokemon) -> f32 {
 
 fn terrain_modifier(
     terrain: &Terrain,
-    attacker: &Pokemon,
-    defender: &Pokemon,
+    attacker_grounded: bool,
+    defender_grounded: bool,
     choice: &Choice,
 ) -> f32 {
     #[cfg(any(feature = "champions", feature = "gen9", feature = "gen8"))]
@@ -227,14 +227,14 @@ fn terrain_modifier(
 
     match terrain {
         Terrain::ELECTRICTERRAIN => {
-            if choice.move_type == PokemonType::ELECTRIC && attacker.is_grounded() {
+            if choice.move_type == PokemonType::ELECTRIC && attacker_grounded {
                 terrain_boost
             } else {
                 1.0
             }
         }
         Terrain::GRASSYTERRAIN => {
-            if choice.move_type == PokemonType::GRASS && attacker.is_grounded() {
+            if choice.move_type == PokemonType::GRASS && attacker_grounded {
                 terrain_boost
             } else if choice.move_id == Choices::EARTHQUAKE {
                 0.5
@@ -243,14 +243,14 @@ fn terrain_modifier(
             }
         }
         Terrain::MISTYTERRAIN => {
-            if choice.move_type == PokemonType::DRAGON && defender.is_grounded() {
+            if choice.move_type == PokemonType::DRAGON && defender_grounded {
                 0.5
             } else {
                 1.0
             }
         }
         Terrain::PSYCHICTERRAIN => {
-            if choice.move_type == PokemonType::PSYCHIC && attacker.is_grounded() {
+            if choice.move_type == PokemonType::PSYCHIC && attacker_grounded {
                 terrain_boost
             } else {
                 1.0
@@ -260,18 +260,23 @@ fn terrain_modifier(
     }
 }
 
+/// Charge doubles the power itself, and Flash Fire raises the attack: the damage formula adds to and
+/// rounds what comes of it, unlike what `volatile_status_modifier` multiplies
+fn power_from_volatile_statuses(choice: &Choice, attacking_side: &Side) -> f32 {
+    let atk = &attacking_side.volatile_statuses;
+    match choice.move_type {
+        PokemonType::ELECTRIC if atk.contains(&PokemonVolatileStatus::CHARGE) => 2.0,
+        PokemonType::FIRE if atk.contains(&PokemonVolatileStatus::FLASHFIRE) => 1.5,
+        _ => 1.0,
+    }
+}
+
 fn volatile_status_modifier(choice: &Choice, attacking_side: &Side, defending_side: &Side) -> f32 {
     let mut modifier = 1.0;
     let atk = &attacking_side.volatile_statuses;
-    if atk.contains(&PokemonVolatileStatus::FLASHFIRE) && choice.move_type == PokemonType::FIRE {
-        modifier *= 1.5;
-    }
     if atk.contains(&PokemonVolatileStatus::SLOWSTART) && choice.category == MoveCategory::Physical
     {
         modifier *= 0.5;
-    }
-    if atk.contains(&PokemonVolatileStatus::CHARGE) && choice.move_type == PokemonType::ELECTRIC {
-        modifier *= 2.0;
     }
     if (atk.contains(&PokemonVolatileStatus::PROTOSYNTHESISATK)
         || atk.contains(&PokemonVolatileStatus::QUARKDRIVEATK))
@@ -348,6 +353,10 @@ fn get_defending_types(
     if side
         .volatile_statuses
         .contains(&PokemonVolatileStatus::ROOST)
+        || (attacking_choice.move_type == PokemonType::GROUND
+            && side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::SMACKDOWN))
     {
         if defender_types.0 == PokemonType::FLYING {
             defender_types = (PokemonType::TYPELESS, defender_types.1);
@@ -574,7 +583,9 @@ fn common_pkmn_damage_calc(
     let mut common_damage = 2.0 * attacker.level as f32;
     common_damage = common_damage.floor() / 5.0;
     common_damage = common_damage.floor() + 2.0;
-    common_damage = common_damage.floor() * choice.base_power;
+    common_damage = common_damage.floor()
+        * choice.base_power
+        * power_from_volatile_statuses(choice, attacking_side);
 
     damage = common_damage * attacking_stat as f32 / defending_stat as f32;
     damage = damage.floor() / 50.0;
@@ -607,7 +618,18 @@ fn common_pkmn_damage_calc(
     damage_modifier *= stab_modifier(&choice.move_type, &attacker);
     damage_modifier *= burn_modifier(&choice, &attacker);
     damage_modifier *= volatile_status_modifier(&choice, attacking_side, defending_side);
-    damage_modifier *= terrain_modifier(terrain, attacker, defender, &choice);
+    let brought_down = |side: &Side| {
+        side.volatile_statuses
+            .contains(&PokemonVolatileStatus::SMACKDOWN)
+    };
+    if *terrain != Terrain::NONE {
+        damage_modifier *= terrain_modifier(
+            terrain,
+            attacker.is_grounded() || brought_down(attacking_side),
+            defender.is_grounded() || brought_down(defending_side),
+            &choice,
+        );
+    }
     // Parental Bond scales the damage after the base formula's +2, not the base power
     if choice.hits_twice {
         damage_modifier *= PARENTAL_BOND_MULTIPLIER / 2.0;
@@ -1498,7 +1520,7 @@ mod tests {
             vec![PokemonVolatileStatus::TARSHOT],
             PokemonType::FIRE,
             Choices::NONE,
-            97
+            96
         ),
         test_glaiverush_doubles_damage_against: (
             vec![],

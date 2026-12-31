@@ -284,8 +284,8 @@ impl Node {
         Some(branch_ref.sample(rng))
     }
 
-    fn rollout(&self, state: &State, root_eval: f32) -> f32 {
-        let battle_is_over = state.battle_is_over();
+    fn rollout(&self, state: &mut State, root_eval: f32) -> f32 {
+        let battle_is_over = state.outcome_after(&self.instructions.instruction_list);
         if battle_is_over == 0.0 {
             sigmoid(evaluate(state) - root_eval)
         } else if battle_is_over == -1.0 {

@@ -10,6 +10,7 @@ use poke_engine::engine::generate_instructions::{
 use poke_engine::engine::items::Items;
 use poke_engine::engine::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use poke_engine::instruction::Instruction::ToggleSideOneForceSwitch;
+use poke_engine::instruction::ChangeWeightInstruction;
 use poke_engine::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
     ChangeDamageDealtDamageInstruction, ChangeDamageDealtMoveCategoryInstruction,
@@ -1613,11 +1614,7 @@ fn test_move_that_goes_through_protect() {
                 side_ref: SideReference::SideOne,
                 volatile_status: PokemonVolatileStatus::PROTECT,
             }),
-            Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
-                side_ref: SideReference::SideOne,
-                side_condition: PokemonSideCondition::Protect,
-                amount: 1,
-            }),
+            // broken, it does not count towards the next one's chance
         ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -1845,6 +1842,11 @@ fn test_gen9_battlebond_boost() {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 1,
             }),
+            // it works once in a battle
+            Instruction::ChangeAbility(ChangeAbilityInstruction {
+                side_ref: SideReference::SideOne,
+                ability_change: Abilities::NOABILITY as i16 - Abilities::BATTLEBOND as i16,
+            }),
             Instruction::Boost(BoostInstruction {
                 side_ref: SideReference::SideOne,
                 stat: PokemonBoostableStat::Attack,
@@ -1885,6 +1887,11 @@ fn test_battlebond_gen9_does_not_overboost() {
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 1,
+            }),
+            // it works once in a battle
+            Instruction::ChangeAbility(ChangeAbilityInstruction {
+                side_ref: SideReference::SideOne,
+                ability_change: Abilities::NOABILITY as i16 - Abilities::BATTLEBOND as i16,
             }),
             Instruction::Boost(BoostInstruction {
                 side_ref: SideReference::SideOne,
@@ -2678,11 +2685,7 @@ fn test_bypassing_protect_does_not_inflict_burn_against_burning_bulwark() {
                 side_ref: SideReference::SideOne,
                 volatile_status: PokemonVolatileStatus::BURNINGBULWARK,
             }),
-            Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
-                side_ref: SideReference::SideOne,
-                side_condition: PokemonSideCondition::Protect,
-                amount: 1,
-            }),
+            // broken, it does not count towards the next one's chance
         ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -3065,14 +3068,20 @@ fn test_outrage_fatigue_causing_confusion() {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 94,
             }),
+            // the third turn made
             Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
                 side_ref: SideReference::SideOne,
                 volatile_status: PokemonVolatileStatus::LOCKEDMOVE,
-                amount: -2,
+                amount: 1,
             }),
             Instruction::RemoveVolatileStatus(RemoveVolatileStatusInstruction {
                 side_ref: SideReference::SideOne,
                 volatile_status: PokemonVolatileStatus::LOCKEDMOVE,
+            }),
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::LOCKEDMOVE,
+                amount: -3,
             }),
             Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
                 side_ref: SideReference::SideOne,
@@ -3814,6 +3823,10 @@ fn test_palafin_formechange_on_switchout() {
             Instruction::ChangeSpeed(ChangeStatInstruction {
                 side_ref: SideReference::SideOne,
                 amount: 157,
+            }),
+            Instruction::ChangeWeight(ChangeWeightInstruction {
+                side_ref: SideReference::SideOne,
+                change_hg: 964, // from State::default()'s 1 kg to 97.4 kg
             }),
             Instruction::Switch(SwitchInstruction {
                 side_ref: SideReference::SideOne,
@@ -6039,9 +6052,15 @@ fn test_roost_does_not_apply_volatile_if_hp_is_full() {
 #[test]
 fn test_locked_moves_unlock_on_switchout() {
     let mut state = State::default();
-    state.side_one.get_active().moves[&PokemonMoveIndex::M1].disabled = true;
-    state.side_one.get_active().moves[&PokemonMoveIndex::M2].disabled = true;
-    state.side_one.get_active().moves[&PokemonMoveIndex::M3].disabled = true;
+    for move_index in [
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ] {
+        let active = state.side_one.get_active();
+        active.replace_move(move_index, Choices::TACKLE);
+        active.moves[&move_index].disabled = true;
+    }
 
     state
         .side_two
@@ -7622,6 +7641,17 @@ fn test_partingshot_into_substitute_causes_switchout() {
                 side_ref: SideReference::SideTwo,
                 volatile_status: PokemonVolatileStatus::SUBSTITUTE,
             }),
+            // a sound move goes past the Substitute
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideTwo,
+                stat: PokemonBoostableStat::Attack,
+                amount: -1,
+            }),
+            Instruction::Boost(BoostInstruction {
+                side_ref: SideReference::SideTwo,
+                stat: PokemonBoostableStat::SpecialAttack,
+                amount: -1,
+            }),
             ToggleSideOneForceSwitch,
             Instruction::SetSideTwoMoveSecondSwitchOutMove(SetSecondMoveSwitchOutMoveInstruction {
                 new_choice: Choices::NONE,
@@ -7975,12 +8005,13 @@ fn test_end_of_turn_triggered_when_switchout_flag_is_removed() {
                 side_ref: SideReference::SideOne,
                 damage_amount: 48,
             }),
+            // the faster side first
             Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideOne,
+                side_ref: SideReference::SideTwo,
                 damage_amount: 6,
             }),
             Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideTwo,
+                side_ref: SideReference::SideOne,
                 damage_amount: 6,
             }),
         ],
@@ -8013,12 +8044,13 @@ fn test_end_of_turn_triggered_when_switchout_flag_is_removed_and_other_side_did_
                 previous_index: PokemonIndex::P0,
                 next_index: PokemonIndex::P1,
             }),
+            // the faster side first
             Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideOne,
+                side_ref: SideReference::SideTwo,
                 damage_amount: 6,
             }),
             Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideTwo,
+                side_ref: SideReference::SideOne,
                 damage_amount: 6,
             }),
         ],
@@ -9330,7 +9362,7 @@ fn test_pressure_caused_double_pp_decrement() {
             Instruction::DecrementPP(DecrementPPInstruction {
                 side_ref: SideReference::SideOne,
                 move_index: PokemonMoveIndex::M0,
-                amount: 2,
+                amount: 1, // the second PP is not there to take
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
@@ -12442,12 +12474,23 @@ fn test_slow_taunt_gets_applied_and_duration_does_not_increment() {
 
     let expected_instructions = vec![StateInstructions {
         percentage: 100.0,
-        instruction_list: vec![Instruction::ApplyVolatileStatus(
-            ApplyVolatileStatusInstruction {
+        instruction_list: vec![
+            Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
                 side_ref: SideReference::SideTwo,
                 volatile_status: PokemonVolatileStatus::TAUNT,
-            },
-        )],
+            }),
+            // its target has already moved: this turn's end does not count
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref: SideReference::SideTwo,
+                volatile_status: PokemonVolatileStatus::TAUNT,
+                amount: -1,
+            }),
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref: SideReference::SideTwo,
+                volatile_status: PokemonVolatileStatus::TAUNT,
+                amount: 1,
+            }),
+        ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
 }
@@ -14274,7 +14317,7 @@ fn test_switching_into_neutralizinggas_pokemon_when_other_side_has_toxic_count_a
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 56,
+                damage_amount: 54,
             }),
             Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
                 side_ref: SideReference::SideTwo,
@@ -14476,6 +14519,16 @@ fn test_trick_away_a_choice_item_frees_the_user() {
     let mut state = State::default();
     state.side_one.get_active().item = Items::CHOICESCARF;
     state.side_two.get_active().item = Items::EXPERTBELT;
+    for index in [
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ] {
+        state
+            .side_one
+            .get_active()
+            .replace_move(index, Choices::TACKLE);
+    }
 
     let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
         &mut state,
@@ -14517,29 +14570,48 @@ fn test_trick_away_a_choice_item_frees_the_user() {
 }
 
 #[test]
-fn test_trick_one_choice_item_for_another_keeps_the_lock() {
-    let mut state = State::default();
-    state.side_one.get_active().item = Items::CHOICESCARF;
-    state.side_two.get_active().item = Items::CHOICESPECS;
+fn test_trick_one_choice_item_for_another_ends_the_lock() {
+    // Showdown drops the lock whenever a Choice item changes hands, for the other one or the same
+    for (mine, theirs) in [
+        (Items::CHOICESCARF, Items::CHOICESPECS),
+        (Items::CHOICESCARF, Items::CHOICESCARF),
+    ] {
+        let mut state = State::default();
+        state.side_one.get_active().item = mine;
+        state.side_two.get_active().item = theirs;
+        for side in [&mut state.side_one, &mut state.side_two] {
+            side.get_active()
+                .replace_move(PokemonMoveIndex::M1, Choices::TACKLE);
+        }
+        // it was locked into its first move
+        state.side_two.get_active().moves[&PokemonMoveIndex::M1].disabled = true;
+        state.side_one.get_active().speed = 200;
 
-    let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
-        &mut state,
-        Choices::TRICK,
-        Choices::SPLASH,
-    );
+        let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
+            &mut state,
+            Choices::TRICK,
+            Choices::SPLASH,
+        );
 
-    let list = &vec_of_instructions[0].instruction_list;
-    assert!(
-        !list.iter().any(|i| matches!(i, Instruction::EnableMove(_))),
-        "{:?}",
-        list
-    );
+        let list = &vec_of_instructions[0].instruction_list;
+        for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+            let freed = Instruction::EnableMove(EnableMoveInstruction {
+                side_ref,
+                move_index: PokemonMoveIndex::M1,
+            });
+            assert!(list.contains(&freed), "{:?}", list);
+        }
+    }
 }
 
 #[test]
 fn test_knockoff_on_a_choice_locked_pokemon_frees_it() {
     let mut state = State::default();
     state.side_two.get_active().item = Items::CHOICEBAND;
+    state
+        .side_two
+        .get_active()
+        .replace_move(PokemonMoveIndex::M1, Choices::TACKLE);
     state.side_two.get_active().moves[&PokemonMoveIndex::M1].disabled = true;
 
     let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
@@ -22185,6 +22257,11 @@ fn test_healblock_prevents_drainpunch() {
                 side_ref: SideReference::SideOne,
                 volatile_status: PokemonVolatileStatus::HEALBLOCK,
             }),
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::HEALBLOCK,
+                amount: 1,
+            }),
         ],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -22210,6 +22287,11 @@ fn test_healblock_prevents_synthesis() {
             Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
                 side_ref: SideReference::SideOne,
                 volatile_status: PokemonVolatileStatus::HEALBLOCK,
+            }),
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::HEALBLOCK,
+                amount: 1,
             }),
         ],
     }];
@@ -22240,6 +22322,11 @@ fn test_healblock_does_not_prevent_tackle() {
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 48,
+            }),
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::HEALBLOCK,
+                amount: 1,
             }),
         ],
     }];
@@ -22380,12 +22467,12 @@ fn test_mindblown() {
         percentage: 100.0,
         instruction_list: vec![
             Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideOne,
-                damage_amount: 50,
-            }),
-            Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 100,
+            }),
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                damage_amount: 50,
             }),
         ],
     }];
@@ -22407,12 +22494,12 @@ fn test_mindblown_does_not_overkill() {
         percentage: 100.0,
         instruction_list: vec![
             Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideOne,
-                damage_amount: 1,
-            }),
-            Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 100,
+            }),
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideOne,
+                damage_amount: 1,
             }),
         ],
     }];
@@ -24384,7 +24471,7 @@ fn test_charge_is_used_up_by_an_electric_move() {
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 96,
+                damage_amount: 94,
             }),
         ],
     }];
@@ -25266,7 +25353,8 @@ fn test_steel_beam_into_disguise_costs_nothing() {
         Choices::STEELBEAM,
         Choices::SPLASH,
     );
-    for branch in vec_of_instructions.iter() {
+    // the 5% that miss do cost; the hits, which bust the Disguise, do not
+    for branch in vec_of_instructions.iter().filter(|b| b.percentage > 6.0) {
         assert!(!branch.instruction_list.iter().any(|i| matches!(
             i,
             Instruction::Damage(DamageInstruction {
@@ -26090,7 +26178,19 @@ fn test_heal_block_stops_leftovers() {
         .side_one
         .volatile_statuses
         .insert(PokemonVolatileStatus::HEALBLOCK);
-    assert_single_outcome(&mut state, Choices::SPLASH, Choices::SPLASH, vec![]);
+    assert_single_outcome(
+        &mut state,
+        Choices::SPLASH,
+        Choices::SPLASH,
+        vec![
+            // no healing: only the block's own count
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::HEALBLOCK,
+                amount: 1,
+            }),
+        ],
+    );
 }
 
 #[test]
@@ -26636,7 +26736,7 @@ fn test_sitrus_berry_is_eaten_after_poison_takes_its_holder_to_half_hp() {
 }
 
 #[test]
-fn test_eject_button_against_u_turn_keeps_the_attacker_in() {
+fn test_eject_button_against_u_turn_switches_both_in_champions_and_the_holder_alone_before() {
     let mut state = State::default();
     state.side_one.get_active().speed = 150;
     state.side_two.get_active().item = Items::EJECTBUTTON;
@@ -26647,7 +26747,11 @@ fn test_eject_button_against_u_turn_keeps_the_attacker_in() {
     );
     let list = &vec_of_instructions[0].instruction_list;
     assert!(list.contains(&Instruction::ToggleSideTwoForceSwitch));
-    assert!(!list.contains(&Instruction::ToggleSideOneForceSwitch));
+    // in Champions both switch
+    assert_eq!(
+        cfg!(feature = "champions"),
+        list.contains(&Instruction::ToggleSideOneForceSwitch)
+    );
 }
 
 #[test]
@@ -27320,7 +27424,7 @@ fn test_disable_gives_its_move_back_when_it_ends() {
 
 #[test]
 #[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
-fn test_a_choice_locked_pokemon_whose_move_is_disabled_can_only_switch() {
+fn test_a_choice_locked_pokemon_whose_move_is_disabled_can_only_switch_or_struggle() {
     let mut state = State::default();
     state
         .side_one
@@ -27336,8 +27440,9 @@ fn test_a_choice_locked_pokemon_whose_move_is_disabled_can_only_switch() {
         state.side_one.get_active().moves[&move_index].disabled = true;
     }
     let (side_one_options, _) = state.get_all_options();
-    assert!(!side_one_options.is_empty());
-    assert!(side_one_options
+    assert_eq!(side_one_options.len(), 6);
+    assert_eq!(side_one_options[0], MoveChoice::Struggle);
+    assert!(side_one_options[1..]
         .iter()
         .all(|o| matches!(o, MoveChoice::Switch(_))));
 }
@@ -27440,7 +27545,7 @@ fn state_with_imposter_ditto_in_reserve() -> State {
     (ditto.attack, ditto.defense, ditto.special_attack) = (attack, defense, special_attack);
     (ditto.special_defense, ditto.speed) = (special_defense, speed);
     ditto.replace_move(PokemonMoveIndex::M0, Choices::TRANSFORM);
-    ditto.moves[&PokemonMoveIndex::M0].pp = 10;
+    ditto.moves[&PokemonMoveIndex::M0].pp = if cfg!(feature = "champions") { 12 } else { 10 };
     for move_index in [
         PokemonMoveIndex::M1,
         PokemonMoveIndex::M2,
@@ -27448,6 +27553,7 @@ fn state_with_imposter_ditto_in_reserve() -> State {
     ] {
         ditto.replace_move(move_index, Choices::NONE);
         ditto.moves[&move_index].pp = 0;
+        ditto.moves[&move_index].disabled = true; // as an empty slot is written
     }
 
     let target = state.side_two.get_active();
@@ -27946,20 +28052,21 @@ fn test_throat_chop_takes_sound_moves_out_of_the_options_and_ends_after_the_next
     assert!(!side_two_options.contains(&MoveChoice::Move(PokemonMoveIndex::M0)));
     assert!(side_two_options.contains(&MoveChoice::Move(PokemonMoveIndex::M1)));
 
+    // the end of the turn it hit in has passed
+    state.side_two.volatile_status_durations.throatchop = 1;
     let vec_of_instructions = set_moves_on_pkmn_and_call_generate_instructions(
         &mut state,
         Choices::SPLASH,
         Choices::SPLASH,
     );
-    assert_eq!(
-        Some(&Instruction::RemoveVolatileStatus(
+    assert!(vec_of_instructions[0]
+        .instruction_list
+        .contains(&Instruction::RemoveVolatileStatus(
             RemoveVolatileStatusInstruction {
                 side_ref: SideReference::SideTwo,
                 volatile_status: PokemonVolatileStatus::THROATCHOP,
             }
-        )),
-        vec_of_instructions[0].instruction_list.last()
-    );
+        )));
 }
 
 #[test]

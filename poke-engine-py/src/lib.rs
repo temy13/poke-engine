@@ -16,7 +16,7 @@ use poke_engine::mcts_threaded::perform_mcts_shared_tree;
 use poke_engine::pokemon::PokemonName;
 use poke_engine::search::iterative_deepen_expectiminimax;
 use poke_engine::state::{
-    LastUsedMove, Move, Pokemon, PokemonIndex, PokemonMoves, PokemonNature, PokemonStatus,
+    Gender, LastUsedMove, Move, Pokemon, PokemonIndex, PokemonMoves, PokemonNature, PokemonStatus,
     PokemonType, Side, SideConditions, SidePokemon, State, StateTerrain, StateTrickRoom,
     StateWeather, VolatileStatusBitset, VolatileStatusDurations,
 };
@@ -82,6 +82,7 @@ impl Into<State> for PyState {
             team_preview: self.team_preview,
             use_last_used_move: false,
             use_damage_dealt: false,
+            use_exact_pp: false,
         };
         state.set_conditional_mechanics();
         state
@@ -278,7 +279,7 @@ impl PySide {
         active_index="0".to_string(),
         baton_passing=false,
         shed_tailing=false,
-        volatile_status_durations=PyVolatileStatusDurations::new(0, 0, 0, 0, 0, 0, 0, 0),
+        volatile_status_durations=PyVolatileStatusDurations::new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
         wish=(0, 0),
         future_sight=(0, "0".to_string()),
         force_switch=false,
@@ -374,6 +375,9 @@ pub struct PyVolatileStatusDurations {
     pub yawn: i8,
     pub disable: i8,
     pub times_attacked: i8,
+    pub partiallytrapped: i8,
+    pub throatchop: i8,
+    pub healblock: i8,
 }
 
 impl From<VolatileStatusDurations> for PyVolatileStatusDurations {
@@ -387,6 +391,9 @@ impl From<VolatileStatusDurations> for PyVolatileStatusDurations {
             yawn: other.yawn,
             disable: other.disable,
             times_attacked: other.times_attacked,
+            partiallytrapped: other.partiallytrapped,
+            throatchop: other.throatchop,
+            healblock: other.healblock,
         }
     }
 }
@@ -402,6 +409,9 @@ impl Into<VolatileStatusDurations> for PyVolatileStatusDurations {
             yawn: self.yawn,
             disable: self.disable,
             times_attacked: self.times_attacked,
+            partiallytrapped: self.partiallytrapped,
+            throatchop: self.throatchop,
+            healblock: self.healblock,
         }
     }
 }
@@ -418,6 +428,9 @@ impl PyVolatileStatusDurations {
         yawn=0,
         disable=0,
         times_attacked=0,
+        partiallytrapped=0,
+        throatchop=0,
+        healblock=0,
     ))]
     fn new(
         confusion: i8,
@@ -428,6 +441,9 @@ impl PyVolatileStatusDurations {
         yawn: i8,
         disable: i8,
         times_attacked: i8,
+        partiallytrapped: i8,
+        throatchop: i8,
+        healblock: i8,
     ) -> PyVolatileStatusDurations {
         PyVolatileStatusDurations {
             confusion,
@@ -438,6 +454,9 @@ impl PyVolatileStatusDurations {
             yawn,
             disable,
             times_attacked,
+            partiallytrapped,
+            throatchop,
+            healblock,
         }
     }
 }
@@ -519,6 +538,7 @@ impl Into<SideConditions> for PySideConditions {
             toxic_count: self.toxic_count,
             toxic_spikes: self.toxic_spikes,
             wide_guard: self.wide_guard,
+            hazard_order: 0,
         }
     }
 }
@@ -619,6 +639,7 @@ pub struct PyPokemon {
     pub terastallized: bool,
     pub tera_type: String,
     pub eaten_berry: String,
+    pub gender: String,
     pub moves: Vec<PyMove>,
 }
 
@@ -659,6 +680,7 @@ impl From<Pokemon> for PyPokemon {
             terastallized: other.terastallized,
             tera_type: other.tera_type.to_string(),
             eaten_berry: other.eaten_berry.to_string(),
+            gender: other.gender.to_string(),
             moves: other
                 .moves
                 .into_iter()
@@ -707,6 +729,7 @@ impl Into<Pokemon> for PyPokemon {
             terastallized: self.terastallized,
             tera_type: PokemonType::from_str(&self.tera_type).unwrap(),
             eaten_berry: Items::from_str(&self.eaten_berry).unwrap(),
+            gender: Gender::from_str(&self.gender).unwrap(),
             moves: PokemonMoves {
                 m0: moves_vec[0].clone().into(),
                 m1: moves_vec[1].clone().into(),
@@ -746,6 +769,7 @@ impl PyPokemon {
         terastallized=false,
         tera_type="typeless".to_string(),
         eaten_berry="none".to_string(),
+        gender="none".to_string(),
     ))]
     fn new(
         id: String,
@@ -773,6 +797,7 @@ impl PyPokemon {
         terastallized: bool,
         tera_type: String,
         eaten_berry: String,
+        gender: String,
     ) -> Self {
         if base_ability == "" {
             base_ability = ability.clone();
@@ -802,6 +827,7 @@ impl PyPokemon {
             terastallized,
             tera_type,
             eaten_berry,
+            gender,
             moves,
         }
     }

@@ -16600,7 +16600,12 @@ pub static MOVES: LazyLock<HashMap<Choices, Choice>> = LazyLock::new(|| {
             move_id: Choices::STRUGGLE,
             base_power: 50.0,
             category: MoveCategory::Physical,
-            move_type: PokemonType::NORMAL,
+            // typeless from generation 2 on
+            move_type: if cfg!(feature = "gen1") {
+                PokemonType::NORMAL
+            } else {
+                PokemonType::TYPELESS
+            },
             flags: Flags {
                 contact: true,
                 protect: true,
@@ -21052,6 +21057,11 @@ impl Choice {
         self.volatile_status = None;
         self.side_condition = None;
         self.secondaries = None;
+    }
+    /// The move does nothing at all, its special effect (Trick, Pain Split, Skill Swap...) included
+    pub fn fail(&mut self) {
+        self.remove_all_effects();
+        self.protected_against = true;
     }
     pub fn remove_all_effects(&mut self) {
         self.category = MoveCategory::Status;
