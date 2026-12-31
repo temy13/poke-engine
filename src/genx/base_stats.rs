@@ -19,6 +19,9 @@ impl PokemonName {
         let name = format!("{:?}", self);
         let base = match self {
             PokemonName::FLOETTEMEGA => PokemonName::FLOETTEETERNAL,
+            PokemonName::TATSUGIRICURLYMEGA => PokemonName::TATSUGIRI,
+            PokemonName::MEOWSTICMMEGA => PokemonName::MEOWSTIC,
+            PokemonName::ZYGARDEMEGA => PokemonName::ZYGARDECOMPLETE,
             _ => PokemonName::from_str(&name[..name.rfind("MEGA")?]).ok()?,
         };
         base.mega_evolve_target(item).map(|mega| mega.types)

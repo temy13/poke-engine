@@ -397,7 +397,7 @@ fn deals_fixed_damage(move_id: Choices) -> bool {
 }
 
 fn damage_reduction_berry(choice: &mut Choice, pkmn_type: &PokemonType) {
-    // whether the hit is super effective is seen once the move is final: meets_resist_berry
+    // whether the hit is super effective is seen once the move is final: last_power_changes
     if resist_berry_can_answer(choice) && &choice.move_type == pkmn_type {
         choice.uses_target_berry = true;
     }

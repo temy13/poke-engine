@@ -30,6 +30,7 @@ use crate::state::{
     PokemonStatus, PokemonType, Side, SideReference, State,
 };
 use std::cmp;
+use std::cmp::Ordering;
 
 fn is_choice_item(item: Items) -> bool {
     matches!(
@@ -63,6 +64,21 @@ const CHOICE_THAWS_USER: [Choices; 10] = [
     Choices::SCORCHINGSANDS,
     Choices::MATCHAGOTCHA,
 ];
+
+/// Which of its two kinds would do more: Greater is Physical, Less is Special, and a tie is a toss-up
+pub fn shell_side_arm(attacking_side: &Side, defending_side: &Side) -> Ordering {
+    let level = attacking_side.get_active_immutable().level as i32;
+    let base = (2 * level / 5 + 2) * 90;
+    let score = |attack: PokemonBoostableStat, defense: PokemonBoostableStat| {
+        base * attacking_side.calculate_boosted_stat(attack) as i32
+            / defending_side.calculate_boosted_stat(defense).max(1) as i32
+            / 50
+    };
+    score(PokemonBoostableStat::Attack, PokemonBoostableStat::Defense).cmp(&score(
+        PokemonBoostableStat::SpecialAttack,
+        PokemonBoostableStat::SpecialDefense,
+    ))
+}
 
 /// Its user thaws as it makes the move: Burn Up only while it has a Fire type to burn
 pub fn thaws_user(choice: &Choice, side: &Side) -> bool {
@@ -594,19 +610,10 @@ pub fn modify_choice(
         }
         // Showdown's formula on boosted stats without items or abilities; a tie is a coin flip
         // there and Special here
+        // a tie: `generate_instructions_from_move` has made a branch of each kind and settled it there
         Choices::SHELLSIDEARM => {
-            let level = attacking_side.get_active_immutable().level as i32;
-            let base = (2 * level / 5 + 2) * 90;
-            let score = |attack: PokemonBoostableStat, defense: PokemonBoostableStat| {
-                base * attacking_side.calculate_boosted_stat(attack) as i32
-                    / defending_side.calculate_boosted_stat(defense).max(1) as i32
-                    / 50
-            };
-            if score(PokemonBoostableStat::Attack, PokemonBoostableStat::Defense)
-                > score(
-                    PokemonBoostableStat::SpecialAttack,
-                    PokemonBoostableStat::SpecialDefense,
-                )
+            if attacker_choice.category == MoveCategory::Physical
+                || shell_side_arm(attacking_side, defending_side) == Ordering::Greater
             {
                 attacker_choice.category = MoveCategory::Physical;
                 attacker_choice.flags.contact = true;

@@ -8,7 +8,8 @@ use super::abilities::{
 use super::choice_effects::{
     charge_choice_to_volatile, choice_after_damage_hit, choice_before_move, choice_hazard_clear,
     choice_hp_cost_on_use, choice_special_effect, counter_damage, half_hp_cost, ignores_substitute,
-    modify_choice, release_choice_lock, struggle_recoil, substitute_stops, thaws_user,
+    modify_choice, release_choice_lock, shell_side_arm, struggle_recoil, substitute_stops,
+    thaws_user,
 };
 use super::damage_calc::effectiveness_of_hit;
 use super::transform::revert_transform;
@@ -3809,6 +3810,38 @@ pub fn generate_instructions_from_move(
     final_instructions: &mut Vec<StateInstructions>,
     branch_on_damage: bool,
 ) {
+    if choice.move_id == Choices::SHELLSIDEARM && choice.category == MoveCategory::Special {
+        state.apply_instructions(&incoming_instructions.instruction_list);
+        let (side, other_side) = state.get_both_sides_immutable(&attacking_side);
+        let tied = shell_side_arm(side, other_side) == cmp::Ordering::Equal;
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        if tied {
+            let mut special = incoming_instructions;
+            special.update_percentage(0.5);
+            let mut physical_arm = choice.clone();
+            physical_arm.category = MoveCategory::Physical;
+            generate_instructions_from_move(
+                state,
+                &mut physical_arm,
+                defender_choice,
+                attacking_side,
+                special.clone(),
+                final_instructions,
+                branch_on_damage,
+            );
+            make_move(
+                state,
+                choice,
+                defender_choice,
+                attacking_side,
+                special,
+                final_instructions,
+                branch_on_damage,
+            );
+            return;
+        }
+    }
+
     // Temper Flare and Stomping Tantrum are twice as strong after a move of their user's that failed
     let active = state
         .get_side_immutable(&attacking_side)

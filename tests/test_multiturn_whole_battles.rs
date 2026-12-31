@@ -5,7 +5,8 @@
 use poke_engine::choices::Choices;
 use poke_engine::engine::abilities::Abilities;
 use poke_engine::engine::generate_instructions::{
-    generate_instructions_for_bss_team_preview, generate_instructions_from_move_pair,
+    expected_damage, generate_instructions_for_bss_team_preview,
+    generate_instructions_from_move_pair,
 };
 use poke_engine::engine::items::Items;
 use poke_engine::engine::state::{MoveChoice, PokemonVolatileStatus, Terrain, Weather};
@@ -13,7 +14,7 @@ use poke_engine::instruction::Instruction;
 use poke_engine::pokemon::PokemonName;
 use poke_engine::state::{
     Gender, LastUsedMove, Pokemon, PokemonIndex, PokemonMoveIndex, PokemonStatus, PokemonType,
-    Side, State,
+    Side, SideReference, State,
 };
 
 const M0: MoveChoice = MoveChoice::Move(PokemonMoveIndex::M0);
@@ -2443,4 +2444,87 @@ fn test_double_shock_without_an_electric_type_charges_nobody() {
     state.side_two.get_active().ability = Abilities::LIGHTNINGROD;
     play(&mut state, M0, M0);
     assert_eq!(state.side_two.special_attack_boost, 0);
+}
+
+#[test]
+fn test_expected_damage_sees_what_the_hit_sees() {
+    let check = |used: Choices, mine: Items, theirs: Items, types, roosting: bool| {
+        let mut state = battle(&[used], &[Choices::SPLASH]);
+        state.side_one.get_active().item = mine;
+        let foe = state.side_two.get_active();
+        foe.item = theirs;
+        foe.types = types;
+        foe.weight_kg = 250.0;
+        if roosting {
+            let volatiles = &mut state.side_two.volatile_statuses;
+            volatiles.insert(PokemonVolatileStatus::ROOST);
+        }
+        let choice = &state.side_one.get_active_immutable().moves[&PokemonMoveIndex::M0].choice;
+        let expected = expected_damage(&state, &SideReference::SideOne, choice, true);
+        let dealt: Vec<_> = outcomes(&mut state, M0, M0)
+            .iter()
+            .map(|(_, after)| 1000 - hp(&after.side_two))
+            .collect();
+        assert!(expected > 0.0);
+        assert!(
+            dealt.iter().any(|d| (*d as f32 - expected).abs() < 1.5),
+            "{:?}: {} is none of {:?}",
+            used,
+            expected,
+            dealt
+        );
+    };
+    let none = Items::NONE;
+    let water = (PokemonType::WATER, PokemonType::TYPELESS);
+    let skarmory = (PokemonType::STEEL, PokemonType::FLYING);
+    let steel = (PokemonType::STEEL, PokemonType::TYPELESS);
+    check(Choices::TACKLE, Items::NORMALGEM, none, water, false);
+    check(Choices::LOWKICK, none, Items::CHOPLEBERRY, steel, false);
+    check(Choices::EARTHPOWER, Items::EXPERTBELT, none, skarmory, true);
+    check(Choices::EARTHPOWER, none, Items::SHUCABERRY, skarmory, true);
+}
+
+#[test]
+fn test_mummy_answers_before_a_knock_out_raises_a_stat() {
+    for (holder, rises) in [(Abilities::MUMMY, 0), (Abilities::PRESSURE, 1)] {
+        let mut state = battle(&[Choices::TACKLE], &[Choices::SPLASH]);
+        state.side_one.get_active().ability = Abilities::MOXIE;
+        state.side_two.get_active().ability = holder;
+        state.side_two.get_active().hp = 1;
+        play(&mut state, M0, M0);
+        assert_eq!(state.side_one.attack_boost, rises);
+    }
+}
+
+#[test]
+fn test_shell_side_arm_is_a_toss_up_at_equal_strength() {
+    let mut state = battle(&[Choices::SHELLSIDEARM], &[Choices::SPLASH]);
+    let user = state.side_one.get_active();
+    user.special_attack = user.attack;
+    let foe = state.side_two.get_active();
+    foe.special_defense = foe.defense;
+    state.side_two.side_conditions.light_screen = 5;
+    let screened: f32 = {
+        let after = outcomes(&mut state, M0, M0);
+        let most = after.iter().map(|(_, a)| hp(&a.side_two)).max().unwrap();
+        after
+            .iter()
+            .filter(|(_, a)| hp(&a.side_two) == most)
+            .map(|(chance, _)| chance)
+            .sum()
+    };
+    assert!((40.0..50.1).contains(&screened), "{}", screened);
+}
+
+#[test]
+fn test_every_mega_has_its_own_types_again_after_soak() {
+    // the ones whose mega is not named after the forme that evolves
+    for (id, item) in [
+        (PokemonName::FLOETTEMEGA, Items::FLOETTITE),
+        (PokemonName::MEOWSTICMMEGA, Items::MEOWSTICITE),
+        (PokemonName::TATSUGIRICURLYMEGA, Items::TATSUGIRINITE),
+        (PokemonName::ZYGARDEMEGA, Items::ZYGARDITE),
+    ] {
+        assert!(id.types_of_mega(item).is_some(), "{:?}", id);
+    }
 }

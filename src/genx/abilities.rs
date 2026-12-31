@@ -915,6 +915,13 @@ pub fn ability_after_damage_hit(
     {
         return;
     }
+    // the touch costs it its ability before a knock-out can raise anything
+    let lost_on_touch = choice.flags.contact
+        && !CANNOT_LOSE.contains(&active_pkmn.ability)
+        && matches!(
+            defending_side.get_active_immutable().ability,
+            Abilities::MUMMY | Abilities::LINGERINGAROMA | Abilities::WANDERINGSPIRIT
+        );
     match active_pkmn.ability {
         // once in a battle, and not for the last knock-out
         Abilities::BATTLEBOND => {
@@ -994,7 +1001,10 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::MOXIE | Abilities::CHILLINGNEIGH | Abilities::ASONEGLASTRIER => {
-            if damage_dealt > 0 && defending_side.get_active_immutable().hp == 0 {
+            if damage_dealt > 0
+                && !lost_on_touch
+                && defending_side.get_active_immutable().hp == 0
+            {
                 apply_boost_instruction(
                     attacking_side,
                     &PokemonBoostableStat::Attack,
@@ -1006,7 +1016,10 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::GRIMNEIGH | Abilities::ASONESPECTRIER => {
-            if damage_dealt > 0 && defending_side.get_active_immutable().hp == 0 {
+            if damage_dealt > 0
+                && !lost_on_touch
+                && defending_side.get_active_immutable().hp == 0
+            {
                 apply_boost_instruction(
                     attacking_side,
                     &PokemonBoostableStat::SpecialAttack,
@@ -1018,7 +1031,10 @@ pub fn ability_after_damage_hit(
             }
         }
         Abilities::BEASTBOOST | Abilities::EELEVATE => {
-            if damage_dealt > 0 && defending_side.get_active_immutable().hp == 0 {
+            if damage_dealt > 0
+                && !lost_on_touch
+                && defending_side.get_active_immutable().hp == 0
+            {
                 // Eelevate goes by the stats without their stages
                 let highest_stat = &if active_pkmn.ability == Abilities::EELEVATE {
                     attacking_side.get_active_immutable().highest_stat()
