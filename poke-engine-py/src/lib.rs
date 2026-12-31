@@ -488,6 +488,7 @@ pub struct PySideConditions {
     pub toxic_count: i8,
     pub toxic_spikes: i8,
     pub wide_guard: i8,
+    pub hazard_order: i8,
 }
 
 impl From<SideConditions> for PySideConditions {
@@ -512,6 +513,7 @@ impl From<SideConditions> for PySideConditions {
             toxic_count: other.toxic_count,
             toxic_spikes: other.toxic_spikes,
             wide_guard: other.wide_guard,
+            hazard_order: other.hazard_order,
         }
     }
 }
@@ -538,7 +540,7 @@ impl Into<SideConditions> for PySideConditions {
             toxic_count: self.toxic_count,
             toxic_spikes: self.toxic_spikes,
             wide_guard: self.wide_guard,
-            hazard_order: 0,
+            hazard_order: self.hazard_order,
         }
     }
 }
@@ -566,6 +568,7 @@ impl PySideConditions {
         quick_guard=0,
         toxic_count=0,
         wide_guard=0,
+        hazard_order=0,
     ))]
     fn new(
         spikes: i8,
@@ -587,6 +590,7 @@ impl PySideConditions {
         quick_guard: i8,
         toxic_count: i8,
         wide_guard: i8,
+        hazard_order: i8,
     ) -> Self {
         PySideConditions {
             spikes,
@@ -608,6 +612,7 @@ impl PySideConditions {
             quick_guard,
             toxic_count,
             wide_guard,
+            hazard_order,
         }
     }
 }
