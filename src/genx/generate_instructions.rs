@@ -4068,7 +4068,29 @@ pub fn generate_instructions_from_move(
         &mut made,
         branch_on_damage,
     );
+    // what a Substitute stops has not failed either, unless it missed; an accuracy of 0 is an immunity
+    state.apply_instructions(&before);
+    let (side, other_side) = state.get_both_sides_immutable(&attacking_side);
+    let turned_away =
+        !deals_damage && turned_away_by_ability(choice, side.get_active_immutable(), other_side);
+    let stopped = if !deals_damage
+        && !turned_away
+        && !choice.protected_against
+        && !move_has_no_effect(state, choice, &attacking_side)
+        && !(choice.move_id == Choices::LEECHSEED
+            && other_side
+                .get_active_immutable()
+                .has_type(&PokemonType::GRASS))
+        && targets_the_opposing_pokemon(choice)
+        && substitute_stops(choice, side.get_active_immutable(), other_side)
+    {
+        chance_to_hit(state, choice, &attacking_side)
+    } else {
+        0.0
+    };
+    state.reverse_instructions(&before);
     if !does_not_move {
+        let mut reached = Vec::new();
         for branch in made.iter_mut() {
             let done = &branch.instruction_list[before.len()..];
             let spent_pp = done
@@ -4089,10 +4111,28 @@ pub fn generate_instructions_from_move(
                 {
                     false
                 }
-                _ => spent_pp && !deals_damage,
+                _ => spent_pp && !deals_damage && !turned_away,
             });
             // a Protect that stopped it is no failure
-            let failed = !did_something && !(spent_pp && shielded);
+            let mut failed = !did_something && !(spent_pp && shielded);
+            if failed && spent_pp && stopped > 0.0 {
+                if stopped < 1.0 {
+                    let mut hit = branch.clone();
+                    hit.update_percentage(stopped);
+                    branch.update_percentage(1.0 - stopped);
+                    if failed_before {
+                        hit.instruction_list.push(Instruction::RemoveVolatileStatus(
+                            RemoveVolatileStatusInstruction {
+                                side_ref: attacking_side,
+                                volatile_status: PokemonVolatileStatus::MOVEFAILED,
+                            },
+                        ));
+                    }
+                    reached.push(hit);
+                } else {
+                    failed = false;
+                }
+            }
             let volatile_status = PokemonVolatileStatus::MOVEFAILED;
             if failed && !failed_before {
                 branch
@@ -4114,8 +4154,29 @@ pub fn generate_instructions_from_move(
                     ));
             }
         }
+        made.extend(reached);
     }
     final_instructions.extend(made);
+}
+
+/// Magic Bounce sends a status move back, and Sap Sipper and the like take it in: it has failed for its user
+fn turned_away_by_ability(choice: &Choice, user: &Pokemon, target_side: &Side) -> bool {
+    let target = target_side.get_active_immutable();
+    if ignores_target_ability(user, choice, &target.ability) {
+        return false;
+    }
+    let taken_in = match target.ability {
+        Abilities::MAGICBOUNCE => return choice.flags.reflectable,
+        Abilities::SAPSIPPER => PokemonType::GRASS,
+        Abilities::VOLTABSORB | Abilities::LIGHTNINGROD | Abilities::MOTORDRIVE => {
+            PokemonType::ELECTRIC
+        }
+        Abilities::WATERABSORB | Abilities::STORMDRAIN | Abilities::DRYSKIN => PokemonType::WATER,
+        Abilities::FLASHFIRE | Abilities::WELLBAKEDBODY => PokemonType::FIRE,
+        Abilities::EARTHEATER => PokemonType::GROUND,
+        _ => return false,
+    };
+    choice.move_type == taken_in && targets_the_opposing_pokemon(choice)
 }
 
 fn make_move(

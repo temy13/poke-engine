@@ -3064,3 +3064,36 @@ fn test_disable_does_not_give_back_a_move_the_choice_item_holds() {
         assert_eq!(!moves[&PokemonMoveIndex::M0].disabled, free, "{item:?}");
     }
 }
+
+#[test]
+fn test_what_counts_as_a_failed_status_move() {
+    let failed = |first: Choices, ability: Abilities, substitute: bool| {
+        let mut state = battle(&[first, Choices::TEMPERFLARE], &[Choices::SPLASH]);
+        let target = &mut state.side_two;
+        target.get_active().ability = ability;
+        if substitute {
+            target
+                .volatile_statuses
+                .insert(PokemonVolatileStatus::SUBSTITUTE);
+            target.substitute_health = 50;
+        }
+        let all = outcomes(&mut state, M0, M0);
+        let chance: f32 = all.iter().map(|o| o.0).sum();
+        assert!((chance - 100.0).abs() < 0.1);
+        all.iter()
+            .filter(|o| has(&o.1.side_one, PokemonVolatileStatus::MOVEFAILED))
+            .map(|o| o.0)
+            .sum::<f32>()
+            .round()
+    };
+    assert_eq!(failed(Choices::LEECHSEED, Abilities::NONE, false), 10.0);
+    assert_eq!(
+        failed(Choices::LEECHSEED, Abilities::SAPSIPPER, false),
+        100.0
+    );
+    assert_eq!(failed(Choices::TAUNT, Abilities::NONE, false), 0.0);
+    assert_eq!(failed(Choices::TAUNT, Abilities::MAGICBOUNCE, false), 100.0);
+    // a Substitute stops it: that is no failure, a miss is
+    assert_eq!(failed(Choices::LEECHSEED, Abilities::NONE, true), 10.0);
+    assert_eq!(failed(Choices::TOXIC, Abilities::GOODASGOLD, true), 100.0);
+}
