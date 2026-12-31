@@ -33,9 +33,10 @@ use crate::instruction::{DisableMoveInstruction, EnableMoveInstruction};
 use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
 use super::items::{
-    eat_berry_again, is_berry, item_before_move, item_end_of_turn, item_late_end_of_turn,
-    item_modify_attack_against, item_modify_attack_being_used, item_on_switch_in, sitrus_berry,
-    unnerves, use_up_hit_items, Items, BIG_ROOT_MULTIPLIER,
+    eat_berry_again, get_choice_move_disable_instructions, is_berry, item_before_move,
+    item_end_of_turn, item_late_end_of_turn, item_modify_attack_against,
+    item_modify_attack_being_used, item_on_switch_in, sitrus_berry, unnerves, use_up_hit_items,
+    Items, BIG_ROOT_MULTIPLIER,
 };
 use super::state::{multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
@@ -126,6 +127,9 @@ pub const THAW_CHANCE: f32 = 0.20;
 
 #[cfg(feature = "champions")]
 pub const THAW_CHANCE: f32 = 0.25;
+
+/// How many turns a Pokemon can stay frozen through in Champions
+const MAX_FROZEN_TURNS: i8 = 2;
 
 #[cfg(not(feature = "champions"))]
 pub const FULLY_PARALYZED_CHANCE: f32 = 0.25;
@@ -839,7 +843,6 @@ fn apply_disable(
 
 /// The move Disable took: the last one used if it is disabled (a Choice item may have disabled the
 /// others), else the only disabled one
-#[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3", feature = "gen4")))]
 fn disabled_move_index(side: &Side) -> Option<PokemonMoveIndex> {
     let active = side.get_active_immutable();
     if let LastUsedMove::Move(move_index) = side.last_used_move {
@@ -856,6 +859,47 @@ fn disabled_move_index(side: &Side) -> Option<PokemonMoveIndex> {
     .iter()
     .copied()
     .find(|move_index| active.moves[move_index].disabled)
+}
+
+fn holds_choice_item(side: &Side) -> bool {
+    matches!(
+        side.get_active_immutable().item,
+        Items::CHOICEBAND | Items::CHOICESPECS | Items::CHOICESCARF
+    )
+}
+
+/// Gives back the moves a lock took (a Choice item's, Outrage's), all but the one Disable took
+fn free_locked_moves(
+    side: &mut Side,
+    side_ref: &SideReference,
+    instructions: &mut Vec<Instruction>,
+) {
+    let kept = if side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::DISABLE)
+    {
+        disabled_move_index(side)
+    } else {
+        None
+    };
+    let active = side.get_active();
+    for move_index in [
+        PokemonMoveIndex::M0,
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ] {
+        if active.moves[&move_index].disabled
+            && active.moves[&move_index].id != Choices::NONE
+            && kept != Some(move_index)
+        {
+            active.moves[&move_index].disabled = false;
+            instructions.push(Instruction::EnableMove(EnableMoveInstruction {
+                side_ref: *side_ref,
+                move_index,
+            }));
+        }
+    }
 }
 
 fn get_instructions_from_volatile_statuses(
@@ -917,6 +961,18 @@ fn get_instructions_from_volatile_statuses(
         side.volatile_statuses
             .insert(volatile_status.volatile_status);
         incoming_instructions.instruction_list.push(ins);
+        if volatile_status.volatile_status == PokemonVolatileStatus::LOCKEDMOVE {
+            // Outrage takes the other moves away once it is made, not when it was stopped
+            let active = state
+                .get_side_immutable(&target_side)
+                .get_active_immutable();
+            for i in
+                get_choice_move_disable_instructions(active, &target_side, &attacker_choice.move_id)
+            {
+                state.apply_one_instruction(&i);
+                incoming_instructions.instruction_list.push(i);
+            }
+        }
     }
 }
 
@@ -942,6 +998,17 @@ pub fn add_remove_status_instructions(
             new_status: PokemonStatus::NONE,
         }));
     match pkmn.status {
+        PokemonStatus::FREEZE if pkmn.sleep_turns > 0 => {
+            incoming_instructions
+                .instruction_list
+                .push(Instruction::SetSleepTurns(SetSleepTurnsInstruction {
+                    side_ref: side_reference,
+                    pokemon_index,
+                    new_turns: 0,
+                    previous_turns: pkmn.sleep_turns,
+                }));
+            pkmn.sleep_turns = 0;
+        }
         PokemonStatus::SLEEP => {
             if pkmn.rest_turns > 0 {
                 incoming_instructions
@@ -2489,14 +2556,46 @@ fn generate_instructions_from_existing_status_conditions(
             incoming_instructions.update_percentage(1.0 - FULLY_PARALYZED_CHANCE);
         }
         PokemonStatus::FREEZE => {
-            let mut still_frozen_instruction = incoming_instructions.clone();
-            still_frozen_instruction.update_percentage(1.0 - THAW_CHANCE);
-            still_frozen_instruction
-                .instruction_list
-                .extend(charge_lost.clone());
-            final_instructions.push(still_frozen_instruction);
+            // In Champions the third try always thaws. The tries are kept in `sleep_turns`, which a
+            // frozen Pokemon has no other use for.
+            let tries = attacker_active.sleep_turns;
+            let counts = cfg!(feature = "champions");
+            let thaw_chance = if counts && tries >= MAX_FROZEN_TURNS {
+                1.0
+            } else {
+                THAW_CHANCE
+            };
+            if thaw_chance < 1.0 {
+                let mut still_frozen_instruction = incoming_instructions.clone();
+                still_frozen_instruction.update_percentage(1.0 - thaw_chance);
+                if counts {
+                    still_frozen_instruction
+                        .instruction_list
+                        .push(Instruction::SetSleepTurns(SetSleepTurnsInstruction {
+                            side_ref: *attacking_side_ref,
+                            pokemon_index: current_active_index,
+                            new_turns: tries + 1,
+                            previous_turns: tries,
+                        }));
+                }
+                still_frozen_instruction
+                    .instruction_list
+                    .extend(charge_lost.clone());
+                final_instructions.push(still_frozen_instruction);
+            }
+            if counts && tries > 0 {
+                attacker_active.sleep_turns = 0;
+                incoming_instructions
+                    .instruction_list
+                    .push(Instruction::SetSleepTurns(SetSleepTurnsInstruction {
+                        side_ref: *attacking_side_ref,
+                        pokemon_index: current_active_index,
+                        new_turns: 0,
+                        previous_turns: tries,
+                    }));
+            }
 
-            incoming_instructions.update_percentage(THAW_CHANCE);
+            incoming_instructions.update_percentage(thaw_chance);
             attacker_active.status = PokemonStatus::NONE;
             incoming_instructions
                 .instruction_list
@@ -2674,6 +2773,17 @@ fn generate_instructions_from_existing_status_conditions(
         .volatile_statuses
         .contains(&PokemonVolatileStatus::CONFUSION)
     {
+        // counted for `confusion_and_locks_at_end_of_turn`
+        incoming_instructions
+            .instruction_list
+            .push(Instruction::ChangeVolatileStatusDuration(
+                ChangeVolatileStatusDurationInstruction {
+                    side_ref: *attacking_side_ref,
+                    volatile_status: PokemonVolatileStatus::CONFUSION,
+                    amount: 1,
+                },
+            ));
+        attacking_side.volatile_status_durations.confusion += 1;
         let mut hit_yourself_instruction = incoming_instructions.clone();
         hit_yourself_instruction.update_percentage(HIT_SELF_IN_CONFUSION_CHANCE);
 
@@ -2826,6 +2936,21 @@ pub fn generate_instructions_from_move(
         return;
     }
 
+    // the opponent pivoted: this move is made after its replacement is in. Encore and Taunt count it
+    // then, once
+    if !choice.first_move
+        && state
+            .get_side(&attacking_side.get_other_side())
+            .force_switch
+    {
+        state
+            .get_side(&attacking_side)
+            .switch_out_move_second_saved_move = choice.move_id;
+        state.reverse_instructions(&incoming_instructions.instruction_list);
+        final_instructions.push(incoming_instructions);
+        return;
+    }
+
     let side = state.get_side(&attacking_side);
     if side
         .volatile_statuses
@@ -2925,7 +3050,8 @@ pub fn generate_instructions_from_move(
                     ),
                 );
                 side.volatile_status_durations.taunt = 0;
-                state.re_enable_disabled_moves(
+                free_locked_moves(
+                    side,
                     &attacking_side,
                     &mut incoming_instructions.instruction_list,
                 );
@@ -2935,19 +3061,6 @@ pub fn generate_instructions_from_move(
                 side.volatile_status_durations.taunt
             ),
         }
-    }
-
-    if !choice.first_move
-        && state
-            .get_side(&attacking_side.get_other_side())
-            .force_switch
-    {
-        state
-            .get_side(&attacking_side)
-            .switch_out_move_second_saved_move = choice.move_id;
-        state.reverse_instructions(&incoming_instructions.instruction_list);
-        final_instructions.push(incoming_instructions);
-        return;
     }
 
     if state
@@ -4989,32 +5102,8 @@ fn add_end_of_turn_instructions(
                         },
                     ));
                 // the other moves come back, but for what a Choice item or Disable still holds
-                let choice_locked = matches!(
-                    side.get_active_immutable().item,
-                    Items::CHOICEBAND | Items::CHOICESPECS | Items::CHOICESCARF
-                );
-                let disabled = side
-                    .volatile_statuses
-                    .contains(&PokemonVolatileStatus::DISABLE);
-                if !choice_locked && !disabled {
-                    let active = side.get_active();
-                    for move_index in [
-                        PokemonMoveIndex::M0,
-                        PokemonMoveIndex::M1,
-                        PokemonMoveIndex::M2,
-                        PokemonMoveIndex::M3,
-                    ] {
-                        let slot = &mut active.moves[&move_index];
-                        if slot.disabled && slot.id != Choices::NONE {
-                            slot.disabled = false;
-                            incoming_instructions
-                                .instruction_list
-                                .push(Instruction::EnableMove(EnableMoveInstruction {
-                                    side_ref: *side_ref,
-                                    move_index,
-                                }));
-                        }
-                    }
+                if !holds_choice_item(side) {
+                    free_locked_moves(side, side_ref, &mut incoming_instructions.instruction_list);
                 }
                 if !side
                     .volatile_statuses
@@ -5922,6 +6011,9 @@ fn run_move(
         if !hit_sub {
             pickpocket_after_hit(state, choice, &attacking_side, branch);
         }
+        if does_damage && !hit_sub {
+            thaw_after_hit(state, choice, &attacking_side, branch);
+        }
         emergency_exit_after_hit(
             state,
             &attacking_side,
@@ -5930,6 +6022,35 @@ fn run_move(
             branch,
         );
         state.reverse_instructions(&branch.instruction_list);
+    }
+}
+
+/// A Fire move, or one of the hot Water, Ground and Grass ones, thaws the Pokemon it hit, once its own
+/// secondary effect (a burn, which a frozen Pokemon cannot take) is done
+fn thaw_after_hit(
+    state: &mut State,
+    choice: &Choice,
+    attacking_side_ref: &SideReference,
+    instructions: &mut StateInstructions,
+) {
+    let side_ref = attacking_side_ref.get_other_side();
+    let side = state.get_side(&side_ref);
+    let hit = side.get_active_immutable();
+    let thaws = choice.move_type == PokemonType::FIRE
+        || matches!(
+            choice.move_id,
+            Choices::SCALD
+                | Choices::STEAMERUPTION
+                | Choices::SCORCHINGSANDS
+                | Choices::MATCHAGOTCHA
+        );
+    if thaws
+        && hit.status == PokemonStatus::FREEZE
+        && hit.hp > 0
+        && choice.category != MoveCategory::Status
+        && !choice.protected_against
+    {
+        add_remove_status_instructions(instructions, side.active_index, side_ref, side);
     }
 }
 
@@ -6332,6 +6453,7 @@ pub fn generate_instructions_from_move_pair(
     let mut branches =
         move_pair_instructions(state, side_one_move, side_two_move, branch_on_damage);
     if turn_ends {
+        confusion_and_locks_at_end_of_turn(state, &mut branches);
         cud_chew_at_end_of_turn(state, &mut branches);
         harvest_at_end_of_turn(state, &mut branches);
         throat_chop_at_end_of_turn(state, &mut branches);
@@ -6413,6 +6535,122 @@ fn throat_chop_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstruc
                     ));
             }
         }
+    }
+}
+
+/// Confusion lasts 2 to 5 of its holder's moves and Outrage's lock 2 or 3 turns, each length as
+/// likely. A pass of its own because the end of the turn does not branch.
+/// Showdown ends a confusion just before the move that it no longer touches; here it ends after the
+/// move before, which changes no move.
+fn confusion_and_locks_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructions>) {
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let counted = |volatile_status| {
+            Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
+                side_ref,
+                volatile_status,
+                amount: 1,
+            })
+        };
+        let tried_confused = counted(PokemonVolatileStatus::CONFUSION);
+        let locked_again = counted(PokemonVolatileStatus::LOCKEDMOVE);
+        // most turns have neither
+        let counting = state
+            .get_side_immutable(&side_ref)
+            .volatile_status_durations
+            .confusion
+            != 0
+            || branches.iter().any(|b| {
+                b.instruction_list
+                    .iter()
+                    .any(|i| *i == tried_confused || *i == locked_again)
+            });
+        if !counting {
+            continue;
+        }
+        let mut split = Vec::with_capacity(branches.len());
+        for mut branch in branches.drain(..) {
+            let tried_confused = branch.instruction_list.contains(&tried_confused);
+            let locked_again = branch.instruction_list.contains(&locked_again);
+            state.apply_instructions(&branch.instruction_list);
+            let side = state.get_side_immutable(&side_ref);
+            let durations = &side.volatile_status_durations;
+            let mut ends = StateInstructions::default();
+            let mut chance = 0.0;
+            let remove = |volatile_status, count: i8, ends: &mut StateInstructions| {
+                ends.instruction_list
+                    .push(Instruction::ChangeVolatileStatusDuration(
+                        ChangeVolatileStatusDurationInstruction {
+                            side_ref,
+                            volatile_status,
+                            amount: -count,
+                        },
+                    ));
+                ends.instruction_list
+                    .push(Instruction::RemoveVolatileStatus(
+                        RemoveVolatileStatusInstruction {
+                            side_ref,
+                            volatile_status,
+                        },
+                    ));
+            };
+            let confused = side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::CONFUSION);
+            if !confused && durations.confusion != 0 {
+                // cured or switched out: the next confusion starts its own count
+                let reset = Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: -durations.confusion,
+                    },
+                );
+                state.apply_one_instruction(&reset);
+                branch.instruction_list.push(reset);
+            } else if confused && tried_confused {
+                chance = 1.0 / cmp::max(5 - durations.confusion, 1) as f32;
+                remove(
+                    PokemonVolatileStatus::CONFUSION,
+                    durations.confusion,
+                    &mut ends,
+                );
+            } else if locked_again
+                && durations.lockedmove == 2
+                && side
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::LOCKEDMOVE)
+            {
+                chance = 0.5;
+                remove(PokemonVolatileStatus::LOCKEDMOVE, 2, &mut ends);
+                if !confused {
+                    ends.instruction_list.push(Instruction::ApplyVolatileStatus(
+                        ApplyVolatileStatusInstruction {
+                            side_ref,
+                            volatile_status: PokemonVolatileStatus::CONFUSION,
+                        },
+                    ));
+                }
+                // the lock gives its moves back
+                let side = state.get_side(&side_ref);
+                if !holds_choice_item(side) {
+                    let before = side.clone();
+                    free_locked_moves(side, &side_ref, &mut ends.instruction_list);
+                    *side = before;
+                }
+            }
+            state.reverse_instructions(&branch.instruction_list);
+            if chance > 0.0 {
+                let mut ended = branch.clone();
+                ended.update_percentage(chance);
+                ended.instruction_list.extend(ends.instruction_list);
+                split.push(ended);
+            }
+            if chance < 1.0 {
+                branch.update_percentage(1.0 - chance);
+                split.push(branch);
+            }
+        }
+        *branches = split;
     }
 }
 
@@ -11620,15 +11858,30 @@ mod tests {
 
         let expected_instructions = StateInstructions {
             percentage: 100.0 * (1.0 - HIT_SELF_IN_CONFUSION_CHANCE),
-            instruction_list: vec![],
+            instruction_list: vec![Instruction::ChangeVolatileStatusDuration(
+                ChangeVolatileStatusDurationInstruction {
+                    side_ref: SideReference::SideOne,
+                    volatile_status: PokemonVolatileStatus::CONFUSION,
+                    amount: 1,
+                },
+            )],
         };
 
         let expected_frozen_instructions = &mut vec![StateInstructions {
             percentage: 100.0 * (HIT_SELF_IN_CONFUSION_CHANCE),
-            instruction_list: vec![Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideOne,
-                damage_amount: 35,
-            })],
+            instruction_list: vec![
+                Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: 1,
+                    },
+                ),
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    damage_amount: 35,
+                }),
+            ],
         }];
 
         let frozen_instructions = &mut vec![];
@@ -11660,10 +11913,19 @@ mod tests {
 
         let expected_instructions = StateInstructions {
             percentage: 100.0 * (1.0 - HIT_SELF_IN_CONFUSION_CHANCE),
-            instruction_list: vec![Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideOne,
-                damage_amount: 1,
-            })],
+            instruction_list: vec![
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    damage_amount: 1,
+                }),
+                Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: 1,
+                    },
+                ),
+            ],
         };
 
         let expected_frozen_instructions = &mut vec![StateInstructions {
@@ -11673,6 +11935,13 @@ mod tests {
                     side_ref: SideReference::SideOne,
                     damage_amount: 1,
                 }),
+                Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: 1,
+                    },
+                ),
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideOne,
                     damage_amount: 35,
@@ -11710,10 +11979,19 @@ mod tests {
 
         let expected_instructions = StateInstructions {
             percentage: 100.0 * (1.0 - HIT_SELF_IN_CONFUSION_CHANCE),
-            instruction_list: vec![Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideOne,
-                damage_amount: 1,
-            })],
+            instruction_list: vec![
+                Instruction::Damage(DamageInstruction {
+                    side_ref: SideReference::SideOne,
+                    damage_amount: 1,
+                }),
+                Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: 1,
+                    },
+                ),
+            ],
         };
 
         let expected_frozen_instructions = &mut vec![StateInstructions {
@@ -11723,6 +12001,13 @@ mod tests {
                     side_ref: SideReference::SideOne,
                     damage_amount: 1,
                 }),
+                Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: 1,
+                    },
+                ),
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideOne,
                     damage_amount: 2,
@@ -11762,7 +12047,15 @@ mod tests {
 
         let expected_frozen_instructions = &mut vec![StateInstructions {
             percentage: (1.0 - THAW_CHANCE) * 100.0,
+            #[cfg(not(feature = "champions"))]
             instruction_list: vec![],
+            #[cfg(feature = "champions")]
+            instruction_list: vec![Instruction::SetSleepTurns(SetSleepTurnsInstruction {
+                side_ref: SideReference::SideOne,
+                pokemon_index: PokemonIndex::P0,
+                new_turns: 1,
+                previous_turns: 0,
+            })],
         }];
 
         let frozen_instructions = &mut vec![];
@@ -11846,6 +12139,13 @@ mod tests {
                     new_turns: 0,
                     previous_turns: MAX_SLEEP_TURNS,
                 }),
+                Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: 1,
+                    },
+                ),
             ],
         };
 
@@ -11864,6 +12164,13 @@ mod tests {
                     new_turns: 0,
                     previous_turns: MAX_SLEEP_TURNS,
                 }),
+                Instruction::ChangeVolatileStatusDuration(
+                    ChangeVolatileStatusDurationInstruction {
+                        side_ref: SideReference::SideOne,
+                        volatile_status: PokemonVolatileStatus::CONFUSION,
+                        amount: 1,
+                    },
+                ),
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideOne,
                     damage_amount: 35,

@@ -4,7 +4,7 @@ use super::abilities::{
 use super::damage_calc::type_effectiveness_modifier;
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
 use super::items::{
-    eat_held_berry, fling_base_power, get_choice_move_disable_instructions, is_berry,
+    eat_held_berry, fling_base_power, is_berry,
     terrain_turns, weather_turns, Items, BIG_ROOT_MULTIPLIER,
 };
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
@@ -1287,18 +1287,6 @@ pub fn choice_before_move(
         attacker.item = Items::NONE;
         choice.flags.charge = false;
         instructions.instruction_list.push(instruction);
-    }
-    if let Some(choice_volatile_status) = &choice.volatile_status {
-        if choice_volatile_status.volatile_status == PokemonVolatileStatus::LOCKEDMOVE
-            && choice_volatile_status.target == MoveTarget::User
-        {
-            let ins =
-                get_choice_move_disable_instructions(attacker, attacking_side_ref, &choice.move_id);
-            for i in ins {
-                state.apply_one_instruction(&i);
-                instructions.instruction_list.push(i);
-            }
-        }
     }
 }
 

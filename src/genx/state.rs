@@ -530,6 +530,13 @@ impl Pokemon {
                 if throat_chopped && self.moves[&iter.pokemon_move_index].choice.flags.sound {
                     continue;
                 }
+                // in Champions these cannot even be chosen after the first turn out
+                if cfg!(feature = "champions")
+                    && matches!(p.id, Choices::FAKEOUT | Choices::FIRSTIMPRESSION)
+                    && matches!(last_used_move, LastUsedMove::Move(_))
+                {
+                    continue;
+                }
                 // Belch needs a Berry eaten this battle
                 if self.moves[&iter.pokemon_move_index].id == Choices::BELCH
                     && self.eaten_berry == Items::NONE
@@ -1472,7 +1479,14 @@ impl State {
         volatile_statuses.retain(&mut |pkmn_volatile_status| {
             let should_retain = match pkmn_volatile_status {
                 PokemonVolatileStatus::SUBSTITUTE => baton_passing || shed_tailing,
-                PokemonVolatileStatus::LEECHSEED => baton_passing,
+                PokemonVolatileStatus::LEECHSEED
+                | PokemonVolatileStatus::FOCUSENERGY
+                | PokemonVolatileStatus::CONFUSION
+                | PokemonVolatileStatus::CURSE
+                | PokemonVolatileStatus::PERISH4
+                | PokemonVolatileStatus::PERISH3
+                | PokemonVolatileStatus::PERISH2
+                | PokemonVolatileStatus::PERISH1 => baton_passing,
                 PokemonVolatileStatus::TYPECHANGE => {
                     let active = side.get_active();
                     if active.base_types != active.types {
@@ -1572,6 +1586,18 @@ impl State {
                 old_types: active.types,
             }));
             active.types = active.base_types;
+        }
+
+        // a Pokemon that fainted after protecting itself leaves no count of it to its replacement
+        if side.side_conditions.protect != 0 {
+            instructions.push(Instruction::ChangeSideCondition(
+                ChangeSideConditionInstruction {
+                    side_ref: *side_ref,
+                    side_condition: PokemonSideCondition::Protect,
+                    amount: -side.side_conditions.protect,
+                },
+            ));
+            side.side_conditions.protect = 0;
         }
 
         // the hits Rage Fist counts start again from a switch-in, unless passed by Baton Pass

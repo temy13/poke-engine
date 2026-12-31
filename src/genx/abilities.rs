@@ -11,7 +11,7 @@ use crate::choices::{
 use crate::define_enum_with_from_str;
 use crate::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
-    ChangeItemInstruction, ChangeSideConditionInstruction, ChangeStatusInstruction, ChangeTerrain,
+    ChangeItemInstruction, ChangeSideConditionInstruction, ChangeTerrain,
     ChangeType, ChangeVolatileStatusDurationInstruction, ChangeWeather, DamageInstruction,
     FormeChangeInstruction, HealInstruction, Instruction, StateInstructions,
 };
@@ -1246,16 +1246,14 @@ pub fn ability_on_switch_out(
         }
         Abilities::NATURALCURE => {
             if active_pkmn.status != PokemonStatus::NONE {
-                let status = active_pkmn.status.clone();
-                active_pkmn.status = PokemonStatus::NONE;
-                instructions
-                    .instruction_list
-                    .push(Instruction::ChangeStatus(ChangeStatusInstruction {
-                        side_ref: *side_ref,
-                        pokemon_index: attacking_side.active_index,
-                        old_status: status,
-                        new_status: PokemonStatus::NONE,
-                    }));
+                // with the turns slept: the next sleep starts from none
+                let cured_index = attacking_side.active_index;
+                add_remove_status_instructions(
+                    instructions,
+                    cured_index,
+                    *side_ref,
+                    attacking_side,
+                );
             }
         }
         Abilities::REGENERATOR => {

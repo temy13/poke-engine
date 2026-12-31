@@ -3010,6 +3010,14 @@ fn test_outrage_locking() {
     let expected_instructions = vec![StateInstructions {
         percentage: 100.0,
         instruction_list: vec![
+            Instruction::Damage(DamageInstruction {
+                side_ref: SideReference::SideTwo,
+                damage_amount: 94,
+            }),
+            Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+                side_ref: SideReference::SideOne,
+                volatile_status: PokemonVolatileStatus::LOCKEDMOVE,
+            }),
             Instruction::DisableMove(DisableMoveInstruction {
                 side_ref: SideReference::SideOne,
                 move_index: PokemonMoveIndex::M1,
@@ -3021,14 +3029,6 @@ fn test_outrage_locking() {
             Instruction::DisableMove(DisableMoveInstruction {
                 side_ref: SideReference::SideOne,
                 move_index: PokemonMoveIndex::M3,
-            }),
-            Instruction::Damage(DamageInstruction {
-                side_ref: SideReference::SideTwo,
-                damage_amount: 94,
-            }),
-            Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
-                side_ref: SideReference::SideOne,
-                volatile_status: PokemonVolatileStatus::LOCKEDMOVE,
             }),
             Instruction::ChangeVolatileStatusDuration(ChangeVolatileStatusDurationInstruction {
                 side_ref: SideReference::SideOne,
@@ -12502,6 +12502,10 @@ fn test_taunt_volatile_is_removed_end_of_turn_when_it_would_reach_3() {
 fn test_taunt_re_enables_disabled_moves_when_being_removed() {
     let mut state = State::default();
     state.side_one.volatile_status_durations.taunt = 2;
+    state
+        .side_one
+        .get_active()
+        .replace_move(PokemonMoveIndex::M1, Choices::TACKLE);
     state.side_one.get_active().moves.m1.disabled = true;
     state
         .side_one
@@ -14480,7 +14484,11 @@ fn test_trick_away_a_choice_item_frees_the_user() {
     );
 
     let list = &vec_of_instructions[0].instruction_list;
-    for index in [PokemonMoveIndex::M1, PokemonMoveIndex::M2, PokemonMoveIndex::M3] {
+    for index in [
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ] {
         let disabled = list.iter().position(|i| {
             *i == Instruction::DisableMove(DisableMoveInstruction {
                 side_ref: SideReference::SideOne,
@@ -14493,7 +14501,11 @@ fn test_trick_away_a_choice_item_frees_the_user() {
                 move_index: index,
             })
         });
-        assert!(disabled.is_some() && enabled.is_some() && disabled < enabled, "{:?}", list);
+        assert!(
+            disabled.is_some() && enabled.is_some() && disabled < enabled,
+            "{:?}",
+            list
+        );
     }
     assert!(list.iter().any(|i| matches!(
         i,
@@ -14552,7 +14564,10 @@ fn test_knockoff_on_a_choice_locked_pokemon_frees_it() {
         });
         assert_eq!(removed, freed, "{:?}", list);
     }
-    assert!(vec_of_instructions.iter().any(|b| b.instruction_list.iter().any(|i| matches!(i, Instruction::EnableMove(_)))));
+    assert!(vec_of_instructions.iter().any(|b| b
+        .instruction_list
+        .iter()
+        .any(|i| matches!(i, Instruction::EnableMove(_)))));
 }
 
 #[test]
@@ -23541,6 +23556,15 @@ fn test_freeze_chance_to_thaw() {
     let expected_instructions = vec![
         StateInstructions {
             percentage: (1.0 - THAW_CHANCE) * 100.0,
+            // in Champions the tries are counted: the third always thaws
+            #[cfg(feature = "champions")]
+            instruction_list: vec![Instruction::SetSleepTurns(SetSleepTurnsInstruction {
+                side_ref: SideReference::SideTwo,
+                pokemon_index: PokemonIndex::P0,
+                new_turns: 1,
+                previous_turns: 0,
+            })],
+            #[cfg(not(feature = "champions"))]
             instruction_list: vec![],
         },
         StateInstructions {
