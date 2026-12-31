@@ -8346,12 +8346,12 @@ pub fn generate_instructions_from_move_pair(
         );
         branches = either_order(branches, other_order);
     }
+    let pickup = anyone_has(state, Abilities::PICKUP);
     if turn_ends {
         if anyone_has(state, Abilities::CUDCHEW) {
             cud_chew_at_end_of_turn(state, &mut branches);
         }
         // Harvest and Pickup go in the order of their holders' Speed
-        let pickup = anyone_has(state, Abilities::PICKUP);
         if pickup {
             pickup_at_end_of_turn(state, &mut branches, true);
         }
@@ -8360,6 +8360,7 @@ pub fn generate_instructions_from_move_pair(
         }
         if pickup {
             pickup_at_end_of_turn(state, &mut branches, false);
+            forget_used_items(state, &mut branches);
         }
         if anyone_has(state, Abilities::MOODY) {
             moody_at_end_of_turn(state, &mut branches);
@@ -8385,6 +8386,9 @@ pub fn generate_instructions_from_move_pair(
         }
         if waits.contains(&true) && !turn_is_over {
             keep_stats_rose(state, &mut branch.instruction_list);
+            if pickup {
+                keep_used_items(state, branch);
+            }
         }
     }
     branches
@@ -8770,7 +8774,14 @@ fn pickup_at_end_of_turn(
                 && !state.side_one.force_switch
                 && !state.side_two.force_switch;
             let used = if acts {
-                item_used_up(&branch.instruction_list, &foe_ref, foe)
+                item_used_up(&branch.instruction_list, &foe_ref, foe).or_else(|| {
+                    let used_before = state
+                        .get_side_immutable(&foe_ref)
+                        .volatile_statuses
+                        .contains(&PokemonVolatileStatus::USEDITEM);
+                    (used_before && foe.item == Items::NONE && foe.eaten_berry != Items::NONE)
+                        .then_some(foe.eaten_berry)
+                })
             } else {
                 None
             };
@@ -8796,6 +8807,85 @@ fn pickup_at_end_of_turn(
             }
             state.reverse_instructions(&branch.instruction_list);
             branch.instruction_list.extend(added.instruction_list);
+        }
+    }
+}
+
+/// The turn waits for a switch: what has been used up so far is noted for a Pickup that comes in now
+fn keep_used_items(state: &mut State, branch: &mut StateInstructions) {
+    state.apply_instructions(&branch.instruction_list);
+    let mut noted = Vec::new();
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let side = state.get_side_immutable(&side_ref);
+        let active = side.get_active_immutable();
+        let Some(item) = item_used_up(&branch.instruction_list, &side_ref, active) else {
+            continue;
+        };
+        if active.hp == 0 {
+            continue;
+        }
+        if active.eaten_berry != item {
+            noted.push(Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                side_ref,
+                item_change: item as i16 - active.eaten_berry as i16,
+            }));
+        }
+        if !side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::USEDITEM)
+        {
+            noted.push(Instruction::ApplyVolatileStatus(
+                ApplyVolatileStatusInstruction {
+                    side_ref,
+                    volatile_status: PokemonVolatileStatus::USEDITEM,
+                },
+            ));
+        }
+    }
+    state.reverse_instructions(&branch.instruction_list);
+    branch.instruction_list.extend(noted);
+}
+
+/// The turn is over, and with it what `keep_used_items` noted
+fn forget_used_items(state: &mut State, branches: &mut [StateInstructions]) {
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let noted = |state: &State| {
+            state
+                .get_side_immutable(&side_ref)
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::USEDITEM)
+        };
+        if !noted(state) {
+            continue;
+        }
+        for branch in branches.iter_mut() {
+            state.apply_instructions(&branch.instruction_list);
+            let still_noted = noted(state);
+            let used = state
+                .get_side_immutable(&side_ref)
+                .get_active_immutable()
+                .eaten_berry;
+            state.reverse_instructions(&branch.instruction_list);
+            if !still_noted {
+                continue;
+            }
+            branch
+                .instruction_list
+                .push(Instruction::RemoveVolatileStatus(
+                    RemoveVolatileStatusInstruction {
+                        side_ref,
+                        volatile_status: PokemonVolatileStatus::USEDITEM,
+                    },
+                ));
+            // only a Berry is remembered beyond the turn
+            if used != Items::NONE && !is_berry(used) {
+                branch
+                    .instruction_list
+                    .push(Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                        side_ref,
+                        item_change: Items::NONE as i16 - used as i16,
+                    }));
+            }
         }
     }
 }

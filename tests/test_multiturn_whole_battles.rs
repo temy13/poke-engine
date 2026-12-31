@@ -2528,3 +2528,34 @@ fn test_every_mega_has_its_own_types_again_after_soak() {
         assert!(id.types_of_mega(item).is_some(), "{:?}", id);
     }
 }
+
+#[test]
+fn test_pickup_takes_what_was_used_before_it_came_in() {
+    for (item, stays) in [
+        (Items::SITRUSBERRY, Items::NONE),
+        (Items::WEAKNESSPOLICY, Items::NONE),
+        (Items::LEFTOVERS, Items::LEFTOVERS),
+    ] {
+        let mut state = battle(&[Choices::UTURN], &[Choices::SPLASH]);
+        let foe = state.side_two.get_active();
+        foe.types = (PokemonType::PSYCHIC, PokemonType::TYPELESS);
+        foe.item = item;
+        foe.hp = 510;
+        state.side_one.pokemon.pkmn[1].ability = Abilities::PICKUP;
+        play(&mut state, M0, M0);
+        play(&mut state, OUT, M0);
+        let picked = if stays == Items::NONE {
+            item
+        } else {
+            Items::NONE
+        };
+        assert_eq!(state.side_one.get_active().item, picked);
+        let foe = state.side_two.get_active_immutable();
+        assert_eq!((foe.item, foe.eaten_berry), (stays, Items::NONE));
+        assert!(!has(&state.side_two, PokemonVolatileStatus::USEDITEM));
+        // nor is there anything to pick up the turn after
+        state.side_one.get_active().item = Items::NONE;
+        play(&mut state, M0, M0);
+        assert_eq!(state.side_one.get_active().item, Items::NONE);
+    }
+}

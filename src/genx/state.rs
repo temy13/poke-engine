@@ -285,6 +285,9 @@ define_enum_with_from_str! {
         ILLUSION,
         // Revival Blessing is made, and the one it brings back is still to be chosen (with `force_switch`)
         REVIVING,
+        // it used up its item earlier in this turn, which a U-turn or the like has interrupted: `eaten_berry`
+        // names the item, for a Pickup that may yet come in
+        USEDITEM,
         // a stat rose earlier in this turn, before a decision in the middle of it or as the leads came in
         // (Alluring Voice, Burning Jealousy); kept only while the other side has such a move
         STATSROSE,
