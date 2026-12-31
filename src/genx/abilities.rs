@@ -1385,7 +1385,8 @@ pub fn ability_on_switch_out(
             }
         }
         Abilities::ZEROTOHERO => {
-            if active_pkmn.id == PokemonName::PALAFIN {
+            // one that has fainted is replaced, and stays what it was
+            if active_pkmn.id == PokemonName::PALAFIN && active_pkmn.hp > 0 {
                 instructions.instruction_list.push(Instruction::FormeChange(
                     FormeChangeInstruction {
                         side_ref: *side_ref,

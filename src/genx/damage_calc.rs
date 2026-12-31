@@ -614,8 +614,82 @@ fn round_half_down(value: f32) -> f32 {
     (value - 0.501).ceil()
 }
 
-/// The highest roll of a hit, rounded at each step as Showdown does (getDamage and modifyDamage in
-/// battle-actions.ts). Without the steps in between, a hit on a weakness comes out up to 6% too strong.
+/// The 16 damage rolls of a hit. In Champions the roll comes before what follows it (STAB, the type, Life Orb), each
+/// rounded; elsewhere it scales the finished damage.
+#[derive(Debug, Clone, Copy)]
+pub struct DamageRoll {
+    before: f32,
+    stab: f32,
+    /// a resisted hit is halved, and rounded, once for each type that resists it
+    halvings: u8,
+    strengthened: f32,
+    last: f32,
+    /// Triple Axel's fewer hits are the weaker ones
+    scale: f32,
+}
+
+impl DamageRoll {
+    /// Damage that does not go through the steps
+    pub fn plain(max: f32) -> Self {
+        DamageRoll {
+            before: max,
+            stab: 1.0,
+            halvings: 0,
+            strengthened: 1.0,
+            last: 1.0,
+            scale: 1.0,
+        }
+    }
+
+    pub fn scaled(mut self, scale: f32) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.max() == 0
+    }
+
+    /// The damage at `part` of the highest roll, from 0.85 to 1
+    fn at(&self, part: f32) -> f32 {
+        if cfg!(not(feature = "champions")) {
+            return (self.before * self.scale).floor() * part;
+        }
+        // 0.95 of 60 is 57, however the float has it
+        let mut damage = (self.before * part + 0.001).floor();
+        let rolled = damage;
+        damage = round_half_down(damage * self.stab);
+        for _ in 0..self.halvings {
+            damage = (damage / 2.0).floor();
+        }
+        damage = round_half_down(damage * self.strengthened);
+        damage = round_half_down(damage * self.last);
+        if rolled > 0.0 && self.strengthened > 0.0 && self.last > 0.0 {
+            damage = damage.max(1.0);
+        }
+        (damage * self.scale).floor()
+    }
+
+    pub fn max(&self) -> i16 {
+        self.at(1.0) as i16
+    }
+
+    pub fn min(&self) -> i16 {
+        self.at(0.85) as i16
+    }
+
+    pub fn average(&self) -> f32 {
+        self.at(0.925)
+    }
+
+    /// The rolls from the lowest up
+    pub fn all(self) -> impl Iterator<Item = i16> {
+        (0..16).map(move |i| self.at(0.85 + 0.01 * i as f32) as i16)
+    }
+}
+
+/// The rolls of a hit, rounded at each step as Showdown does (getDamage and modifyDamage in battle-actions.ts).
+/// Without the steps in between, a hit on a weakness comes out up to 6% too strong.
 fn stepwise_damage(
     (attacking_side, attacker, attack): (&Side, &Pokemon, i16),
     (defending_side, defender, defense): (&Side, &Pokemon, i16),
@@ -623,7 +697,7 @@ fn stepwise_damage(
     terrain: &Terrain,
     choice: &Choice,
     crit: bool,
-) -> f32 {
+) -> DamageRoll {
     // Charge doubles the power, Flash Fire the user's attack
     let volatile = power_from_volatile_statuses(choice, attacking_side);
     let flash_fire = choice.move_type == PokemonType::FIRE;
@@ -655,7 +729,6 @@ fn stepwise_damage(
     if attacker.ability == Abilities::ADAPTABILITY && stab > 1.0 {
         stab = if stab == 2.0 { 2.25 } else { 2.0 };
     }
-    damage = round_half_down(damage * stab);
     let mut effectiveness = if defender.terastallized && choice.move_type == PokemonType::STELLAR {
         2.0
     } else {
@@ -667,11 +740,11 @@ fn stepwise_damage(
         }
     };
     effectiveness *= freeze_dry_on_water(choice, defender);
+    let mut halvings = 0;
     while effectiveness > 0.0 && effectiveness < 1.0 {
-        damage = (damage / 2.0).floor();
+        halvings += 1;
         effectiveness *= 2.0;
     }
-    damage = round_half_down(damage * effectiveness * burn_modifier(choice, attacker));
 
     let mut last = volatile_status_modifier(choice, attacking_side, defending_side)
         * defender_ability_damage_modifier(attacker, defender, choice)
@@ -687,11 +760,13 @@ fn stepwise_damage(
     if choice.hits_twice {
         last *= PARENTAL_BOND_MULTIPLIER / 2.0;
     }
-    let whole = round_half_down(damage * last);
-    if damage > 0.0 && last > 0.0 {
-        whole.max(1.0)
-    } else {
-        whole.max(0.0)
+    DamageRoll {
+        before: damage,
+        stab,
+        halvings,
+        strengthened: effectiveness * burn_modifier(choice, attacker),
+        last,
+        scale: 1.0,
     }
 }
 
@@ -808,12 +883,27 @@ pub fn calculate_damage(
     state: &State,
     attacking_side: &SideReference,
     choice: &Choice,
-    _damage_rolls: DamageRolls,
+    damage_rolls: DamageRolls,
 ) -> Option<(i16, i16)> {
+    let of = |roll: DamageRoll| match damage_rolls {
+        DamageRolls::Average => roll.average() as i16,
+        DamageRolls::Min => roll.min(),
+        DamageRolls::Max => roll.max(),
+    };
+    let (regular, crit) = calculate_rolls(state, attacking_side, choice)?;
+    Some((of(regular), of(crit)))
+}
+
+/// The rolls of a regular hit and of a crit
+pub fn calculate_rolls(
+    state: &State,
+    attacking_side: &SideReference,
+    choice: &Choice,
+) -> Option<(DamageRoll, DamageRoll)> {
     if choice.category == MoveCategory::Status || choice.category == MoveCategory::Switch {
         return None;
     } else if choice.base_power == 0.0 {
-        return Some((0, 0));
+        return Some((DamageRoll::plain(0.0), DamageRoll::plain(0.0)));
     }
     let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side);
     let attacker = attacking_side.get_active_immutable();
@@ -837,19 +927,14 @@ pub fn calculate_damage(
 
     if cfg!(feature = "champions") {
         let hit = |attack: i16, defense: i16, crit: bool| {
-            let max = stepwise_damage(
+            stepwise_damage(
                 (attacking_side, attacker, attack),
                 (defending_side, defender, defense),
                 &effective_weather,
                 &state.terrain.terrain_type,
                 choice,
                 crit,
-            );
-            match _damage_rolls {
-                DamageRolls::Average => (max * 0.925) as i16,
-                DamageRolls::Min => (max * 0.85) as i16,
-                DamageRolls::Max => max as i16,
-            }
+            )
         };
         return Some((
             hit(attacking_stat, defending_stat, false),
@@ -881,22 +966,7 @@ pub fn calculate_damage(
         crit_damage *= 1.5;
     }
 
-    match _damage_rolls {
-        DamageRolls::Average => {
-            damage = damage.floor() * 0.925;
-            crit_damage = crit_damage.floor() * 0.925;
-        }
-        DamageRolls::Min => {
-            damage = damage.floor() * 0.85;
-            crit_damage = crit_damage.floor() * 0.85;
-        }
-        DamageRolls::Max => {
-            damage = damage.floor();
-            crit_damage = crit_damage.floor();
-        }
-    }
-
-    Some((damage as i16, crit_damage as i16))
+    Some((DamageRoll::plain(damage), DamageRoll::plain(crit_damage)))
 }
 
 pub fn calculate_futuresight_damage(
@@ -907,6 +977,21 @@ pub fn calculate_futuresight_damage(
     let attacking_stat = attacking_side.pokemon[attacking_side_pokemon_index].special_attack;
     let defending_stat = defending_side.get_active_immutable().special_defense;
     let attacker = attacking_side.get_active_immutable();
+    if cfg!(feature = "champions") {
+        let hit = stepwise_damage(
+            (attacking_side, attacker, attacking_stat),
+            (
+                defending_side,
+                defending_side.get_active_immutable(),
+                defending_stat,
+            ),
+            &Weather::NONE,
+            &Terrain::NONE,
+            MOVES.get(&Choices::FUTURESIGHT).unwrap(),
+            false,
+        );
+        return hit.average() as i16;
+    }
     let (mut damage, _) = common_pkmn_damage_calc(
         attacking_side,
         attacker,
@@ -1338,7 +1423,10 @@ mod tests {
             DamageRolls::Average,
         );
 
-        assert_eq!(15, dmg.unwrap().0);
+        assert_eq!(
+            if cfg!(feature = "champions") { 16 } else { 15 },
+            dmg.unwrap().0
+        );
     }
 
     macro_rules! weather_tests {
@@ -1537,7 +1625,7 @@ mod tests {
         }
     }
     burn_tests! {
-        test_physical_move_when_burned_reduces: (MoveCategory::Physical, 15),
+        test_physical_move_when_burned_reduces: (MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
         test_special_move_when_burned_does_not_reduce: (MoveCategory::Special, 32),
     }
 
@@ -1566,14 +1654,14 @@ mod tests {
         }
     }
     screens_tests! {
-        test_reflect_reduces_physical_damage_by_half: (1, 0, 0, MoveCategory::Physical, 15),
-        test_lightscreen_reduces_special_damage_by_half: (0, 1, 0, MoveCategory::Special, 15),
-        test_auroraveil_reduces_physical_damage_by_half: (0, 0, 1, MoveCategory::Physical, 15),
-        test_auroraveil_reduces_special_damage_by_half: (0, 0, 1, MoveCategory::Special, 15),
+        test_reflect_reduces_physical_damage_by_half: (1, 0, 0, MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_lightscreen_reduces_special_damage_by_half: (0, 1, 0, MoveCategory::Special, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_auroraveil_reduces_physical_damage_by_half: (0, 0, 1, MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_auroraveil_reduces_special_damage_by_half: (0, 0, 1, MoveCategory::Special, if cfg!(feature = "champions") { 16 } else { 15 }),
         test_reflect_does_not_reduce_special_damage: (1, 0, 0, MoveCategory::Special, 32),
         test_light_screen_does_not_reduce_physical_damage: (0, 1, 0, MoveCategory::Physical, 32),
-        test_auroraveil_does_not_stack_with_reflect: (1, 1, 1, MoveCategory::Physical, 15),
-        test_auroraveil_does_not_stack_with_lightscreen: (1, 1, 1, MoveCategory::Special, 15),
+        test_auroraveil_does_not_stack_with_reflect: (1, 1, 1, MoveCategory::Physical, if cfg!(feature = "champions") { 16 } else { 15 }),
+        test_auroraveil_does_not_stack_with_lightscreen: (1, 1, 1, MoveCategory::Special, if cfg!(feature = "champions") { 16 } else { 15 }),
     }
 
     macro_rules! volatile_status_tests{

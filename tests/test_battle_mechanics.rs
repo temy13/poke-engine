@@ -576,17 +576,26 @@ fn test_branch_when_a_roll_can_kill() {
 
     // This damage roll is 44-52, so it can kill
     // Normally without considering the roll, the damage is 48 (0.925 * 52)
+    // (Champions rounds after the roll: 43 to 52, average 48)
     // The roll itself has a 25% chance of killing but the extra chance is accounting for a crit
     let expected_instructions = vec![
         StateInstructions {
-            percentage: 71.875,
+            percentage: if cfg!(feature = "champions") {
+                77.86458
+            } else {
+                71.875
+            },
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 46,
             })],
         },
         StateInstructions {
-            percentage: 28.125,
+            percentage: if cfg!(feature = "champions") {
+                22.135418
+            } else {
+                28.125
+            },
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 50,
@@ -621,17 +630,25 @@ fn test_branch_when_a_roll_can_kill_on_the_low_side() {
     );
 
     // This damage roll is 44-52, so it can kill
-    // Normally without considering the roll, the damage is 48 (0.925 * 52)
+    // Normally without considering the roll, the damage is 48 (0.925 * 52). Champions rounds after the roll: 43-52
     let expected_instructions = vec![
         StateInstructions {
-            percentage: 11.979169,
+            percentage: if cfg!(feature = "champions") {
+                5.989581
+            } else {
+                11.979169
+            },
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 44,
+                damage_amount: if cfg!(feature = "champions") { 43 } else { 44 },
             })],
         },
         StateInstructions {
-            percentage: 88.02083,
+            percentage: if cfg!(feature = "champions") {
+                94.01042
+            } else {
+                88.02083
+            },
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
                 damage_amount: 45,
@@ -643,8 +660,9 @@ fn test_branch_when_a_roll_can_kill_on_the_low_side() {
 
 #[test]
 fn test_min_damage_killing_does_not_branch() {
+    let lowest_roll = if cfg!(feature = "champions") { 43 } else { 44 };
     let mut state = State::default();
-    state.side_two.get_active().hp = 44;
+    state.side_two.get_active().hp = lowest_roll;
 
     let move_one = Choices::TACKLE;
     let move_two = Choices::SPLASH;
@@ -668,7 +686,7 @@ fn test_min_damage_killing_does_not_branch() {
         percentage: 100.00,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 44,
+            damage_amount: lowest_roll,
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -1608,7 +1626,7 @@ fn test_move_that_goes_through_protect() {
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideOne,
-                damage_amount: 37,
+                damage_amount: if cfg!(feature = "champions") { 36 } else { 37 },
             }),
             Instruction::RemoveVolatileStatus(RemoveVolatileStatusInstruction {
                 side_ref: SideReference::SideOne,
@@ -2321,7 +2339,7 @@ fn test_color_change_does_not_activate_if_type_is_already_the_same() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideOne,
-            damage_amount: 7,
+            damage_amount: if cfg!(feature = "champions") { 8 } else { 7 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -2474,7 +2492,7 @@ fn test_moldbreaker_ignores_wellbakedbody() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 15,
+            damage_amount: if cfg!(feature = "champions") { 16 } else { 15 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -2679,7 +2697,7 @@ fn test_bypassing_protect_does_not_inflict_burn_against_burning_bulwark() {
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideOne,
-                damage_amount: 37,
+                damage_amount: if cfg!(feature = "champions") { 36 } else { 37 },
             }),
             Instruction::RemoveVolatileStatus(RemoveVolatileStatusInstruction {
                 side_ref: SideReference::SideOne,
@@ -4753,7 +4771,7 @@ fn test_thunderclap_fails_versus_faster_attacking_move() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideOne,
-            damage_amount: 95,
+            damage_amount: if cfg!(feature = "champions") { 94 } else { 95 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -4773,7 +4791,7 @@ fn test_suckerpunch_fails_versus_faster_attacking_move() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideOne,
-            damage_amount: 95,
+            damage_amount: if cfg!(feature = "champions") { 94 } else { 95 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -7422,7 +7440,7 @@ fn test_protosynthesisspa_boosts_spa() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 41,
+            damage_amount: if cfg!(feature = "champions") { 42 } else { 41 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -7446,7 +7464,7 @@ fn test_protosynthesisspd_boosts_spd() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 24,
+            damage_amount: if cfg!(feature = "champions") { 25 } else { 24 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -9569,7 +9587,11 @@ fn test_rock_spdef_in_sand_versus_secretsword_doesnt_change_damageroll() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideOne,
-            damage_amount: 135,
+            damage_amount: if cfg!(feature = "champions") {
+                134
+            } else {
+                135
+            },
         })],
     }];
     assert_eq!(first_instructions, second_instructions);
@@ -9799,7 +9821,11 @@ fn test_bodypress() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 375, // 127 with defense of 100 and no boosts
+            damage_amount: if cfg!(feature = "champions") {
+                374
+            } else {
+                375
+            }, // 127 with defense of 100 and no boosts
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -11000,7 +11026,7 @@ fn test_triattack() {
             percentage: 81.2949981,
             instruction_list: vec![Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 95,
+                damage_amount: if cfg!(feature = "champions") { 94 } else { 95 },
             })],
         },
         StateInstructions {
@@ -11008,7 +11034,7 @@ fn test_triattack() {
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
-                    damage_amount: 95,
+                    damage_amount: if cfg!(feature = "champions") { 94 } else { 95 },
                 }),
                 Instruction::ChangeStatus(ChangeStatusInstruction {
                     side_ref: SideReference::SideTwo,
@@ -11023,7 +11049,7 @@ fn test_triattack() {
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
-                    damage_amount: 95,
+                    damage_amount: if cfg!(feature = "champions") { 94 } else { 95 },
                 }),
                 Instruction::ChangeStatus(ChangeStatusInstruction {
                     side_ref: SideReference::SideTwo,
@@ -11033,7 +11059,7 @@ fn test_triattack() {
                 }),
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
-                    damage_amount: 5,
+                    damage_amount: if cfg!(feature = "champions") { 6 } else { 5 },
                 }),
             ],
         },
@@ -11042,7 +11068,7 @@ fn test_triattack() {
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
-                    damage_amount: 95,
+                    damage_amount: if cfg!(feature = "champions") { 94 } else { 95 },
                 }),
                 Instruction::ChangeStatus(ChangeStatusInstruction {
                     side_ref: SideReference::SideTwo,
@@ -16440,7 +16466,7 @@ fn test_lowkick_basepower_lowest_damage() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 33,
+            damage_amount: if cfg!(feature = "champions") { 32 } else { 33 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -18561,7 +18587,7 @@ fn test_tablets_of_ruin() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 37,
+            damage_amount: if cfg!(feature = "champions") { 36 } else { 37 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -20276,7 +20302,7 @@ fn test_scrappy_fighting_move_becomes_supereffective_against_ghost_normal() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 81,
+            damage_amount: if cfg!(feature = "champions") { 80 } else { 81 },
         })],
     }];
     assert_eq!(vec_of_instructions, vec_of_instructions_after_scrappy);
@@ -21715,7 +21741,11 @@ fn test_upperhand_against_priority() {
         instruction_list: vec![
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 103,
+                damage_amount: if cfg!(feature = "champions") {
+                    102
+                } else {
+                    103
+                },
             }),
             Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
                 side_ref: SideReference::SideTwo,
@@ -21811,7 +21841,7 @@ fn test_thickclub() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 95,
+            damage_amount: if cfg!(feature = "champions") { 94 } else { 95 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -22954,7 +22984,7 @@ fn test_gen9_rapidspin_boosts_speed() {
         instruction_list: vec![
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 61,
+                damage_amount: if cfg!(feature = "champions") { 60 } else { 61 },
             }),
             Instruction::Boost(BoostInstruction {
                 side_ref: SideReference::SideOne,
@@ -28451,7 +28481,7 @@ fn test_rolls_that_do_not_knock_out_split_where_the_sandstorm_finishes_the_targe
 fn test_damage_rolls_split_where_the_targets_later_recoil_knocks_it_out() {
     let mut state = State::default();
     state.side_one.get_active().speed = 150;
-    state.side_two.get_active().hp = 78;
+    state.side_two.get_active().hp = 80;
     state
         .side_one
         .get_active()
@@ -28478,7 +28508,7 @@ fn test_damage_rolls_split_where_the_targets_later_recoil_knocks_it_out() {
                     _ => None,
                 })
                 .sum::<i16>()
-                >= 78
+                >= 80
         })
         .map(|b| b.percentage)
         .sum();

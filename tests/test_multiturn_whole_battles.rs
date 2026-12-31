@@ -2,8 +2,9 @@
 //! Rules that went wrong only in whole battles, found by poke-ai/scripts/engine_parity/lockstep.py
 //! (temy13/poke#138). Each follows Showdown's Champions rules.
 
-use poke_engine::choices::Choices;
+use poke_engine::choices::{Choices, MOVES};
 use poke_engine::engine::abilities::Abilities;
+use poke_engine::engine::damage_calc::{calculate_damage, DamageRolls};
 use poke_engine::engine::generate_instructions::{
     expected_damage, generate_instructions_for_bss_team_preview,
     generate_instructions_from_move_pair,
@@ -2380,16 +2381,96 @@ fn test_a_protect_that_fails_counts_as_a_failed_move() {
 }
 
 #[test]
-fn test_palafin_comes_back_as_no_hero() {
-    let mut state = battle(&[Choices::REVIVALBLESSING], &[Choices::SPLASH]);
-    let palafin = &mut state.side_one.pokemon.pkmn[1];
-    palafin.id = PokemonName::PALAFINHERO;
+fn test_palafin_comes_back_as_it_fell() {
+    for id in [PokemonName::PALAFINHERO, PokemonName::PALAFIN] {
+        let mut state = battle(&[Choices::REVIVALBLESSING], &[Choices::SPLASH]);
+        let palafin = &mut state.side_one.pokemon.pkmn[1];
+        palafin.id = id;
+        palafin.ability = Abilities::ZEROTOHERO;
+        palafin.hp = 0;
+        play(&mut state, M0, M0);
+        play(&mut state, OUT, M0);
+        let palafin = &state.side_one.pokemon.pkmn[1];
+        assert_eq!((palafin.id, palafin.hp), (id, 500));
+    }
+    // and one that falls before it ever left does not become a hero as it is replaced
+    let mut state = battle(&[Choices::SPLASH], &[Choices::SPLASH]);
+    let palafin = state.side_one.get_active();
+    palafin.id = PokemonName::PALAFIN;
+    palafin.ability = Abilities::ZEROTOHERO;
     palafin.hp = 0;
+    play(&mut state, OUT, WAIT);
+    assert_eq!(state.side_one.pokemon.pkmn[0].id, PokemonName::PALAFIN);
+}
+
+#[test]
+fn test_one_revived_asleep_starts_its_next_sleep_anew() {
+    let mut state = battle(&[Choices::REVIVALBLESSING], &[Choices::SPLASH]);
+    let fallen = &mut state.side_one.pokemon.pkmn[1];
+    fallen.id = PokemonName::PIKACHU;
+    fallen.hp = 0;
+    fallen.status = PokemonStatus::SLEEP;
+    fallen.sleep_turns = 2;
     play(&mut state, M0, M0);
     play(&mut state, OUT, M0);
-    assert_eq!(state.side_one.active_index, PokemonIndex::P0);
-    let palafin = &state.side_one.pokemon.pkmn[1];
-    assert_eq!((palafin.id, palafin.hp), (PokemonName::PALAFIN, 500));
+    let revived = &state.side_one.pokemon.pkmn[1];
+    assert_eq!((revived.hp, revived.sleep_turns), (500, 0));
+}
+
+#[test]
+fn test_a_life_orb_costs_its_holder_for_knocking_out_a_red_card() {
+    let mut state = battle(&[Choices::TACKLE], &[Choices::SPLASH]);
+    state.side_one.get_active().item = Items::LIFEORB;
+    state.side_two.get_active().item = Items::REDCARD;
+    let hit = 1000 - hp(&outcomes(&mut state, M0, M0)[0].1.side_two);
+    state.side_two.get_active().hp = hit;
+    let full = hp(&state.side_one);
+    let all = outcomes_by_roll(&mut state, M0, M0);
+    let fell = |after: &State| hp(&after.side_two) == 0;
+    assert!(all.iter().any(|o| fell(&o.1)) && all.iter().any(|o| !fell(&o.1)));
+    for (_, after) in all.iter().filter(|o| fell(&o.1)) {
+        assert!(hp(&after.side_one) < full);
+    }
+}
+
+#[test]
+fn test_a_leech_seed_that_fails_beside_an_endure_has_failed() {
+    for guard in [Choices::ENDURE, Choices::KINGSSHIELD] {
+        let mut state = battle(&[Choices::LEECHSEED, Choices::STOMPINGTANTRUM], &[guard]);
+        state
+            .side_two
+            .volatile_statuses
+            .insert(PokemonVolatileStatus::LEECHSEED);
+        for (_, after) in outcomes(&mut state, M0, M0) {
+            assert!(has(&after.side_one, PokemonVolatileStatus::MOVEFAILED));
+        }
+    }
+}
+
+#[test]
+fn test_the_roll_comes_before_stab_and_the_type() {
+    // 4 damage before the roll: only the highest of the 16 keeps it, the others leave 3
+    let mut state = battle(&[Choices::PINMISSILE], &[Choices::SPLASH]);
+    let user = state.side_one.get_active();
+    (user.level, user.attack) = (50, 260);
+    user.types = (PokemonType::BUG, PokemonType::FIGHTING);
+    let target = state.side_two.get_active();
+    target.defense = 1020;
+    target.types = (PokemonType::WATER, PokemonType::PSYCHIC);
+    let pin_missile = MOVES.get(&Choices::PINMISSILE).unwrap();
+    let hit = |rolls| {
+        calculate_damage(&state, &SideReference::SideOne, pin_missile, rolls)
+            .unwrap()
+            .0
+    };
+    assert_eq!(
+        (
+            hit(DamageRolls::Min),
+            hit(DamageRolls::Average),
+            hit(DamageRolls::Max)
+        ),
+        (8, 8, 12)
+    );
 }
 
 #[test]

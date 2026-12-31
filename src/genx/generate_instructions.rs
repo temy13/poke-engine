@@ -37,7 +37,8 @@ use crate::instruction::{DisableMoveInstruction, EnableMoveInstruction};
 
 use super::damage_calc::calculate_futuresight_damage;
 use super::damage_calc::{
-    calculate_damage, target_is_grounded, type_effectiveness_modifier, DamageRolls,
+    calculate_damage, calculate_rolls, target_is_grounded, type_effectiveness_modifier, DamageRoll,
+    DamageRolls,
 };
 use super::items::{
     eat_berry_again, get_choice_move_disable_instructions, is_berry, item_before_move,
@@ -414,60 +415,25 @@ fn revive(
             new_status: PokemonStatus::NONE,
         }));
     }
+    // the next sleep starts its count anew
+    if fallen.sleep_turns > 0 {
+        list.push(Instruction::SetSleepTurns(SetSleepTurnsInstruction {
+            side_ref: *side_ref,
+            pokemon_index,
+            new_turns: 0,
+            previous_turns: fallen.sleep_turns,
+        }));
+    }
+    if fallen.rest_turns > 0 {
+        list.push(Instruction::SetRestTurns(SetSleepTurnsInstruction {
+            side_ref: *side_ref,
+            pokemon_index,
+            new_turns: 0,
+            previous_turns: fallen.rest_turns,
+        }));
+    }
     state.apply_instructions(&list);
     instructions.instruction_list.extend(list);
-    palafin_is_no_hero(state, pokemon_index, side_ref, instructions);
-}
-
-const PALAFIN_WEIGHT_HG: i16 = 602;
-
-/// A Palafin that fainted as a hero is an ordinary one again. The instructions for a forme act on the active
-/// Pokemon, so it is made that for as long as they take.
-fn palafin_is_no_hero(
-    state: &mut State,
-    pokemon_index: PokemonIndex,
-    side_ref: &SideReference,
-    instructions: &mut StateInstructions,
-) {
-    let side = state.get_side(side_ref);
-    if side.pokemon[pokemon_index].id != PokemonName::PALAFINHERO {
-        return;
-    }
-    let active_index = side.active_index;
-    let step = |previous_index, next_index| {
-        Instruction::Switch(SwitchInstruction {
-            side_ref: *side_ref,
-            previous_index,
-            next_index,
-        })
-    };
-    side.active_index = pokemon_index;
-    instructions
-        .instruction_list
-        .push(step(active_index, pokemon_index));
-    let palafin = side.get_active();
-    instructions
-        .instruction_list
-        .push(Instruction::FormeChange(FormeChangeInstruction {
-            side_ref: *side_ref,
-            name_change: PokemonName::PALAFIN as i16 - PokemonName::PALAFINHERO as i16,
-        }));
-    palafin.id = PokemonName::PALAFIN;
-    palafin.recalculate_stats(side_ref, instructions);
-    let change_hg = PALAFIN_WEIGHT_HG - (palafin.weight_kg * 10.0).round() as i16;
-    if change_hg != 0 {
-        instructions
-            .instruction_list
-            .push(Instruction::ChangeWeight(ChangeWeightInstruction {
-                side_ref: *side_ref,
-                change_hg,
-            }));
-        palafin.weight_kg = PALAFIN_WEIGHT_HG as f32 / 10.0;
-    }
-    side.active_index = active_index;
-    instructions
-        .instruction_list
-        .push(step(pokemon_index, active_index));
 }
 
 /// The switch a side chose. Stealth Rock can send the holder of an Emergency Exit straight out again,
@@ -2037,17 +2003,13 @@ fn later_contact_cost(state: &State, attacking_side: &SideReference, later: &(Ch
 
 /// The 16 damage rolls of a hit, in bands between `thresholds`: each band's average damage and
 /// number of rolls, the empty bands left out
-fn damage_roll_bands(max_damage: i16, thresholds: &mut Vec<i16>) -> Vec<(i16, i16)> {
+fn damage_roll_bands(rolls: DamageRoll, thresholds: &mut Vec<i16>) -> Vec<(i16, i16)> {
     thresholds.sort();
     let mut bands = vec![(0i32, 0i16); thresholds.len() + 1];
-    let increment = max_damage as f32 * 0.01;
-    let mut damage = max_damage as f32 * 0.85;
-    for _ in 0..16 {
-        let roll = damage as i16;
+    for roll in rolls.all() {
         let band = thresholds.iter().filter(|t| roll >= **t).count();
         bands[band].0 += roll as i32;
         bands[band].1 += 1;
-        damage += increment;
     }
     bands
         .into_iter()
@@ -2058,20 +2020,17 @@ fn damage_roll_bands(max_damage: i16, thresholds: &mut Vec<i16>) -> Vec<(i16, i1
 
 /// The 16 damage rolls of a hit split at `threshold`: (average, count) of the rolls below it, then
 /// of the rolls at or above it. An average is 0 when its side has no rolls.
-fn split_damage_rolls(max_damage: i16, threshold: i16) -> ((i16, i16), (i16, i16)) {
-    let increment = max_damage as f32 * 0.01;
-    let mut damage = max_damage as f32 * 0.85;
+fn split_damage_rolls(rolls: DamageRoll, threshold: i16) -> ((i16, i16), (i16, i16)) {
     let (mut total_below, mut num_below) = (0, 0);
     let (mut total_above, mut num_above) = (0, 0);
-    for _ in 0..16 {
-        if (damage as i16) < threshold {
-            total_below += damage as i16;
+    for roll in rolls.all() {
+        if roll < threshold {
+            total_below += roll;
             num_below += 1;
         } else {
-            total_above += damage as i16;
+            total_above += roll;
             num_above += 1;
         }
-        damage += increment;
     }
     let average = |total: i16, num: i16| if num == 0 { 0 } else { total / num };
     (
@@ -2361,7 +2320,7 @@ fn check_move_hit_or_miss(
     state: &mut State,
     choice: &Choice,
     attacking_side_ref: &SideReference,
-    damage: Option<(i16, i16)>,
+    damage: Option<(DamageRoll, DamageRoll)>,
     incoming_instructions: &mut StateInstructions,
     frozen_instructions: &mut Vec<StateInstructions>,
 ) {
@@ -2374,7 +2333,7 @@ fn check_move_hit_or_miss(
     Otherwise, update the incoming instructions' percent_hit to reflect the chance of the move hitting
     */
     let mut percent_hit = chance_to_hit(state, choice, attacking_side_ref);
-    if Some((0, 0)) == damage {
+    if damage.is_some_and(|(regular, crit)| regular.is_zero() && crit.is_zero()) {
         percent_hit = 0.0;
     }
     let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
@@ -4044,6 +4003,14 @@ pub fn generate_instructions_from_move(
     let shielded = (deals_damage || targets_the_opposing_pokemon(choice))
         && PROTECT_VOLATILES
             .iter()
+            .filter(|v| match v {
+                PokemonVolatileStatus::ENDURE => false,
+                // these let Status moves through
+                PokemonVolatileStatus::KINGSSHIELD | PokemonVolatileStatus::SILKTRAP => {
+                    deals_damage
+                }
+                _ => true,
+            })
             .any(|v| other_side.volatile_statuses.contains(v));
     let failed_before = side
         .volatile_statuses
@@ -4893,12 +4860,13 @@ fn carry_out_the_move(
         if type_effectiveness_modifier(&choice.move_type, defender) == 0.0
             || (choice.move_id.is_ohko() && choice.base_power == 0.0)
         {
-            Some((0, 0))
+            Some((DamageRoll::plain(0.0), DamageRoll::plain(0.0)))
         } else {
-            Some((fixed_damage, fixed_damage))
+            let whole = DamageRoll::plain(fixed_damage as f32);
+            Some((whole, whole))
         }
     } else {
-        calculate_damage(state, &attacking_side, &choice, DamageRolls::Max)
+        calculate_rolls(state, &attacking_side, &choice)
     };
     // Charge has boosted the damage above; it is used up whether the move hits or misses
     let charge_used_up = if cfg!(any(feature = "gen9", feature = "champions")) {
@@ -4959,8 +4927,7 @@ fn carry_out_the_move(
         state.apply_instructions(&doubled_instructions.instruction_list);
         let mut doubled_choice = choice.clone();
         doubled_choice.base_power *= 2.0;
-        let doubled_damage =
-            calculate_damage(state, &attacking_side, &doubled_choice, DamageRolls::Max);
+        let doubled_damage = calculate_rolls(state, &attacking_side, &doubled_choice);
         hit_with_damage(
             state,
             &mut doubled_choice,
@@ -4999,7 +4966,7 @@ fn hit_with_damage(
     attacking_side: SideReference,
     incoming_instructions: StateInstructions,
     final_instructions: &mut Vec<StateInstructions>,
-    damage: Option<(i16, i16)>,
+    damage: Option<(DamageRoll, DamageRoll)>,
     fixed_damage: Option<i16>,
     branch_on_damage: bool,
 ) {
@@ -5024,7 +4991,7 @@ fn hit_with_damage(
         // the weaker ones
         let damage = if choice.multi_hit() == MultiHitMove::TripleAxel {
             let scale = (hit_count as f32 + 1.0) / 4.0;
-            damage.map(|(d, c)| ((d as f32 * scale) as i16, (c as f32 * scale) as i16))
+            damage.map(|(d, c)| (d.scaled(scale), c.scaled(scale)))
         } else {
             damage
         };
@@ -5158,7 +5125,7 @@ fn hit_with_damage_times(
     attacking_side: SideReference,
     mut incoming_instructions: StateInstructions,
     final_instructions: &mut Vec<StateInstructions>,
-    damage: Option<(i16, i16)>,
+    damage: Option<(DamageRoll, DamageRoll)>,
     fixed_damage: Option<i16>,
     branch_on_damage: bool,
     hit_count: i8,
@@ -5170,10 +5137,11 @@ fn hit_with_damage_times(
     // other outcomes of the hit, each with its own damage: a knock-out roll, a crit, or the rolls
     // that let a Sitrus Berry be eaten
     let mut branches: Vec<(StateInstructions, i16)> = Vec::new();
-    if let Some((max_damage_dealt, max_crit_damage)) = damage {
+    if let Some((rolls, crit_rolls)) = damage {
+        let max_damage_dealt = rolls.max();
         does_damage = true;
-        let avg_damage_dealt = (max_damage_dealt as f32 * 0.925) as i16;
-        let min_damage_dealt = (max_damage_dealt as f32 * 0.85) as i16;
+        let avg_damage_dealt = rolls.average() as i16;
+        let min_damage_dealt = rolls.min();
         // the damage one hit must do for all of them together to knock out
         let sitrus = sitrus_between_hits(state, &attacking_side, hit_count);
         // what a Substitute takes splits the rolls where it breaks
@@ -5198,7 +5166,7 @@ fn hit_with_damage_times(
             && min_damage_dealt < kill_damage_per_hit
         {
             let ((average_non_kill_damage, num_non_kill_rolls), (_, num_kill_rolls)) =
-                split_damage_rolls(max_damage_dealt, kill_damage_per_hit);
+                split_damage_rolls(rolls, kill_damage_per_hit);
 
             let crit_rate = crit_chance(attacker_side, defender_active, choice);
             // a crit knocks out with one hit; of several hits each rolls its own damage and crit
@@ -5206,7 +5174,7 @@ fn hit_with_damage_times(
                 ((1.0 - crit_rate) * (num_kill_rolls as f32 / 16.0)) + crit_rate
             } else {
                 independent_kill_chance(
-                    (max_damage_dealt, max_crit_damage),
+                    (rolls, crit_rolls),
                     crit_rate,
                     defender_active.hp,
                     hit_count,
@@ -5228,9 +5196,9 @@ fn hit_with_damage_times(
             // later Substitute, Life Orb, recoil or Rocky Helmet, or for what it loses at the end of the turn,
             // are their own branch
             let cost = later_self_cost(state, &attacking_side, choice, defender_choice)
-                + lost_at_the_end_of_turn(state, &attacking_side.get_other_side());
+                + lost_at_the_end_of_turn(state, choice, &attacking_side);
             let ((paying_damage, num_paying), _) =
-                split_damage_rolls(max_damage_dealt, defender_active.hp - cost);
+                split_damage_rolls(rolls, defender_active.hp - cost);
             let num_short = num_non_kill_rolls - num_paying;
             if hit_count == 1 && !hits_substitute && cost > 0 && num_paying > 0 && num_short > 0 {
                 let short_damage = ((average_non_kill_damage as i32 * num_non_kill_rolls as i32
@@ -5252,13 +5220,11 @@ fn hit_with_damage_times(
             } else {
                 1.0 - (1.0 - hit_crit_rate).powi(hit_count as i32)
             };
-            let crit_damage = ((max_crit_damage as f32
-                + (hit_count as f32 - 1.0) * max_damage_dealt as f32)
-                * 0.925
+            let crit_damage = ((crit_rolls.average() + (hit_count as f32 - 1.0) * rolls.average())
                 / hit_count as f32) as i16;
             // a single crit can knock out on only its higher rolls
             let ((non_kill_crit_damage, num_non_kill_crits), (_, num_kill_crits)) =
-                split_damage_rolls(max_crit_damage, kill_damage_per_hit);
+                split_damage_rolls(crit_rolls, kill_damage_per_hit);
             if hit_count == 1 && num_non_kill_crits > 0 && num_kill_crits > 0 {
                 let mut kill_ins = incoming_instructions.clone();
                 kill_ins.update_percentage(crit_rate * num_kill_crits as f32 / 16.0);
@@ -5286,12 +5252,12 @@ fn hit_with_damage_times(
                 branches.push((branch_ins, crit_damage));
             }
             incoming_instructions.update_percentage(1.0 - crit_rate);
-            regular_damage = (max_damage_dealt as f32 * 0.925) as i16;
+            regular_damage = avg_damage_dealt;
 
             // a Sitrus Berry is eaten only by the rolls that take its holder to half HP, counting
             // the HP it pays after this hit for a Substitute, its Life Orb, recoil or Rocky Helmet
             let later_self_cost = later_self_cost(state, &attacking_side, choice, defender_choice);
-            let lost_later = lost_at_the_end_of_turn(state, &attacking_side.get_other_side());
+            let lost_later = lost_at_the_end_of_turn(state, choice, &attacking_side);
             // the Berry is also eaten when the end of the turn takes its holder to half
             let sitrus_threshold =
                 defender_active.hp - defender_active.maxhp / 2 - later_self_cost - lost_later;
@@ -5352,7 +5318,7 @@ fn hit_with_damage_times(
                     );
                 }
             }
-            let bands = damage_roll_bands(max_damage_dealt, &mut thresholds);
+            let bands = damage_roll_bands(rolls, &mut thresholds);
             if bands.len() > 1 {
                 let not_crit = incoming_instructions.clone();
                 for (i, (band_damage, num_rolls)) in bands.iter().enumerate() {
@@ -5373,7 +5339,7 @@ fn hit_with_damage_times(
                 choice,
             )
         {
-            regular_damage = (max_crit_damage as f32 * 0.925) as i16;
+            regular_damage = crit_rolls.average() as i16;
             let applied = incoming_instructions.instruction_list.len();
             anger_point(
                 defender_side,
@@ -5465,8 +5431,8 @@ fn takes_sandstorm_damage(pkmn: &Pokemon) -> bool {
 
 /// What the target loses at the end of this turn, its Leftovers' healing taken off: a hit that leaves no more
 /// HP than this knocks it out by the turn's end
-fn lost_at_the_end_of_turn(state: &State, side_ref: &SideReference) -> i16 {
-    let side = state.get_side_immutable(side_ref);
+fn lost_at_the_end_of_turn(state: &State, choice: &Choice, attacking_side: &SideReference) -> i16 {
+    let side = state.get_side_immutable(&attacking_side.get_other_side());
     let pkmn = side.get_active_immutable();
     let has = |volatile_status| side.volatile_statuses.contains(&volatile_status);
     let mut lost = 0;
@@ -5489,7 +5455,12 @@ fn lost_at_the_end_of_turn(state: &State, side_ref: &SideReference) -> i16 {
     if has(PokemonVolatileStatus::LEECHSEED) {
         lost += pkmn.maxhp / 8;
     }
-    if has(PokemonVolatileStatus::PARTIALLYTRAPPED) {
+    // the trap may start with this very hit
+    let traps = choice.volatile_status.as_ref().is_some_and(|v| {
+        v.volatile_status == PokemonVolatileStatus::PARTIALLYTRAPPED
+            && v.target == MoveTarget::Opponent
+    }) && !has(PokemonVolatileStatus::SUBSTITUTE);
+    if traps || has(PokemonVolatileStatus::PARTIALLYTRAPPED) {
         lost += (pkmn.maxhp as f32 * PARTIALLY_TRAPPED_DAMAGE_PCT) as i16;
     }
     if lost > 0 && pkmn.item == Items::LEFTOVERS && !has(PokemonVolatileStatus::HEALBLOCK) {
@@ -5562,7 +5533,7 @@ type SitrusBetweenHits = Option<(i16, i16)>;
 /// The chance that `hit_count` hits, each with its own crit roll and its own one of the 16 damage
 /// rolls, take `hp`, counting a Sitrus Berry eaten between them
 fn independent_kill_chance(
-    (max_damage, max_crit_damage): (i16, i16),
+    (regular, crit): (DamageRoll, DamageRoll),
     crit_rate: f32,
     hp: i16,
     hit_count: i8,
@@ -5571,14 +5542,10 @@ fn independent_kill_chance(
     full_hp_halved: bool,
     sitrus: SitrusBetweenHits,
 ) -> f32 {
-    let rolls_of = |max: i16, chance: f64| {
-        (0..16).map(move |i| {
-            let roll = (max as f32 * 0.85 + max as f32 * 0.01 * i as f32) as i16;
-            (roll, chance / 16.0)
-        })
-    };
-    let rolls: Vec<(i16, f64)> = rolls_of(max_damage, 1.0 - crit_rate as f64)
-        .chain(rolls_of(max_crit_damage, crit_rate as f64))
+    let rolls_of =
+        |rolls: DamageRoll, chance: f64| rolls.all().map(move |roll| (roll, chance / 16.0));
+    let rolls: Vec<(i16, f64)> = rolls_of(regular, 1.0 - crit_rate as f64)
+        .chain(rolls_of(crit, crit_rate as f64))
         .collect();
     let heal = sitrus.map_or(0, |(_, heal)| heal);
     let size = (hp.max(0) + heal) as usize + 1;
@@ -7373,6 +7340,14 @@ fn eject_button_after_hit(
     true
 }
 
+fn spare_the_life_orbs_cost(choice: &mut Choice) {
+    if let Some(secondaries) = &mut choice.secondaries {
+        secondaries.retain(|s| {
+            !(s.target == MoveTarget::User && matches!(s.effect, Effect::Heal(h) if h == -0.1))
+        });
+    }
+}
+
 /// Red Card, held by the Pokemon just hit, is used up to drag its attacker out: true when it does,
 /// and the caller then drags `attacking_side_ref`
 fn red_card_after_hit(
@@ -7887,19 +7862,15 @@ fn run_move(
             &mut instructions,
         )
     {
-        // the dragged-out attacker pays nothing for its Life Orb
+        // the dragged-out attacker pays nothing for its Life Orb; the hit's other outcomes still use `choice`
+        let mut choice = choice.clone();
         if state
             .get_side_immutable(&attacking_side)
             .get_active_immutable()
             .item
             == Items::LIFEORB
         {
-            if let Some(secondaries) = &mut choice.secondaries {
-                secondaries.retain(|s| {
-                    !(s.target == MoveTarget::User
-                        && matches!(s.effect, Effect::Heal(h) if h == -0.1))
-                });
-            }
+            spare_the_life_orbs_cost(&mut choice);
         }
         // the hit's secondary effects come before Red Card
         secondaries_then_drag(
@@ -8075,22 +8046,23 @@ fn run_move(
         eat_sitrus_berry_at_half_hp(state, &attacking_side.get_other_side(), &mut instructions);
     }
 
-    // a Life Orb that Pickpocket takes costs its old holder nothing
+    // a Life Orb that Pickpocket takes costs its old holder nothing; the hit's other outcomes still use `choice`
+    let mut without_cost;
     let (attacker_side, defender_side) = state.get_both_sides_immutable(&attacking_side);
     let holder = defender_side.get_active_immutable();
-    if attacker_side.get_active_immutable().item == Items::LIFEORB
+    let choice = if attacker_side.get_active_immutable().item == Items::LIFEORB
         && holder.ability == Abilities::PICKPOCKET
         && holder.hp > 0
         && matches!(holder.item, Items::NONE | Items::AIRBALLOON)
         && choice.flags.contact
         && !hit_sub
     {
-        if let Some(secondaries) = &mut choice.secondaries {
-            secondaries.retain(|s| {
-                !(s.target == MoveTarget::User && matches!(s.effect, Effect::Heal(h) if h == -0.1))
-            });
-        }
-    }
+        without_cost = choice.clone();
+        spare_the_life_orbs_cost(&mut without_cost);
+        &mut without_cost
+    } else {
+        choice
+    };
 
     let first_branch = final_instructions.len();
     if state
@@ -9954,7 +9926,16 @@ mod tests {
         // only the top roll on both hits reaches 200
         assert_eq!(
             1.0 / 256.0,
-            independent_kill_chance((100, 150), 0.0, 200, 2, false, None, false, None)
+            independent_kill_chance(
+                (DamageRoll::plain(100.0), DamageRoll::plain(150.0)),
+                0.0,
+                200,
+                2,
+                false,
+                None,
+                false,
+                None
+            )
         );
     }
 
@@ -12125,7 +12106,7 @@ mod tests {
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
-                    damage_amount: 61,
+                    damage_amount: if cfg!(feature = "champions") { 60 } else { 61 },
                 }),
                 Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
                     side_ref: SideReference::SideOne,
@@ -12221,7 +12202,7 @@ mod tests {
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
-                    damage_amount: 61,
+                    damage_amount: if cfg!(feature = "champions") { 60 } else { 61 },
                 }),
                 Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
                     side_ref: SideReference::SideOne,
@@ -12281,7 +12262,7 @@ mod tests {
             instruction_list: vec![
                 Instruction::Damage(DamageInstruction {
                     side_ref: SideReference::SideTwo,
-                    damage_amount: 61,
+                    damage_amount: if cfg!(feature = "champions") { 60 } else { 61 },
                 }),
                 Instruction::Boost(BoostInstruction {
                     side_ref: SideReference::SideOne,
