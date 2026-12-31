@@ -821,6 +821,8 @@ pub struct VolatileStatusDurations {
     /// The hits of the move that felled the side's Rage Fist user, which count again once Revival Blessing has
     /// brought it back and it comes in
     pub felled_by_hits: i8,
+    /// The slot of the move Disable took, counted from 1; 0 where it is not known. Read only while Disable lasts
+    pub disabled_move: i8,
 }
 
 impl Default for VolatileStatusDurations {
@@ -838,6 +840,7 @@ impl Default for VolatileStatusDurations {
             throatchop: 0,
             healblock: 0,
             felled_by_hits: 0,
+            disabled_move: 0,
         }
     }
 }
@@ -857,6 +860,7 @@ impl VolatileStatusDurations {
             ("throatchop", self.throatchop),
             ("healblock", self.healblock),
             ("felled_by_hits", self.felled_by_hits),
+            ("disabled_move", self.disabled_move),
         ];
 
         let mut output = String::new();
@@ -873,7 +877,7 @@ impl VolatileStatusDurations {
 
     pub fn serialize(&self) -> String {
         format!(
-            "{};{};{};{};{};{};{};{};{};{};{};{}",
+            "{};{};{};{};{};{};{};{};{};{};{};{};{}",
             self.confusion,
             self.encore,
             self.lockedmove,
@@ -885,7 +889,8 @@ impl VolatileStatusDurations {
             self.partiallytrapped,
             self.throatchop,
             self.healblock,
-            self.felled_by_hits
+            self.felled_by_hits,
+            self.disabled_move
         )
     }
     pub fn deserialize(serialized: &str) -> VolatileStatusDurations {
@@ -904,6 +909,7 @@ impl VolatileStatusDurations {
             throatchop: split.get(9).map_or(0, |d| d.parse::<i8>().unwrap()),
             healblock: split.get(10).map_or(0, |d| d.parse::<i8>().unwrap()),
             felled_by_hits: split.get(11).map_or(0, |d| d.parse::<i8>().unwrap()),
+            disabled_move: split.get(12).map_or(0, |d| d.parse::<i8>().unwrap()),
         }
     }
 }
@@ -1744,6 +1750,10 @@ impl State {
             #[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3")))]
             PokemonVolatileStatus::FELLEDBYHITS => {
                 side.volatile_status_durations.felled_by_hits += amount;
+            }
+            #[cfg(not(any(feature = "gen1", feature = "gen2", feature = "gen3")))]
+            PokemonVolatileStatus::DISABLEDMOVE => {
+                side.volatile_status_durations.disabled_move += amount;
             }
             PokemonVolatileStatus::TIMESATTACKED => {
                 side.volatile_status_durations.times_attacked += amount;

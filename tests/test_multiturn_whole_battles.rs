@@ -19,6 +19,7 @@ use poke_engine::state::{
 
 const M0: MoveChoice = MoveChoice::Move(PokemonMoveIndex::M0);
 const M1: MoveChoice = MoveChoice::Move(PokemonMoveIndex::M1);
+const M2: MoveChoice = MoveChoice::Move(PokemonMoveIndex::M2);
 const OUT: MoveChoice = MoveChoice::Switch(PokemonIndex::P1);
 const WAIT: MoveChoice = MoveChoice::None;
 const SLOTS: [PokemonMoveIndex; 4] = [
@@ -2943,4 +2944,123 @@ fn test_a_mental_herb_frees_one_that_is_bound_already() {
     assert!(!has(&state.side_two, PokemonVolatileStatus::TAUNT));
     assert!(!has(&state.side_two, PokemonVolatileStatus::ENCORE));
     assert_eq!(state.side_two.get_active().item, Items::NONE);
+}
+
+#[test]
+fn test_a_roost_brings_its_user_to_the_grassy_terrain() {
+    let damage = |terrain| {
+        let mut state = battle(&[Choices::EARTHQUAKE], &[Choices::ROOST]);
+        let user = state.side_two.get_active();
+        user.types = (PokemonType::FIRE, PokemonType::FLYING);
+        user.speed = 500;
+        user.hp = 999;
+        state.terrain.terrain_type = terrain;
+        state.terrain.turns_remaining = 5;
+        let after = outcomes(&mut state, M0, M0);
+        after
+            .iter()
+            .map(|o| 1000 - hp(&o.1.side_two))
+            .min()
+            .unwrap()
+    };
+    // Grassy Terrain halves the hit, and heals a sixteenth at the turn's end
+    let (plain, halved) = (damage(Terrain::NONE), damage(Terrain::GRASSYTERRAIN));
+    assert!(halved <= plain / 2, "{plain} {halved}");
+}
+
+#[test]
+fn test_thermal_exchange_cures_before_the_toxic_spikes_poison() {
+    let mut state = battle(&[Choices::SPLASH], &[Choices::SPLASH]);
+    state.side_one.side_conditions.toxic_spikes = 2;
+    let newcomer = &mut state.side_one.pokemon.pkmn[1];
+    newcomer.ability = Abilities::THERMALEXCHANGE;
+    newcomer.status = PokemonStatus::BURN;
+    play(&mut state, MoveChoice::Switch(PokemonIndex::P1), M0);
+    let status = state.side_one.get_active_immutable().status;
+    assert_eq!(status, PokemonStatus::TOXIC);
+}
+
+#[test]
+fn test_a_sitrus_berry_eaten_for_innards_out_pays_the_recoil() {
+    let mut state = battle(&[Choices::DOUBLEEDGE], &[Choices::SPLASH]);
+    let attacker = state.side_one.get_active();
+    attacker.item = Items::SITRUSBERRY;
+    attacker.hp = 121;
+    attacker.maxhp = 400;
+    attacker.attack = 2000;
+    let target = state.side_two.get_active();
+    target.ability = Abilities::INNARDSOUT;
+    target.hp = 120;
+    play(&mut state, M0, M0);
+    // 121 - 120, 100 from the berry, 40 for the recoil
+    assert_eq!(hp(&state.side_one), 61);
+}
+
+#[test]
+fn test_unburden_come_by_with_skill_swap_answers_the_next_item_lost() {
+    let mut state = battle(&[Choices::SKILLSWAP], &[Choices::KNOCKOFF]);
+    state.side_one.get_active().speed = 500;
+    state.side_one.get_active().item = Items::LEFTOVERS;
+    state.side_two.get_active().ability = Abilities::UNBURDEN;
+    play(&mut state, M0, M0);
+    assert_eq!(state.side_one.get_active().item, Items::NONE);
+    assert!(has(&state.side_one, PokemonVolatileStatus::UNBURDEN));
+}
+
+#[test]
+fn test_a_choice_item_taken_away_leaves_the_move_disable_took() {
+    let moves = [Choices::ENCORE, Choices::SPLASH, Choices::RECOVER];
+    let mut state = battle(&moves, &[Choices::DISABLE, Choices::SPLASH, Choices::TRICK]);
+    play(&mut state, M2, M0);
+    assert_eq!(state.side_one.volatile_status_durations.disabled_move, 3);
+    // locked into Splash, then freed
+    state.side_one.get_active().item = Items::CHOICEBAND;
+    play(&mut state, M1, M2);
+    let moves = &state.side_one.get_active_immutable().moves;
+    assert!(!moves[&PokemonMoveIndex::M0].disabled);
+    assert!(!moves[&PokemonMoveIndex::M1].disabled);
+    assert!(moves[&PokemonMoveIndex::M2].disabled);
+}
+
+#[test]
+fn test_two_last_pokemon_at_one_speed_fall_to_perish_song_in_either_order() {
+    for (speed, chances) in [
+        (200, [50.0, 50.0]),
+        (100, [100.0, 0.0]),
+        (300, [0.0, 100.0]),
+    ] {
+        let mut state = battle(&[Choices::SPLASH], &[Choices::SPLASH]);
+        state.side_two.get_active().speed = 200;
+        state.side_one.get_active().speed = speed;
+        for side in [&mut state.side_one, &mut state.side_two] {
+            alone(side);
+            side.volatile_statuses
+                .insert(PokemonVolatileStatus::PERISH1);
+        }
+        let mut won = [0.0, 0.0];
+        for branch in generate_instructions_from_move_pair(&mut state, &M0, &M0, false) {
+            let list = branch.instruction_list;
+            state.apply_instructions(&list);
+            let outcome = state.outcome_after(&list);
+            state.reverse_instructions(&list);
+            won[(outcome < 0.0) as usize] += branch.percentage;
+        }
+        assert_eq!(won, chances, "{speed}");
+    }
+}
+
+#[test]
+fn test_disable_does_not_give_back_a_move_the_choice_item_holds() {
+    for (item, free) in [(Items::CHOICEBAND, false), (Items::NONE, true)] {
+        let moves = [Choices::ENCORE, Choices::SPLASH, Choices::RECOVER];
+        let mut state = battle(&moves, &[Choices::DISABLE, Choices::SPLASH]);
+        play(&mut state, M2, M0);
+        state.side_one.get_active().item = item;
+        state.side_one.volatile_status_durations.disable = 1;
+        play(&mut state, M1, M1);
+        assert!(!has(&state.side_one, PokemonVolatileStatus::DISABLE));
+        let moves = &state.side_one.get_active_immutable().moves;
+        assert_eq!(!moves[&PokemonMoveIndex::M2].disabled, free, "{item:?}");
+        assert_eq!(!moves[&PokemonMoveIndex::M0].disabled, free, "{item:?}");
+    }
 }

@@ -516,7 +516,6 @@ fn switch_in_effects(
 ) {
     ability_on_switch_in(state, &switching_side_ref, incoming_instructions);
     item_on_switch_in(state, &switching_side_ref, incoming_instructions);
-    use_mental_herb(state, &switching_side_ref, incoming_instructions);
     trace_newcomer(state, &switching_side_ref, incoming_instructions);
     forecast(state, incoming_instructions);
 }
@@ -841,6 +840,12 @@ fn entry_hazards(
     switching_side_ref: SideReference,
     incoming_instructions: &mut StateInstructions,
 ) {
+    // what it carries in and its ability or item answers at once comes first: a Baxcalibur is cured of its burn, and
+    // can then be poisoned
+    cure_what_the_ability_forbids(state, &switching_side_ref, incoming_instructions);
+    use_mental_herb(state, &switching_side_ref, incoming_instructions);
+    eat_sitrus_berry_at_half_hp(state, &switching_side_ref, incoming_instructions);
+
     let side = state.get_side(&switching_side_ref);
     let active = side.get_active_immutable();
     if active.item != Items::HEAVYDUTYBOOTS {
@@ -1141,6 +1146,23 @@ fn apply_disable(
                 amount: duration,
             },
         ));
+    let slot = match move_index {
+        PokemonMoveIndex::M0 => 1,
+        PokemonMoveIndex::M1 => 2,
+        PokemonMoveIndex::M2 => 3,
+        PokemonMoveIndex::M3 => 4,
+        #[allow(unreachable_patterns)]
+        _ => 0,
+    };
+    let amount = slot - side.volatile_status_durations.disabled_move;
+    if amount != 0 {
+        side.volatile_status_durations.disabled_move = slot;
+        instructions.instruction_list.push(count_volatile(
+            side_ref,
+            PokemonVolatileStatus::DISABLEDMOVE,
+            amount,
+        ));
+    }
     let disabled_move = &mut side.get_active().moves[&move_index];
     if !disabled_move.disabled {
         disabled_move.disabled = true;
@@ -1153,10 +1175,20 @@ fn apply_disable(
     }
 }
 
-/// The move Disable took: the last one used if it is disabled (a Choice item may have disabled the
+/// The move Disable took. Where a state came without it: the last one used if it is disabled (a Choice item may have disabled the
 /// others), else the only disabled one
 fn disabled_move_index(side: &Side) -> Option<PokemonMoveIndex> {
     let active = side.get_active_immutable();
+    let told = match side.volatile_status_durations.disabled_move {
+        1 => Some(PokemonMoveIndex::M0),
+        2 => Some(PokemonMoveIndex::M1),
+        3 => Some(PokemonMoveIndex::M2),
+        4 => Some(PokemonMoveIndex::M3),
+        _ => None,
+    };
+    if told.is_some_and(|i| active.moves[&i].disabled) {
+        return told;
+    }
     if let LastUsedMove::Move(move_index) = side.last_used_move {
         if active.moves[&move_index].disabled {
             return Some(move_index);
@@ -1171,6 +1203,30 @@ fn disabled_move_index(side: &Side) -> Option<PokemonMoveIndex> {
     .iter()
     .copied()
     .find(|move_index| active.moves[move_index].disabled)
+}
+
+/// The move that is free again once Disable ends: not one that a Choice item holds back too, which has all the
+/// others but the last one used disabled
+fn move_disable_gives_back(side: &Side) -> Option<PokemonMoveIndex> {
+    let taken = disabled_move_index(side)?;
+    let LastUsedMove::Move(last) = side.last_used_move else {
+        return Some(taken);
+    };
+    let moves = &side.get_active_immutable().moves;
+    let mut others = [
+        PokemonMoveIndex::M0,
+        PokemonMoveIndex::M1,
+        PokemonMoveIndex::M2,
+        PokemonMoveIndex::M3,
+    ]
+    .iter()
+    .filter(|&&i| i != last && i != taken && moves[&i].id != Choices::NONE)
+    .peekable();
+    let locked = holds_choice_item(side)
+        && last != taken
+        && others.peek().is_some()
+        && others.all(|i| moves[i].disabled);
+    (!locked).then_some(taken)
 }
 
 fn holds_choice_item(side: &Side) -> bool {
@@ -1269,7 +1325,7 @@ fn use_mental_herb(
         }
         freed = true;
         let given_back = (volatile_status == DISABLE)
-            .then(|| disabled_move_index(side))
+            .then(|| move_disable_gives_back(side))
             .flatten();
         end_volatile(
             side,
@@ -1411,7 +1467,7 @@ fn get_instructions_from_volatile_statuses(
     let affected_pkmn = side.get_active_immutable();
     if volatile_status.volatile_status == PokemonVolatileStatus::CONFUSION
         && ((target_side != *attacking_side_reference && side.side_conditions.safeguard > 0)
-            || (misty_terrain && affected_pkmn.is_grounded())
+            || (misty_terrain && side.active_is_grounded())
             || (affected_pkmn.ability == Abilities::OWNTEMPO && !ability_ignored))
     {
         return;
@@ -4565,7 +4621,7 @@ fn end_lock(
     if tired
         && active.hp > 0
         && active.ability != Abilities::OWNTEMPO
-        && !(misty_terrain && active.is_grounded())
+        && !(misty_terrain && side.active_is_grounded())
         && !side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::CONFUSION)
@@ -6036,7 +6092,28 @@ fn end_the_turn(
         for (mut outcome, cured) in outcomes {
             state.apply_instructions(&outcome.instruction_list[before..].to_vec());
             let hp_before = [&state.side_one, &state.side_two].map(|s| s.get_active_immutable().hp);
+            let unended_len = outcome.instruction_list.len();
+            let unended = standing_alone(state).then(|| outcome.clone());
             add_end_of_turn_instructions(state, &mut outcome, first_move_side, &cured);
+            let tie = unended.filter(|_| {
+                state.side_one.get_active_immutable().hp == 0
+                    && state.side_two.get_active_immutable().hp == 0
+            });
+            if let Some(mut other_way) = tie {
+                // whose last Pokemon falls last wins, and that is a coin flip
+                state.reverse_instructions(&outcome.instruction_list[unended_len..].to_vec());
+                add_end_of_turn_instructions(
+                    state,
+                    &mut other_way,
+                    &first_move_side.get_other_side(),
+                    &cured,
+                );
+                state.reverse_instructions(&other_way.instruction_list[unended_len..].to_vec());
+                state.apply_instructions(&outcome.instruction_list[unended_len..].to_vec());
+                outcome.update_percentage(0.5);
+                other_way.update_percentage(0.5);
+                ended.push(other_way);
+            }
             if cfg!(feature = "champions") {
                 emergency_exit_at_end_of_turn(state, hp_before, &mut outcome);
             }
@@ -6046,6 +6123,14 @@ fn end_the_turn(
         state.reverse_instructions(&branch.instruction_list);
     }
     *branches = ended;
+}
+
+/// Two last Pokemon at the same Speed: what the end of the turn does to them comes in either order
+fn standing_alone(state: &State) -> bool {
+    [&state.side_one, &state.side_two]
+        .iter()
+        .all(|side| side.get_active_immutable().hp > 0 && side.visible_alive_pkmn() == 1)
+        && speed_order(state) == 0.0
 }
 
 /// The end of a turn does not branch, so what may go either way there is settled before it: whether a partial trap
@@ -6988,7 +7073,7 @@ fn add_end_of_turn_instructions(
                             volatile_status: PokemonVolatileStatus::DISABLE,
                         },
                     ));
-                if let Some(move_index) = disabled_move_index(side) {
+                if let Some(move_index) = move_disable_gives_back(side) {
                     side.get_active().moves[&move_index].disabled = false;
                     incoming_instructions
                         .instruction_list
@@ -7485,11 +7570,9 @@ fn run_move(
             }
             // a Sitrus Berry is eaten between the hits of a move
             if hit + 1 < hit_count {
-                eat_sitrus_berry_at_half_hp(
-                    state,
-                    &attacking_side.get_other_side(),
-                    &mut instructions,
-                );
+                for side_ref in [attacking_side.get_other_side(), attacking_side] {
+                    eat_sitrus_berry_at_half_hp(state, &side_ref, &mut instructions);
+                }
             }
         }
         if let Some(side_condition) = &choice.side_condition {
@@ -7648,6 +7731,8 @@ fn run_move(
         spread_mummy(state, &attacking_side, &mut instructions);
     }
     if let (true, Some(fraction)) = (dealt_damage, choice.recoil) {
+        // a Rocky Helmet or Innards Out may have taken it to half its HP
+        eat_sitrus_berry_at_half_hp(state, &attacking_side, &mut instructions);
         take_recoil(
             state,
             total_damage,
@@ -8644,28 +8729,38 @@ fn unburden_after_item_loss(state: &mut State, branches: &mut Vec<StateInstructi
         {
             unburden_ends_with_the_ability(state, &side_ref, branches);
         }
-        if !state
-            .get_side_immutable(&side_ref)
-            .pokemon
-            .into_iter()
-            .any(has_unburden)
+        // the other side's too: Skill Swap hands it over
+        if ![&state.side_one, &state.side_two]
+            .iter()
+            .any(|side| side.pokemon.into_iter().any(has_unburden))
         {
             continue;
         }
         for branch in branches.iter_mut() {
             // the last thing that happened to the side's item since its active Pokemon came in
-            let changed = branch.instruction_list.iter().rev().find_map(|i| match i {
-                Instruction::ChangeItem(c) if c.side_ref == side_ref => Some(true),
-                Instruction::Switch(s) if s.side_ref == side_ref => Some(false),
-                _ => None,
+            let last = branch.instruction_list.iter().rposition(|i| match i {
+                Instruction::ChangeItem(c) => c.side_ref == side_ref,
+                Instruction::Switch(s) => s.side_ref == side_ref,
+                _ => false,
             });
-            if changed != Some(true) {
+            let changed =
+                last.filter(|&i| matches!(branch.instruction_list[i], Instruction::ChangeItem(_)));
+            let Some(changed) = changed else {
                 continue;
-            }
-            state.apply_instructions(&branch.instruction_list);
+            };
+            // it had the ability as the item went
+            let (until, since) = branch.instruction_list.split_at(changed + 1);
+            state.apply_instructions(&until.to_vec());
+            let had_it = state
+                .get_side_immutable(&side_ref)
+                .get_active_immutable()
+                .ability
+                == Abilities::UNBURDEN;
+            state.apply_instructions(&since.to_vec());
             let side = state.get_side_immutable(&side_ref);
             let active = side.get_active_immutable();
-            let lightened = has_unburden(active)
+            let lightened = had_it
+                && has_unburden(active)
                 && active.item == Items::NONE
                 && !side
                     .volatile_statuses

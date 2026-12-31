@@ -277,6 +277,8 @@ define_enum_with_from_str! {
         TIMESATTACKED,
         // another such counter: `felled_by_hits`
         FELLEDBYHITS,
+        // and the slot of the move Disable took: `disabled_move`
+        DISABLEDMOVE,
         // its last move failed: only a Pokemon that knows Temper Flare or Stomping Tantrum has it
         MOVEFAILED,
         // Struggle was its last move, not the one `last_used_move` still names
@@ -1293,6 +1295,21 @@ impl Side {
         self.volatile_statuses
             .contains(&PokemonVolatileStatus::SMACKDOWN)
             || self.get_active_immutable().is_grounded()
+            || (self
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::ROOST)
+                && self.lands_with_roost())
+    }
+
+    /// Roost takes the Flying type for the rest of the turn, which leaves nothing else to float by
+    fn lands_with_roost(&self) -> bool {
+        let mut active = self.get_active_immutable().clone();
+        for slot in [&mut active.types.0, &mut active.types.1] {
+            if *slot == PokemonType::FLYING {
+                *slot = PokemonType::TYPELESS;
+            }
+        }
+        active.is_grounded()
     }
 
     pub fn trapped(&self, opponent_active: &Pokemon) -> bool {

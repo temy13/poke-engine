@@ -379,6 +379,7 @@ pub struct PyVolatileStatusDurations {
     pub throatchop: i8,
     pub healblock: i8,
     pub felled_by_hits: i8,
+    pub disabled_move: i8,
 }
 
 impl From<VolatileStatusDurations> for PyVolatileStatusDurations {
@@ -396,6 +397,7 @@ impl From<VolatileStatusDurations> for PyVolatileStatusDurations {
             throatchop: other.throatchop,
             healblock: other.healblock,
             felled_by_hits: other.felled_by_hits,
+            disabled_move: other.disabled_move,
         }
     }
 }
@@ -415,6 +417,7 @@ impl Into<VolatileStatusDurations> for PyVolatileStatusDurations {
             throatchop: self.throatchop,
             healblock: self.healblock,
             felled_by_hits: self.felled_by_hits,
+            disabled_move: self.disabled_move,
         }
     }
 }
@@ -435,6 +438,7 @@ impl PyVolatileStatusDurations {
         throatchop=0,
         healblock=0,
         felled_by_hits=0,
+        disabled_move=0,
     ))]
     fn new(
         confusion: i8,
@@ -449,6 +453,7 @@ impl PyVolatileStatusDurations {
         throatchop: i8,
         healblock: i8,
         felled_by_hits: i8,
+        disabled_move: i8,
     ) -> PyVolatileStatusDurations {
         PyVolatileStatusDurations {
             confusion,
@@ -463,6 +468,7 @@ impl PyVolatileStatusDurations {
             throatchop,
             healblock,
             felled_by_hits,
+            disabled_move,
         }
     }
 }

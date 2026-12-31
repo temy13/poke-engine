@@ -31,6 +31,8 @@ class VolatileStatusDurations:
     :param felled_by_hits: The hits of the move that felled the side's Rage Fist user, which count again once Revival
         Blessing has brought it back and it comes in; give them while it waits on the bench
     :type felled_by_hits: int
+    :param disabled_move: The slot of the move Disable took, counted from 1 (0: not known); read while Disable lasts
+    :type disabled_move: int
     """
 
     confusion: int
@@ -45,6 +47,7 @@ class VolatileStatusDurations:
     throatchop: int
     healblock: int
     felled_by_hits: int
+    disabled_move: int
 
     def __init__(
         self,
@@ -60,6 +63,7 @@ class VolatileStatusDurations:
         throatchop: int = 0,
         healblock: int = 0,
         felled_by_hits: int = 0,
+        disabled_move: int = 0,
     ) -> None: ...
 
 class SideConditions:

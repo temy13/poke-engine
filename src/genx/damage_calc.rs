@@ -622,15 +622,11 @@ fn common_pkmn_damage_calc(
     damage_modifier *= stab_modifier(&choice.move_type, &attacker);
     damage_modifier *= burn_modifier(&choice, &attacker);
     damage_modifier *= volatile_status_modifier(&choice, attacking_side, defending_side);
-    let brought_down = |side: &Side| {
-        side.volatile_statuses
-            .contains(&PokemonVolatileStatus::SMACKDOWN)
-    };
     if *terrain != Terrain::NONE {
         damage_modifier *= terrain_modifier(
             terrain,
-            attacker.is_grounded() || brought_down(attacking_side),
-            defender.is_grounded() || brought_down(defending_side),
+            attacking_side.active_is_grounded(),
+            defending_side.active_is_grounded(),
             &choice,
         );
     }
