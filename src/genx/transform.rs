@@ -3,15 +3,20 @@ use super::state::PokemonVolatileStatus;
 use crate::choices::Choices;
 use crate::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
-    ChangeMoveInstruction, ChangeStatInstruction, ChangeType, ChangeWeightInstruction,
-    DecrementPPInstruction, FormeChangeInstruction, Instruction, RemoveVolatileStatusInstruction,
-    StateInstructions,
+    ChangeMoveInstruction, ChangeStatInstruction, ChangeType,
+    ChangeVolatileStatusDurationInstruction, ChangeWeightInstruction, DecrementPPInstruction,
+    DisableMoveInstruction, EnableMoveInstruction, FormeChangeInstruction, Instruction,
+    RemoveVolatileStatusInstruction, StateInstructions,
 };
 use crate::pokemon::PokemonName;
 use crate::state::{Pokemon, PokemonBoostableStat, PokemonMoveIndex, SideReference, State};
 
 /// Abilities that do nothing on a transformed Pokemon (Showdown's `notransform`)
-const SUPPRESSED_WHEN_TRANSFORMED: [Abilities; 13] = [
+const SUPPRESSED_WHEN_TRANSFORMED: [Abilities; 16] = [
+    // only a Greninja-Bond and an Aegislash that have not transformed
+    Abilities::BATTLEBOND,
+    Abilities::NOABILITY,
+    Abilities::STANCECHANGE,
     Abilities::DISGUISE,
     Abilities::EMBODYASPECTCORNERSTONE,
     Abilities::EMBODYASPECTHEARTHFLAME,
@@ -48,7 +53,11 @@ const TRANSFORMED_PP: i8 = 5;
 // Only Ditto transforms here: Imposter is Ditto's, and Ditto learns nothing but Transform. That is
 // what lets a switch-out give back its species, its one move and its weight without storing them.
 const DITTO_WEIGHT_KG: f32 = 4.0;
+#[cfg(not(feature = "champions"))]
 const DITTO_TRANSFORM_PP: i8 = 10;
+
+#[cfg(feature = "champions")]
+const DITTO_TRANSFORM_PP: i8 = 12;
 
 /// Transform and Imposter copy the target's species, stats other than HP, types, ability, stat
 /// stages, moves (at 5 PP each), weight and Focus Energy, as Showdown's transformInto does. The
@@ -69,6 +78,11 @@ pub fn transform_into(
         || target_side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::TRANSFORM)
+        // the ability can have gone since
+        || (target.ability == Abilities::ILLUSION
+            && target_side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::ILLUSION))
         || side
             .volatile_statuses
             .contains(&PokemonVolatileStatus::TRANSFORM)
@@ -144,12 +158,31 @@ pub fn transform_into(
             move_index,
             amount: pkmn.moves[&move_index].pp - new_pp,
         }));
+        // an empty slot is a disabled one
+        if new_move != Choices::NONE && pkmn.moves[&move_index].disabled {
+            list.push(Instruction::EnableMove(EnableMoveInstruction {
+                side_ref,
+                move_index,
+            }));
+        }
     }
     if target.weight_kg != pkmn.weight_kg {
         list.push(Instruction::ChangeWeight(ChangeWeightInstruction {
             side_ref,
             change_hg: weight_hg(target.weight_kg) - weight_hg(pkmn.weight_kg),
         }));
+    }
+    // the hits its Rage Fist counts come too
+    let hits = target_side.volatile_status_durations.times_attacked
+        - side.volatile_status_durations.times_attacked;
+    if hits != 0 {
+        list.push(Instruction::ChangeVolatileStatusDuration(
+            ChangeVolatileStatusDurationInstruction {
+                side_ref,
+                volatile_status: PokemonVolatileStatus::TIMESATTACKED,
+                amount: hits,
+            },
+        ));
     }
     let focus_energy = &PokemonVolatileStatus::FOCUSENERGY;
     match (
@@ -223,6 +256,12 @@ pub fn revert_transform(state: &mut State, side_ref: &SideReference, list: &mut 
             move_index,
             amount: pkmn.moves[&move_index].pp - new_pp,
         }));
+        if new_move == Choices::NONE && !pkmn.moves[&move_index].disabled {
+            reverted.push(Instruction::DisableMove(DisableMoveInstruction {
+                side_ref,
+                move_index,
+            }));
+        }
     }
     if pkmn.weight_kg != DITTO_WEIGHT_KG {
         reverted.push(Instruction::ChangeWeight(ChangeWeightInstruction {

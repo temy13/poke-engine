@@ -63,6 +63,14 @@ pub fn expectiminimax_search(
             } else {
                 for instruction in instructions.iter() {
                     state.apply_instructions(&instruction.instruction_list);
+                    // both sides' last Pokemon may have fallen: which of them last tells the winner
+                    let outcome = state.outcome_after(&instruction.instruction_list);
+                    if outcome != 0.0 {
+                        let value = (100.0 * (depth - 1) as f32) * outcome + evaluate(state);
+                        score += instruction.percentage * value / 100.0;
+                        state.reverse_instructions(&instruction.instruction_list);
+                        continue;
+                    }
                     let (next_turn_side_one_options, next_turn_side_two_options) =
                         state.get_all_options();
 

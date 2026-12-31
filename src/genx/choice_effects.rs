@@ -1,11 +1,14 @@
 use super::abilities::{
-    ability_on_switch_in, disguise_takes_hit, ignores_target_ability, Abilities, CANNOT_SKILL_SWAP,
+    ability_on_switch_in, ignores_target_ability, types_by_mimicry, Abilities, CANNOT_SKILL_SWAP,
 };
-use super::damage_calc::type_effectiveness_modifier;
-use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
+use super::damage_calc::{type_effectiveness_modifier, THIRTY_PERCENT_MORE};
+use super::generate_instructions::{
+    add_remove_status_instructions, apply_boost_instruction, end_volatile, free_locked_moves,
+    PROTECT_VOLATILES,
+};
 use super::items::{
-    eat_held_berry, fling_base_power, get_choice_move_disable_instructions, is_berry,
-    terrain_turns, weather_turns, Items, BIG_ROOT_MULTIPLIER,
+    eat_held_berry, fling_base_power, is_berry, terrain_turns, weather_turns, Items,
+    BIG_ROOT_MULTIPLIER,
 };
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use super::transform::transform_into;
@@ -17,16 +20,17 @@ use crate::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
     ChangeItemInstruction, ChangeSideConditionInstruction, ChangeStatusInstruction,
     ChangeSubsituteHealthInstruction, ChangeTerrain, ChangeType, ChangeWeather,
-    ChangeWishInstruction, DamageInstruction, EnableMoveInstruction, HealInstruction, Instruction,
-    RemoveVolatileStatusInstruction, SetFutureSightInstruction, SetSleepTurnsInstruction,
-    StateInstructions, ToggleTrickRoomInstruction,
+    ChangeWishInstruction, DamageInstruction, HealInstruction, Instruction,
+    RemoveVolatileStatusInstruction, SetFutureSightInstruction, SetLastUsedMoveInstruction,
+    SetSleepTurnsInstruction, StateInstructions, ToggleTrickRoomInstruction,
 };
 use crate::pokemon::PokemonName;
 use crate::state::{
-    pokemon_index_iter, LastUsedMove, Pokemon, PokemonBoostableStat, PokemonMoveIndex, PokemonSideCondition,
+    pokemon_index_iter, LastUsedMove, Pokemon, PokemonBoostableStat, PokemonSideCondition,
     PokemonStatus, PokemonType, Side, SideReference, State,
 };
 use std::cmp;
+use std::cmp::Ordering;
 
 fn is_choice_item(item: Items) -> bool {
     matches!(
@@ -35,41 +39,16 @@ fn is_choice_item(item: Items) -> bool {
     )
 }
 
-/// A Pokémon locked by its Choice item is free once the item has left it for one that is not a Choice item
-/// (Showdown drops the lock then): the moves the lock disabled come back. The engine keeps no other record of
-/// the lock than the disabled moves, so with Disable on the side, where a move may be disabled for that
-/// instead, nothing is re-enabled.
-fn release_choice_lock(
+/// A Pokémon locked by its Choice item is free once the item has left it, be it for another Choice item
+/// (Showdown drops the lock then): the moves the lock disabled come back, all but the one Disable took.
+pub fn release_choice_lock(
     side: &mut Side,
     side_ref: SideReference,
     lost: Items,
     instructions: &mut StateInstructions,
 ) {
-    let active = side.get_active();
-    if !is_choice_item(lost)
-        || is_choice_item(active.item)
-        || side
-            .volatile_statuses
-            .contains(&PokemonVolatileStatus::DISABLE)
-    {
-        return;
-    }
-    let active = side.get_active();
-    for (move_index, m) in [
-        (PokemonMoveIndex::M0, &mut active.moves.m0),
-        (PokemonMoveIndex::M1, &mut active.moves.m1),
-        (PokemonMoveIndex::M2, &mut active.moves.m2),
-        (PokemonMoveIndex::M3, &mut active.moves.m3),
-    ] {
-        if m.disabled {
-            m.disabled = false;
-            instructions
-                .instruction_list
-                .push(Instruction::EnableMove(EnableMoveInstruction {
-                    side_ref,
-                    move_index,
-                }));
-        }
+    if is_choice_item(lost) {
+        free_locked_moves(side, &side_ref, &mut instructions.instruction_list);
     }
 }
 
@@ -86,6 +65,28 @@ const CHOICE_THAWS_USER: [Choices; 10] = [
     Choices::MATCHAGOTCHA,
 ];
 
+/// Which of its two kinds would do more: Greater is Physical, Less is Special, and a tie is a toss-up
+pub fn shell_side_arm(attacking_side: &Side, defending_side: &Side) -> Ordering {
+    let level = attacking_side.get_active_immutable().level as i32;
+    let base = (2 * level / 5 + 2) * 90;
+    let score = |attack: PokemonBoostableStat, defense: PokemonBoostableStat| {
+        base * attacking_side.calculate_boosted_stat(attack) as i32
+            / defending_side.calculate_boosted_stat(defense).max(1) as i32
+            / 50
+    };
+    score(PokemonBoostableStat::Attack, PokemonBoostableStat::Defense).cmp(&score(
+        PokemonBoostableStat::SpecialAttack,
+        PokemonBoostableStat::SpecialDefense,
+    ))
+}
+
+/// Its user thaws as it makes the move: Burn Up only while it has a Fire type to burn
+pub fn thaws_user(choice: &Choice, side: &Side) -> bool {
+    CHOICE_THAWS_USER.contains(&choice.move_id)
+        && (choice.move_id != Choices::BURNUP
+            || side.get_active_immutable().has_type(&PokemonType::FIRE))
+}
+
 // heavy metal doubles a pokemon's weight and light metal halves it
 fn weight_kg(pkmn: &Pokemon, ignore_ability: bool) -> f32 {
     if ignore_ability {
@@ -97,6 +98,38 @@ fn weight_kg(pkmn: &Pokemon, ignore_ability: bool) -> f32 {
         Abilities::LIGHTMETAL => ((pkmn.weight_kg * 10.0 / 2.0).trunc() / 10.0).max(0.1),
         _ => pkmn.weight_kg,
     }
+}
+
+/// What Strength Sap restores of `healed`'s HP: the Attack, stat stage included, of the Pokemon on
+/// `sapped`. Nothing when that is already at -6.
+pub fn strength_sap_heal(healed: &Pokemon, sapped: &Side, target: MoveTarget) -> Option<Heal> {
+    if sapped.attack_boost == -6 {
+        return None;
+    }
+    let attack = sapped.calculate_boosted_stat(PokemonBoostableStat::Attack) as f32;
+    let mut amount = attack / healed.maxhp as f32;
+    if sapped.get_active_immutable().ability == Abilities::LIQUIDOOZE {
+        amount *= -1.0;
+    } else if healed.item == Items::BIGROOT {
+        amount *= BIG_ROOT_MULTIPLIER;
+    }
+    Some(Heal { target, amount })
+}
+
+/// A Substitute between a move and the Pokemon it is aimed at: sound moves and an Infiltrator's go
+/// past it
+pub fn substitute_stops(choice: &Choice, attacker: &Pokemon, defending_side: &Side) -> bool {
+    defending_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::SUBSTITUTE)
+        && !choice.flags.sound
+        && !ignores_substitute(&attacker.ability)
+}
+
+/// Infiltrator's moves go past a Substitute, in Champions Stalwart's too
+pub fn ignores_substitute(ability: &Abilities) -> bool {
+    *ability == Abilities::INFILTRATOR
+        || (cfg!(feature = "champions") && *ability == Abilities::STALWART)
 }
 
 pub fn modify_choice(
@@ -316,10 +349,7 @@ pub fn modify_choice(
             attacker_choice.base_power = 100.0 * (defender.hp as f32 / defender.maxhp as f32);
         }
         Choices::LASTRESPECTS => {
-            // Technically not correct because of reviving moves but good enough
-            let mut bp_boost = 1.0;
-            bp_boost += 1.0 * attacking_side.num_fainted_pkmn() as f32;
-            attacker_choice.base_power *= bp_boost
+            attacker_choice.base_power *= 1.0 + attacking_side.times_fainted() as f32;
         }
         Choices::CLANGOROUSSOUL => {
             let attacker = attacking_side.get_active_immutable();
@@ -343,7 +373,9 @@ pub fn modify_choice(
             }
         }
         Choices::EXPANDINGFORCE => {
-            if state.terrain.terrain_type == Terrain::PSYCHICTERRAIN {
+            if state.terrain.terrain_type == Terrain::PSYCHICTERRAIN
+                && attacking_side.active_is_grounded()
+            {
                 attacker_choice.base_power *= 1.5;
             }
         }
@@ -370,6 +402,8 @@ pub fn modify_choice(
         }
         Choices::FAKEOUT | Choices::FIRSTIMPRESSION => match attacking_side.last_used_move {
             LastUsedMove::Move(_) => attacker_choice.remove_all_effects(),
+            // its first turn is over too when it could not move in it (flinched, asleep, paralyzed)
+            LastUsedMove::None if state.use_last_used_move => attacker_choice.remove_all_effects(),
             _ => {}
         },
         Choices::GROWTH => {
@@ -410,7 +444,9 @@ pub fn modify_choice(
             attacker_choice.move_type = attacking_side.get_active_immutable().types.0;
         }
         Choices::MISTYEXPLOSION => {
-            if state.terrain.terrain_type == Terrain::MISTYTERRAIN {
+            if state.terrain.terrain_type == Terrain::MISTYTERRAIN
+                && attacking_side.active_is_grounded()
+            {
                 attacker_choice.base_power *= 1.5;
             }
         }
@@ -493,7 +529,7 @@ pub fn modify_choice(
         }
         Choices::RISINGVOLTAGE => {
             if state.terrain.terrain_type == Terrain::ELECTRICTERRAIN
-                && defending_side.get_active_immutable().is_grounded()
+                && defending_side.active_is_grounded()
             {
                 attacker_choice.base_power *= 2.0;
             }
@@ -512,6 +548,11 @@ pub fn modify_choice(
             }
         }
         Choices::STRENGTHSAP => {
+            let attacker = attacking_side.get_active_immutable();
+            if substitute_stops(attacker_choice, attacker, defending_side) {
+                attacker_choice.fail();
+                return;
+            }
             attacker_choice.boost = Some(Boost {
                 target: MoveTarget::Opponent,
                 boosts: StatBoosts {
@@ -524,27 +565,16 @@ pub fn modify_choice(
                     evasion: 0,
                 },
             });
-            if defending_side.attack_boost != -6 {
-                let defender_attack =
-                    defending_side.calculate_boosted_stat(PokemonBoostableStat::Attack);
-                let attacker_maxhp = attacking_side.get_active_immutable().maxhp;
-
-                if defending_side.get_active_immutable().ability == Abilities::LIQUIDOOZE {
-                    attacker_choice.heal = Some(Heal {
-                        target: MoveTarget::User,
-                        amount: -1.0 * defender_attack as f32 / attacker_maxhp as f32,
-                    });
-                } else {
-                    let mut heal_amount = defender_attack as f32 / attacker_maxhp as f32;
-                    if attacking_side.get_active_immutable().item == Items::BIGROOT {
-                        heal_amount *= BIG_ROOT_MULTIPLIER;
-                    }
-                    attacker_choice.heal = Some(Heal {
-                        target: MoveTarget::User,
-                        amount: heal_amount,
-                    });
-                }
+            if let Some(heal) = strength_sap_heal(attacker, defending_side, MoveTarget::User) {
+                attacker_choice.heal = Some(heal);
             }
+        }
+        Choices::TEMPERFLARE | Choices::STOMPINGTANTRUM
+            if attacking_side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::MOVEFAILED) =>
+        {
+            attacker_choice.base_power *= 2.0;
         }
         Choices::TERABLAST => {
             let active = attacking_side.get_active_immutable();
@@ -581,24 +611,16 @@ pub fn modify_choice(
         }
         // Showdown's formula on boosted stats without items or abilities; a tie is a coin flip
         // there and Special here
+        // a tie: `generate_instructions_from_move` has made a branch of each kind and settled it there
         Choices::SHELLSIDEARM => {
-            let level = attacking_side.get_active_immutable().level as i32;
-            let base = (2 * level / 5 + 2) * 90;
-            let score = |attack: PokemonBoostableStat, defense: PokemonBoostableStat| {
-                base * attacking_side.calculate_boosted_stat(attack) as i32
-                    / defending_side.calculate_boosted_stat(defense).max(1) as i32
-                    / 50
-            };
-            if score(PokemonBoostableStat::Attack, PokemonBoostableStat::Defense)
-                > score(
-                    PokemonBoostableStat::SpecialAttack,
-                    PokemonBoostableStat::SpecialDefense,
-                )
+            if attacker_choice.category == MoveCategory::Physical
+                || shell_side_arm(attacking_side, defending_side) == Ordering::Greater
             {
                 attacker_choice.category = MoveCategory::Physical;
                 attacker_choice.flags.contact = true;
             }
         }
+        Choices::TERRAINPULSE if !attacking_side.active_is_grounded() => {}
         Choices::TERRAINPULSE => match state.terrain.terrain_type {
             Terrain::ELECTRICTERRAIN => {
                 attacker_choice.move_type = PokemonType::ELECTRIC;
@@ -741,7 +763,12 @@ pub fn modify_choice(
                 ((25.0 * defender_speed as f32 / attacker_speed as f32) + 1.0).min(150.0);
         }
         Choices::AVALANCHE => {
-            if !attacker_choice.first_move && defending_side.damage_dealt.damage > 0 {
+            // the one that dealt the damage, not one its U-turn brought in
+            if !attacker_choice.first_move
+                && defending_side.damage_dealt.damage > 0
+                && !defending_side.damage_dealt.hit_substitute
+                && defender_choice.category != MoveCategory::Switch
+            {
                 attacker_choice.base_power *= 2.0;
             }
         }
@@ -768,7 +795,11 @@ pub fn modify_choice(
         }
 
         Choices::FACADE => {
-            if attacking_side.get_active_immutable().status != PokemonStatus::NONE {
+            // neither asleep nor frozen: it wakes up or thaws before it moves
+            if !matches!(
+                attacking_side.get_active_immutable().status,
+                PokemonStatus::NONE | PokemonStatus::SLEEP | PokemonStatus::FREEZE
+            ) {
                 attacker_choice.base_power *= 2.0;
             }
         }
@@ -797,7 +828,11 @@ pub fn modify_choice(
                 .get_active_immutable()
                 .has_type(&PokemonType::WATER)
             {
-                attacker_choice.base_power *= 4.0; // 2x for being super effective, 2x for nullifying water resistance
+                // 2x for being super effective, 2x for nullifying water resistance; Champions rounds in between, so
+                // there it is part of the type's effectiveness (stepwise_damage)
+                if cfg!(not(feature = "champions")) {
+                    attacker_choice.base_power *= 4.0;
+                }
             }
         }
         Choices::ERUPTION | Choices::WATERSPOUT | Choices::DRAGONENERGY => {
@@ -818,7 +853,7 @@ pub fn modify_choice(
         Choices::COLLISIONCOURSE | Choices::ELECTRODRIFT => {
             let defender_active = defending_side.get_active_immutable();
             if type_effectiveness_modifier(&attacker_choice.move_type, &defender_active) > 1.0 {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Choices::GRASSKNOT | Choices::LOWKICK => {
@@ -897,6 +932,25 @@ pub fn choice_after_damage_hit(
             .insert(PokemonVolatileStatus::TRUANT);
     }
     match choice.move_id {
+        // the shield they went through is gone, and does not count for the next one
+        Choices::PHANTOMFORCE | Choices::SHADOWFORCE | Choices::FEINT => {
+            for volatile_status in PROTECT_VOLATILES {
+                if volatile_status != PokemonVolatileStatus::ENDURE
+                    && defending_side
+                        .volatile_statuses
+                        .remove_with_check(&volatile_status)
+                {
+                    instructions
+                        .instruction_list
+                        .push(Instruction::RemoveVolatileStatus(
+                            RemoveVolatileStatusInstruction {
+                                side_ref: attacking_side_ref.get_other_side(),
+                                volatile_status,
+                            },
+                        ));
+                }
+            }
+        }
         Choices::FELLSTINGER if defending_side.get_active_immutable().hp == 0 => {
             apply_boost_instruction(
                 attacking_side,
@@ -993,7 +1047,7 @@ pub fn choice_after_damage_hit(
                 instructions.instruction_list.push(typechange_instruction);
             }
         }
-        Choices::RAGINGBULL => {
+        Choices::RAGINGBULL | Choices::PSYCHICFANGS | Choices::BRICKBREAK => {
             if defending_side.side_conditions.reflect > 0 {
                 instructions
                     .instruction_list
@@ -1105,6 +1159,7 @@ pub fn choice_after_damage_hit(
                     }));
                 state.terrain.terrain_type = Terrain::NONE;
                 state.terrain.turns_remaining = 0;
+                types_by_mimicry(state, instructions);
             }
         }
         _ => {}
@@ -1181,7 +1236,6 @@ pub fn choice_hp_cost_on_use(
     attacking_side_ref: &SideReference,
     instructions: &mut StateInstructions,
 ) {
-    let disguised = disguise_takes_hit(state, choice, attacking_side_ref);
     let (attacking_side, defending_side) = state.get_both_sides(attacking_side_ref);
     let attacker = attacking_side.get_active();
     let defender = defending_side.get_active_immutable();
@@ -1198,30 +1252,31 @@ pub fn choice_hp_cost_on_use(
                 }));
             attacker.hp = 0;
         }
-        // the cost is paid even when the move misses
-        Choices::MINDBLOWN if defender.ability != Abilities::DAMP => {
-            let damage_amount = cmp::min((attacker.maxhp + 1) / 2, attacker.hp);
-            instructions
-                .instruction_list
-                .push(Instruction::Damage(DamageInstruction {
-                    side_ref: *attacking_side_ref,
-                    damage_amount,
-                }));
-            attacker.hp -= damage_amount;
-        }
-        // no cost when Disguise takes the hit, as the move then dealt no damage; a miss into
-        // Disguise, which should cost, is not told apart
-        Choices::STEELBEAM if !disguised => {
-            let damage_amount = cmp::min((attacker.maxhp + 1) / 2, attacker.hp);
-            instructions
-                .instruction_list
-                .push(Instruction::Damage(DamageInstruction {
-                    side_ref: *attacking_side_ref,
-                    damage_amount,
-                }));
-            attacker.hp -= damage_amount;
-        }
         _ => {}
+    }
+}
+
+/// Struggle's: a quarter of its max HP whatever the damage and the hits, which no ability prevents
+pub fn struggle_recoil(choice: &Choice, attacker: &Pokemon) -> i16 {
+    if choice.move_id == Choices::STRUGGLE {
+        cmp::min(cmp::max((attacker.maxhp + 2) / 4, 1), attacker.hp)
+    } else {
+        0
+    }
+}
+
+/// Half its max HP for a Steel Beam or Mind Blown, once the move is over: after the damage it does, or when it
+/// misses or fails, but not when a Disguise takes it
+pub fn half_hp_cost(choice: &Choice, attacker: &Pokemon, defender: &Pokemon) -> i16 {
+    let pays = match choice.move_id {
+        Choices::STEELBEAM => true,
+        Choices::MINDBLOWN => defender.ability != Abilities::DAMP,
+        _ => false,
+    };
+    if pays && attacker.ability != Abilities::MAGICGUARD {
+        cmp::min((attacker.maxhp + 1) / 2, attacker.hp)
+    } else {
+        0
     }
 }
 
@@ -1236,7 +1291,7 @@ pub fn choice_before_move(
     destinybond_before_move(attacking_side, attacking_side_ref, choice, instructions);
 
     if attacking_side.get_active_immutable().status == PokemonStatus::FREEZE
-        && CHOICE_THAWS_USER.contains(&choice.move_id)
+        && thaws_user(choice, attacking_side)
     {
         add_remove_status_instructions(
             instructions,
@@ -1286,18 +1341,6 @@ pub fn choice_before_move(
         choice.flags.charge = false;
         instructions.instruction_list.push(instruction);
     }
-    if let Some(choice_volatile_status) = &choice.volatile_status {
-        if choice_volatile_status.volatile_status == PokemonVolatileStatus::LOCKEDMOVE
-            && choice_volatile_status.target == MoveTarget::User
-        {
-            let ins =
-                get_choice_move_disable_instructions(attacker, attacking_side_ref, &choice.move_id);
-            for i in ins {
-                state.apply_one_instruction(&i);
-                instructions.instruction_list.push(i);
-            }
-        }
-    }
 }
 
 pub fn choice_hazard_clear(
@@ -1319,6 +1362,7 @@ pub fn choice_hazard_clear(
                 PokemonSideCondition::LightScreen,
                 PokemonSideCondition::AuroraVeil,
                 PokemonSideCondition::Tailwind,
+                PokemonSideCondition::HazardOrder,
             ];
 
             for side in [SideReference::SideOne, SideReference::SideTwo] {
@@ -1363,6 +1407,7 @@ pub fn choice_hazard_clear(
                     }));
                 state.terrain.terrain_type = Terrain::NONE;
                 state.terrain.turns_remaining = 0;
+                types_by_mimicry(state, instructions);
             }
             let side_condition_clears = [
                 PokemonSideCondition::Stealthrock,
@@ -1525,15 +1570,12 @@ pub fn choice_hazard_clear(
                 PokemonVolatileStatus::PARTIALLYTRAPPED,
             ] {
                 if attacking_side.volatile_statuses.contains(&volatile_status) {
-                    attacking_side.volatile_statuses.remove(&volatile_status);
-                    instructions
-                        .instruction_list
-                        .push(Instruction::RemoveVolatileStatus(
-                            RemoveVolatileStatusInstruction {
-                                side_ref: *attacking_side_ref,
-                                volatile_status,
-                            },
-                        ));
+                    end_volatile(
+                        attacking_side,
+                        attacking_side_ref,
+                        volatile_status,
+                        &mut instructions.instruction_list,
+                    );
                 }
             }
         }
@@ -1547,6 +1589,8 @@ pub fn choice_hazard_clear(
 pub fn counter_damage(choice: &Choice, defending_side: &Side) -> Option<i16> {
     let dealt = &defending_side.damage_dealt;
     let damage = match choice.move_id {
+        // what a Substitute took is not returned
+        Choices::COUNTER | Choices::MIRRORCOAT if dealt.hit_substitute => 0,
         Choices::COUNTER if dealt.move_category == MoveCategory::Physical => dealt.damage * 2,
         Choices::MIRRORCOAT if dealt.move_category == MoveCategory::Special => dealt.damage * 2,
         Choices::METALBURST | Choices::COMEUPPANCE
@@ -1559,7 +1603,14 @@ pub fn counter_damage(choice: &Choice, defending_side: &Side) -> Option<i16> {
         Choices::COUNTER | Choices::MIRRORCOAT | Choices::METALBURST | Choices::COMEUPPANCE => 0,
         _ => return None,
     };
-    Some(cmp::min(damage, defending_side.get_active_immutable().hp))
+    // a Substitute may have more HP left than the one behind it
+    let behind = defending_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::SUBSTITUTE)
+        .then_some(defending_side.substitute_health)
+        .unwrap_or(0);
+    let left = cmp::max(defending_side.get_active_immutable().hp, behind);
+    Some(cmp::min(damage, left))
 }
 
 /// Each Pokemon's new ability then starts, the target's first: an Intimidate it is given lowers
@@ -1594,6 +1645,24 @@ fn skill_swap(
             ability_change: user_ability as i16 - target_ability as i16,
         }));
     target.ability = user_ability;
+    // Protean has not acted yet for its new holder, though the types it gave the last one stay
+    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+        let side = state.get_side(&side_ref);
+        if matches!(
+            side.get_active_immutable().ability,
+            Abilities::PROTEAN | Abilities::LIBERO
+        ) && side
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::TYPECHANGE)
+        {
+            end_volatile(
+                side,
+                &side_ref,
+                PokemonVolatileStatus::TYPECHANGE,
+                &mut instructions.instruction_list,
+            );
+        }
+    }
     ability_on_switch_in(state, &attacking_side_ref.get_other_side(), instructions);
     ability_on_switch_in(state, attacking_side_ref, instructions);
 }
@@ -1648,10 +1717,23 @@ pub fn choice_special_effect(
                 }));
             attacker.item = Items::NONE;
         }
-        Choices::SOAK => {
+        Choices::SOAK
+            if !substitute_stops(
+                choice,
+                attacking_side.get_active_immutable(),
+                defending_side,
+            ) =>
+        {
+            let roosting = defending_side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::ROOST);
             let defender = defending_side.get_active();
             let water = (PokemonType::WATER, PokemonType::TYPELESS);
-            if defender.types != water {
+            // in the turn of its Roost a Water and Flying type is pure Water already
+            let already = roosting
+                && defender.has_type(&PokemonType::WATER)
+                && defender.has_type(&PokemonType::FLYING);
+            if defender.types != water && !already {
                 instructions
                     .instruction_list
                     .push(Instruction::ChangeType(ChangeType {
@@ -1765,7 +1847,21 @@ pub fn choice_special_effect(
             skill_swap(state, attacking_side_ref, instructions);
         }
         Choices::TRANSFORM => {
+            let made_before = instructions.instruction_list.len();
             transform_into(state, attacking_side_ref, instructions);
+            // the move it made last is in none of its new slots
+            let transformed = instructions.instruction_list.len() > made_before;
+            let side = state.get_side(attacking_side_ref);
+            if transformed && matches!(side.last_used_move, LastUsedMove::Move(_)) {
+                instructions
+                    .instruction_list
+                    .push(Instruction::SetLastUsedMove(SetLastUsedMoveInstruction {
+                        side_ref: *attacking_side_ref,
+                        last_used_move: LastUsedMove::None,
+                        previous_last_used_move: side.last_used_move,
+                    }));
+                side.last_used_move = LastUsedMove::None;
+            }
             ability_on_switch_in(state, attacking_side_ref, instructions);
         }
         Choices::HAZE => {
@@ -1803,6 +1899,21 @@ pub fn choice_special_effect(
                         new_turns: 3,
                         previous_turns: active_pkmn.rest_turns,
                     }));
+                // the bad poison it cures leaves no count behind
+                let toxic_count = attacking_side.side_conditions.toxic_count;
+                if toxic_count != 0 {
+                    instructions
+                        .instruction_list
+                        .push(Instruction::ChangeSideCondition(
+                            ChangeSideConditionInstruction {
+                                side_ref: *attacking_side_ref,
+                                side_condition: PokemonSideCondition::ToxicCount,
+                                amount: -toxic_count,
+                            },
+                        ));
+                    attacking_side.side_conditions.toxic_count = 0;
+                }
+                let active_pkmn = attacking_side.get_active();
                 instructions
                     .instruction_list
                     .push(Instruction::Heal(HealInstruction {
@@ -1831,10 +1942,11 @@ pub fn choice_special_effect(
             state.trick_room.active = !state.trick_room.active;
         }
         Choices::PAINSPLIT => {
-            if !defending_side
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::SUBSTITUTE)
-            {
+            if !substitute_stops(
+                choice,
+                attacking_side.get_active_immutable(),
+                defending_side,
+            ) {
                 let average_hp = (attacking_side.get_active_immutable().hp
                     + defending_side.get_active_immutable().hp)
                     / 2;
@@ -1852,6 +1964,24 @@ pub fn choice_special_effect(
                         }));
                     pkmn.hp = new_hp;
                 }
+            }
+        }
+        Choices::REVIVALBLESSING => {
+            let mut team = attacking_side.pokemon.into_iter();
+            if team.any(|p| p.hp <= 0 && p.id != PokemonName::NONE) {
+                attacking_side
+                    .volatile_statuses
+                    .insert(PokemonVolatileStatus::REVIVING);
+                // the choice of whom to bring back comes as a U-turn's does
+                choice.flags.pivot = true;
+                instructions
+                    .instruction_list
+                    .push(Instruction::ApplyVolatileStatus(
+                        ApplyVolatileStatusInstruction {
+                            side_ref: *attacking_side_ref,
+                            volatile_status: PokemonVolatileStatus::REVIVING,
+                        },
+                    ));
             }
         }
         Choices::SUBSTITUTE | Choices::SHEDTAIL => {
@@ -1902,25 +2032,38 @@ pub fn choice_special_effect(
                 // a Substitute frees its user from a partial trap
                 if attacking_side
                     .volatile_statuses
-                    .remove_with_check(&PokemonVolatileStatus::PARTIALLYTRAPPED)
+                    .contains(&PokemonVolatileStatus::PARTIALLYTRAPPED)
                 {
-                    instructions
-                        .instruction_list
-                        .push(Instruction::RemoveVolatileStatus(
-                            RemoveVolatileStatusInstruction {
-                                side_ref: *attacking_side_ref,
-                                volatile_status: PokemonVolatileStatus::PARTIALLYTRAPPED,
-                            },
-                        ));
+                    end_volatile(
+                        attacking_side,
+                        attacking_side_ref,
+                        PokemonVolatileStatus::PARTIALLYTRAPPED,
+                        &mut instructions.instruction_list,
+                    );
                 }
             }
         }
         Choices::PERISHSONG => {
             for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
+                // the user's own ability does not keep it from its song
+                let singer = state
+                    .get_side_immutable(attacking_side_ref)
+                    .get_active_immutable();
+                let listener = state.get_side_immutable(&side_ref).get_active_immutable();
+                let out_of_reach = state
+                    .get_side_immutable(&side_ref)
+                    .active_is_semi_invulnerable()
+                    && singer.ability != Abilities::NOGUARD
+                    && listener.ability != Abilities::NOGUARD;
+                let immune = side_ref != *attacking_side_ref
+                    && (out_of_reach
+                        || matches!(
+                            listener.ability,
+                            Abilities::SOUNDPROOF | Abilities::GOODASGOLD
+                        ) && !ignores_target_ability(singer, choice, &listener.ability));
                 let side = state.get_side(&side_ref);
-                let pkmn = side.get_active();
-                if pkmn.hp != 0
-                    && pkmn.ability != Abilities::SOUNDPROOF
+                if side.get_active_immutable().hp != 0
+                    && !immune
                     && !(side
                         .volatile_statuses
                         .contains(&PokemonVolatileStatus::PERISH4)
@@ -1948,15 +2091,26 @@ pub fn choice_special_effect(
             }
         }
         Choices::TRICK | Choices::SWITCHEROO => {
-            let defender_has_sub = defending_side
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::SUBSTITUTE);
+            let defender_has_sub = substitute_stops(
+                choice,
+                attacking_side.get_active_immutable(),
+                defending_side,
+            );
             let attacker = attacking_side.get_active();
             let defender = defending_side.get_active();
             let attacker_item = attacker.item;
             let defender_item = defender.item;
-            if attacker_item == defender_item || !defender.item_can_be_removed() || defender_has_sub
-            {
+            if attacker.item_is_permanent() || !defender.item_can_be_removed() || defender_has_sub {
+                return;
+            }
+            if attacker_item == defender_item {
+                // two of the same item change hands too, which ends the locks of a Choice item
+                for (side, side_ref) in [
+                    (attacking_side, *attacking_side_ref),
+                    (defending_side, attacking_side_ref.get_other_side()),
+                ] {
+                    release_choice_lock(side, side_ref, attacker_item, instructions);
+                }
                 return;
             }
             let change_attacker_item_instruction = Instruction::ChangeItem(ChangeItemInstruction {
@@ -2126,6 +2280,7 @@ pub fn choice_special_effect(
                     }));
                 state.terrain.terrain_type = Terrain::ELECTRICTERRAIN;
                 state.terrain.turns_remaining = turns;
+                types_by_mimicry(state, instructions);
             }
         }
         Choices::GRASSYTERRAIN => {
@@ -2146,6 +2301,7 @@ pub fn choice_special_effect(
                     }));
                 state.terrain.terrain_type = Terrain::GRASSYTERRAIN;
                 state.terrain.turns_remaining = turns;
+                types_by_mimicry(state, instructions);
             }
         }
         Choices::PSYCHICTERRAIN => {
@@ -2166,6 +2322,7 @@ pub fn choice_special_effect(
                     }));
                 state.terrain.terrain_type = Terrain::PSYCHICTERRAIN;
                 state.terrain.turns_remaining = turns;
+                types_by_mimicry(state, instructions);
             }
         }
         Choices::MISTYTERRAIN => {
@@ -2186,6 +2343,7 @@ pub fn choice_special_effect(
                     }));
                 state.terrain.terrain_type = Terrain::MISTYTERRAIN;
                 state.terrain.turns_remaining = turns;
+                types_by_mimicry(state, instructions);
             }
         }
         _ => {}

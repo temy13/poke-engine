@@ -220,6 +220,8 @@ fn test_taunt_volatile_is_removed_end_of_turn_when_it_would_reach_2() {
 #[test]
 fn test_taunt_re_enables_disabled_moves_when_being_removed() {
     let mut state = State::default();
+    // an empty slot stays disabled
+    state.side_one.get_active().moves.m1.id = Choices::GROWL;
     state.side_one.volatile_status_durations.taunt = 1;
     state.side_one.get_active().moves.m1.disabled = true;
     state

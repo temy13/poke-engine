@@ -194,7 +194,7 @@ impl Node {
     }
 
     pub fn rollout(&mut self, state: &mut State, root_eval: &f32) -> f32 {
-        let battle_is_over = state.battle_is_over();
+        let battle_is_over = state.outcome_after(&self.instructions.instruction_list);
         if battle_is_over == 0.0 {
             let eval = evaluate(state);
             sigmoid(eval - root_eval)

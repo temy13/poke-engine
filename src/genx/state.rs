@@ -54,6 +54,8 @@ pub enum MoveChoice {
     MoveTera(PokemonMoveIndex),
     MoveMega(PokemonMoveIndex),
     Move(PokemonMoveIndex),
+    /// what a Pokemon does that has no move it may choose
+    Struggle,
     Switch(PokemonIndex),
     TeamPreview(PokemonIndex, PokemonIndex, PokemonIndex), // lead, second, third
     None,
@@ -77,6 +79,7 @@ impl MoveChoice {
                 side.pokemon[*lead].id, side.pokemon[*second].id, side.pokemon[*third].id
             )
             .to_lowercase(),
+            MoveChoice::Struggle => "struggle".to_string(),
             MoveChoice::None => "No Move".to_string(),
         }
     }
@@ -84,6 +87,9 @@ impl MoveChoice {
         let s = s.to_lowercase();
         if s == "none" {
             return Some(MoveChoice::None);
+        }
+        if s == "struggle" {
+            return Some(MoveChoice::Struggle);
         }
 
         let mut pkmn_iter = side.pokemon.into_iter();
@@ -269,6 +275,26 @@ define_enum_with_from_str! {
         CUDCHEW,
         // a counter, kept in the volatile status durations, of the hits taken since switching in
         TIMESATTACKED,
+        // another such counter: `felled_by_hits`
+        FELLEDBYHITS,
+        // and the slot of the move Disable took: `disabled_move`
+        DISABLEDMOVE,
+        // its last move failed: only a Pokemon that knows Temper Flare or Stomping Tantrum has it
+        MOVEFAILED,
+        // Struggle was its last move, not the one `last_used_move` still names
+        STRUGGLED,
+        // Emergency Exit takes it out after the end of the turn, which its switch does not end again
+        LEAVESAFTERTURN,
+        // its Illusion is still up: an Imposter cannot copy it
+        ILLUSION,
+        // Revival Blessing is made, and the one it brings back is still to be chosen (with `force_switch`)
+        REVIVING,
+        // it used up its item earlier in this turn, which a U-turn or the like has interrupted: `eaten_berry`
+        // names the item, for a Pickup that may yet come in
+        USEDITEM,
+        // a stat rose earlier in this turn, before a decision in the middle of it or as the leads came in
+        // (Alluring Voice, Burning Jealousy); kept only while the other side has such a move
+        STATSROSE,
     },
     default = NONE
 }
@@ -499,6 +525,9 @@ impl Pokemon {
         encored: bool,
         taunted: bool,
         throat_chopped: bool,
+        heal_blocked: bool,
+        struggled: bool,
+        tormented: bool,
         can_tera: bool,
         side_can_mega: bool,
     ) {
@@ -509,9 +538,15 @@ impl Pokemon {
                     LastUsedMove::Move(last_used_move) => {
                         if encored && last_used_move != &iter.pokemon_move_index {
                             continue;
+                        } else if tormented
+                            && !struggled
+                            && last_used_move == &iter.pokemon_move_index
+                        {
+                            continue;
                         } else if (self.moves[last_used_move].id == Choices::BLOODMOON
                             || self.moves[last_used_move].id == Choices::GIGATONHAMMER)
                             && &iter.pokemon_move_index == last_used_move
+                            && !struggled
                         {
                             continue;
                         }
@@ -527,7 +562,17 @@ impl Pokemon {
                 {
                     continue;
                 }
+                if heal_blocked && self.moves[&iter.pokemon_move_index].choice.flags.heal {
+                    continue;
+                }
                 if throat_chopped && self.moves[&iter.pokemon_move_index].choice.flags.sound {
+                    continue;
+                }
+                // in Champions these cannot even be chosen after the first turn out
+                if cfg!(feature = "champions")
+                    && matches!(p.id, Choices::FAKEOUT | Choices::FIRSTIMPRESSION)
+                    && !matches!(last_used_move, LastUsedMove::Switch(_))
+                {
                     continue;
                 }
                 // Belch needs a Berry eaten this battle
@@ -548,6 +593,10 @@ impl Pokemon {
     }
 
     pub fn add_move_from_choice(&self, vec: &mut Vec<MoveChoice>, choice: Choices) {
+        if choice == Choices::STRUGGLE {
+            vec.push(MoveChoice::Struggle);
+            return;
+        }
         let mut iter = self.moves.into_iter();
         while let Some(p) = iter.next() {
             if p.id == choice {
@@ -731,6 +780,24 @@ impl Pokemon {
         !self.item_is_permanent()
     }
 
+    /// Its highest stat, without stages; of equal ones the first
+    pub fn highest_stat(&self) -> PokemonBoostableStat {
+        let stats = [
+            (PokemonBoostableStat::Attack, self.attack),
+            (PokemonBoostableStat::Defense, self.defense),
+            (PokemonBoostableStat::SpecialAttack, self.special_attack),
+            (PokemonBoostableStat::SpecialDefense, self.special_defense),
+            (PokemonBoostableStat::Speed, self.speed),
+        ];
+        let mut best = stats[0];
+        for stat in stats {
+            if stat.1 > best.1 {
+                best = stat;
+            }
+        }
+        best.0
+    }
+
     pub fn is_grounded(&self) -> bool {
         if self.item == Items::IRONBALL {
             return true;
@@ -762,6 +829,12 @@ impl Pokemon {
             self.ability
         };
         match volatile_status {
+            // only a Pokemon that floats is brought down
+            PokemonVolatileStatus::SMACKDOWN => {
+                self.item != Items::IRONBALL
+                    && (self.has_type(&PokemonType::FLYING)
+                        || matches!(self.ability, Abilities::LEVITATE | Abilities::EELEVATE))
+            }
             PokemonVolatileStatus::LEECHSEED => {
                 if self.has_type(&PokemonType::GRASS)
                     || active_volatiles.contains(&PokemonVolatileStatus::SUBSTITUTE)
@@ -971,6 +1044,32 @@ impl Side {
         }
         changed
     }
+    /// The one move the active must go on with: one it is charging, or the Outrage it is locked into, even once
+    /// Disable has taken that
+    pub fn move_going_on(&self) -> Option<PokemonMoveIndex> {
+        if self
+            .volatile_statuses
+            .contains(&PokemonVolatileStatus::LOCKEDMOVE)
+        {
+            let active = self.get_active_immutable();
+            let mut iter = active.moves.into_iter();
+            let mut locked = None;
+            while let Some(mv) = iter.next() {
+                if matches!(
+                    mv.id,
+                    Choices::OUTRAGE | Choices::PETALDANCE | Choices::RAGINGFURY | Choices::THRASH
+                ) && (locked.is_none() || !mv.disabled)
+                {
+                    locked = Some(iter.pokemon_move_index);
+                }
+            }
+            if locked.is_some() {
+                return locked;
+            }
+        }
+        self.active_is_charging_move()
+    }
+
     pub fn active_is_charging_move(&self) -> Option<PokemonMoveIndex> {
         const CHARGE_VOLATILES: &[(PokemonVolatileStatus, Choices)] = &[
             (PokemonVolatileStatus::BOUNCE, Choices::BOUNCE),
@@ -1143,8 +1242,44 @@ impl Side {
         true
     }
 
+    /// The moves the active Pokemon may choose, or Struggle when there is none
+    fn add_moves(&self, vec: &mut Vec<MoveChoice>) {
+        let has = |volatile_status| self.volatile_statuses.contains(&volatile_status);
+        let others = vec.len();
+        self.get_active_immutable().add_available_moves(
+            vec,
+            &self.last_used_move,
+            has(PokemonVolatileStatus::ENCORE),
+            has(PokemonVolatileStatus::TAUNT),
+            has(PokemonVolatileStatus::THROATCHOP),
+            has(PokemonVolatileStatus::HEALBLOCK),
+            has(PokemonVolatileStatus::STRUGGLED),
+            has(PokemonVolatileStatus::TORMENT),
+            self.can_use_tera(),
+            // not in the middle of an Outrage
+            self.can_use_mega() && !has(PokemonVolatileStatus::LOCKEDMOVE),
+        );
+        if vec.len() == others {
+            vec.push(MoveChoice::Struggle);
+        }
+    }
+
+    /// The fallen ones a Revival Blessing may bring back
+    pub fn is_reviving(&self) -> bool {
+        self.volatile_statuses
+            .contains(&PokemonVolatileStatus::REVIVING)
+    }
+
     pub fn add_switches(&self, vec: &mut Vec<MoveChoice>) {
         let mut iter = self.pokemon.into_iter();
+        if self.is_reviving() {
+            while let Some(p) = iter.next() {
+                if p.hp <= 0 && p.id != PokemonName::NONE {
+                    vec.push(MoveChoice::Switch(iter.pokemon_index));
+                }
+            }
+            return;
+        }
         while let Some(p) = iter.next() {
             if p.hp > 0 && iter.pokemon_index != self.active_index {
                 vec.push(MoveChoice::Switch(iter.pokemon_index));
@@ -1153,6 +1288,28 @@ impl Side {
         if vec.len() == 0 {
             vec.push(MoveChoice::None);
         }
+    }
+
+    /// Whether the active Pokemon is on the ground, where Smack Down brings one that floats
+    pub fn active_is_grounded(&self) -> bool {
+        self.volatile_statuses
+            .contains(&PokemonVolatileStatus::SMACKDOWN)
+            || self.get_active_immutable().is_grounded()
+            || (self
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::ROOST)
+                && self.lands_with_roost())
+    }
+
+    /// Roost takes the Flying type for the rest of the turn, which leaves nothing else to float by
+    fn lands_with_roost(&self) -> bool {
+        let mut active = self.get_active_immutable().clone();
+        for slot in [&mut active.types.0, &mut active.types.1] {
+            if *slot == PokemonType::FLYING {
+                *slot = PokemonType::TYPELESS;
+            }
+        }
+        active.is_grounded()
     }
 
     pub fn trapped(&self, opponent_active: &Pokemon) -> bool {
@@ -1177,8 +1334,8 @@ impl Side {
         {
             return true;
         } else if opponent_active.ability == Abilities::SHADOWTAG {
-            return true;
-        } else if opponent_active.ability == Abilities::ARENATRAP && active_pkmn.is_grounded() {
+            return active_pkmn.ability != Abilities::SHADOWTAG;
+        } else if opponent_active.ability == Abilities::ARENATRAP && self.active_is_grounded() {
             return true;
         } else if opponent_active.ability == Abilities::MAGNETPULL
             && active_pkmn.has_type(&PokemonType::STEEL)
@@ -1186,6 +1343,11 @@ impl Side {
             return true;
         }
         false
+    }
+
+    /// How often one of its Pokemon has fallen: those that have since come back count too
+    pub fn times_fainted(&self) -> i8 {
+        self.num_fainted_pkmn() + self.side_conditions.revived
     }
 
     pub fn num_fainted_pkmn(&self) -> i8 {
@@ -1197,6 +1359,27 @@ impl Side {
         }
         count
     }
+}
+
+const KEPT_SWITCHES: [(PokemonIndex, Choices); 6] = [
+    (PokemonIndex::P0, Choices::SWITCHTOP0),
+    (PokemonIndex::P1, Choices::SWITCHTOP1),
+    (PokemonIndex::P2, Choices::SWITCHTOP2),
+    (PokemonIndex::P3, Choices::SWITCHTOP3),
+    (PokemonIndex::P4, Choices::SWITCHTOP4),
+    (PokemonIndex::P5, Choices::SWITCHTOP5),
+];
+
+/// A switch chosen but not made yet, as `switch_out_move_second_saved_move` keeps it
+pub fn keep_switch(index: PokemonIndex) -> Choices {
+    KEPT_SWITCHES[index as usize].1
+}
+
+fn kept_switch(saved: Choices) -> Option<PokemonIndex> {
+    KEPT_SWITCHES
+        .iter()
+        .find(|(_, choice)| *choice == saved)
+        .map(|(index, _)| *index)
 }
 
 impl State {
@@ -1235,32 +1418,12 @@ impl State {
                 MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) => true,
                 MoveChoice::Switch(_) => false,
                 MoveChoice::TeamPreview(_, _, _) => false,
-                MoveChoice::None => true,
+                MoveChoice::Struggle | MoveChoice::None => true,
             });
         }
         if self.side_one.slow_uturn_move {
             s1_options.clear();
-            let encored = self
-                .side_one
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::ENCORE);
-            let taunted = self
-                .side_one
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::TAUNT);
-            let throat_chopped = self
-                .side_one
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::THROATCHOP);
-            self.side_one.get_active_immutable().add_available_moves(
-                &mut s1_options,
-                &self.side_one.last_used_move,
-                encored,
-                taunted,
-                throat_chopped,
-                self.side_one.can_use_tera(),
-                self.side_one.can_use_mega(),
-            );
+            self.side_one.add_moves(&mut s1_options);
         }
 
         if self.side_two.force_trapped {
@@ -1268,32 +1431,12 @@ impl State {
                 MoveChoice::Move(_) | MoveChoice::MoveTera(_) | MoveChoice::MoveMega(_) => true,
                 MoveChoice::Switch(_) => false,
                 MoveChoice::TeamPreview(_, _, _) => false,
-                MoveChoice::None => true,
+                MoveChoice::Struggle | MoveChoice::None => true,
             });
         }
         if self.side_two.slow_uturn_move {
             s2_options.clear();
-            let encored = self
-                .side_two
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::ENCORE);
-            let taunted = self
-                .side_two
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::TAUNT);
-            let throat_chopped = self
-                .side_two
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::THROATCHOP);
-            self.side_two.get_active_immutable().add_available_moves(
-                &mut s2_options,
-                &self.side_two.last_used_move,
-                encored,
-                taunted,
-                throat_chopped,
-                self.side_two.can_use_tera(),
-                self.side_two.can_use_mega(),
-            );
+            self.side_two.add_moves(&mut s2_options);
         }
 
         if s1_options.len() == 0 {
@@ -1313,9 +1456,29 @@ impl State {
         let side_one_active = self.side_one.get_active_immutable();
         let side_two_active = self.side_two.get_active_immutable();
 
+        // a U-turn into an Eject Button switches both
+        if self.side_one.force_switch && self.side_two.force_switch {
+            self.side_one.add_switches(&mut side_one_options);
+            self.side_two.add_switches(&mut side_two_options);
+            return (side_one_options, side_two_options);
+        }
+
         if self.side_one.force_switch {
             self.side_one.add_switches(&mut side_one_options);
-            if self.side_two.switch_out_move_second_saved_move == Choices::NONE {
+            if side_two_active.hp <= 0
+                && self
+                    .side_one
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::LEAVESAFTERTURN)
+            {
+                // an Emergency Exit at the end of the turn: both replace theirs together
+                self.side_two.add_switches(&mut side_two_options);
+            } else if let Some(index) = kept_switch(self.side_two.switch_out_move_second_saved_move)
+            {
+                side_two_options.push(MoveChoice::Switch(index));
+            } else if self.side_two.switch_out_move_second_saved_move == Choices::NONE
+                || side_two_active.hp <= 0
+            {
                 side_two_options.push(MoveChoice::None);
             } else {
                 self.side_two.get_active_immutable().add_move_from_choice(
@@ -1328,7 +1491,20 @@ impl State {
 
         if self.side_two.force_switch {
             self.side_two.add_switches(&mut side_two_options);
-            if self.side_one.switch_out_move_second_saved_move == Choices::NONE {
+            if side_one_active.hp <= 0
+                && self
+                    .side_two
+                    .volatile_statuses
+                    .contains(&PokemonVolatileStatus::LEAVESAFTERTURN)
+            {
+                // an Emergency Exit at the end of the turn: both replace theirs together
+                self.side_one.add_switches(&mut side_one_options);
+            } else if let Some(index) = kept_switch(self.side_one.switch_out_move_second_saved_move)
+            {
+                side_one_options.push(MoveChoice::Switch(index));
+            } else if self.side_one.switch_out_move_second_saved_move == Choices::NONE
+                || side_one_active.hp <= 0
+            {
                 side_one_options.push(MoveChoice::None);
             } else {
                 self.side_one.get_active_immutable().add_move_from_choice(
@@ -1364,30 +1540,10 @@ impl State {
             .contains(&PokemonVolatileStatus::MUSTRECHARGE)
         {
             side_one_options.push(MoveChoice::None);
-        } else if let Some(mv_index) = self.side_one.active_is_charging_move() {
+        } else if let Some(mv_index) = self.side_one.move_going_on() {
             side_one_options.push(MoveChoice::Move(mv_index));
         } else {
-            let encored = self
-                .side_one
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::ENCORE);
-            let taunted = self
-                .side_one
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::TAUNT);
-            let throat_chopped = self
-                .side_one
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::THROATCHOP);
-            self.side_one.get_active_immutable().add_available_moves(
-                &mut side_one_options,
-                &self.side_one.last_used_move,
-                encored,
-                taunted,
-                throat_chopped,
-                self.side_one.can_use_tera(),
-                self.side_one.can_use_mega(),
-            );
+            self.side_one.add_moves(&mut side_one_options);
             if !self.side_one.trapped(side_two_active) {
                 self.side_one.add_switches(&mut side_one_options);
             }
@@ -1399,30 +1555,10 @@ impl State {
             .contains(&PokemonVolatileStatus::MUSTRECHARGE)
         {
             side_two_options.push(MoveChoice::None);
-        } else if let Some(mv_index) = self.side_two.active_is_charging_move() {
+        } else if let Some(mv_index) = self.side_two.move_going_on() {
             side_two_options.push(MoveChoice::Move(mv_index));
         } else {
-            let encored = self
-                .side_two
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::ENCORE);
-            let taunted = self
-                .side_two
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::TAUNT);
-            let throat_chopped = self
-                .side_two
-                .volatile_statuses
-                .contains(&PokemonVolatileStatus::THROATCHOP);
-            self.side_two.get_active_immutable().add_available_moves(
-                &mut side_two_options,
-                &self.side_two.last_used_move,
-                encored,
-                taunted,
-                throat_chopped,
-                self.side_two.can_use_tera(),
-                self.side_two.can_use_mega(),
-            );
+            self.side_two.add_moves(&mut side_two_options);
             if !self.side_two.trapped(side_one_active) {
                 self.side_two.add_switches(&mut side_two_options);
             }
@@ -1472,7 +1608,42 @@ impl State {
         volatile_statuses.retain(&mut |pkmn_volatile_status| {
             let should_retain = match pkmn_volatile_status {
                 PokemonVolatileStatus::SUBSTITUTE => baton_passing || shed_tailing,
-                PokemonVolatileStatus::LEECHSEED => baton_passing,
+                PokemonVolatileStatus::LEECHSEED
+                | PokemonVolatileStatus::FOCUSENERGY
+                | PokemonVolatileStatus::AQUARING
+                | PokemonVolatileStatus::CHARGE
+                | PokemonVolatileStatus::INGRAIN
+                | PokemonVolatileStatus::MAGNETRISE
+                | PokemonVolatileStatus::TARSHOT
+                | PokemonVolatileStatus::CURSE
+                | PokemonVolatileStatus::PERISH4
+                | PokemonVolatileStatus::PERISH3
+                | PokemonVolatileStatus::PERISH2
+                | PokemonVolatileStatus::PERISH1 => baton_passing,
+                // handed on with the turns it has run
+                PokemonVolatileStatus::CONFUSION
+                | PokemonVolatileStatus::PARTIALLYTRAPPED
+                | PokemonVolatileStatus::HEALBLOCK
+                | PokemonVolatileStatus::THROATCHOP => {
+                    let durations = &mut side.volatile_status_durations;
+                    let count = match pkmn_volatile_status {
+                        PokemonVolatileStatus::CONFUSION => &mut durations.confusion,
+                        PokemonVolatileStatus::PARTIALLYTRAPPED => &mut durations.partiallytrapped,
+                        PokemonVolatileStatus::HEALBLOCK => &mut durations.healblock,
+                        _ => &mut durations.throatchop,
+                    };
+                    if !baton_passing && *count != 0 {
+                        instructions.push(Instruction::ChangeVolatileStatusDuration(
+                            ChangeVolatileStatusDurationInstruction {
+                                side_ref: *side_ref,
+                                volatile_status: *pkmn_volatile_status,
+                                amount: -*count,
+                            },
+                        ));
+                        *count = 0;
+                    }
+                    baton_passing
+                }
                 PokemonVolatileStatus::TYPECHANGE => {
                     let active = side.get_active();
                     if active.base_types != active.types {
@@ -1519,6 +1690,18 @@ impl State {
                     side.volatile_status_durations.disable = 0;
                     false
                 }
+                // else the next Pokemon to be Encored starts with these turns already used
+                PokemonVolatileStatus::ENCORE => {
+                    instructions.push(Instruction::ChangeVolatileStatusDuration(
+                        ChangeVolatileStatusDurationInstruction {
+                            side_ref: *side_ref,
+                            volatile_status: *pkmn_volatile_status,
+                            amount: -1 * side.volatile_status_durations.encore,
+                        },
+                    ));
+                    side.volatile_status_durations.encore = 0;
+                    false
+                }
                 PokemonVolatileStatus::TAUNT => {
                     instructions.push(Instruction::ChangeVolatileStatusDuration(
                         ChangeVolatileStatusDurationInstruction {
@@ -1546,6 +1729,37 @@ impl State {
 
         // Clean up by re-setting the volatile statuses
         side.volatile_statuses = volatile_statuses;
+
+        // Types can have changed without the TYPECHANGE volatile (Soak, a Protean handed on by Skill Swap),
+        // and that ends with a switch all the same. A Mega's types may differ from its base types too: it goes back to its own.
+        let active = side.get_active();
+        if active.base_types != active.types {
+            let own_types = if active.mega_evolved {
+                active.id.types_of_mega(active.item)
+            } else {
+                Some(active.base_types)
+            };
+            if let Some(new_types) = own_types.filter(|types| *types != active.types) {
+                instructions.push(Instruction::ChangeType(ChangeType {
+                    side_ref: *side_ref,
+                    new_types,
+                    old_types: active.types,
+                }));
+                active.types = new_types;
+            }
+        }
+
+        // a Pokemon that fainted after protecting itself leaves no count of it to its replacement
+        if side.side_conditions.protect != 0 {
+            instructions.push(Instruction::ChangeSideCondition(
+                ChangeSideConditionInstruction {
+                    side_ref: *side_ref,
+                    side_condition: PokemonSideCondition::Protect,
+                    amount: -side.side_conditions.protect,
+                },
+            ));
+            side.side_conditions.protect = 0;
+        }
 
         // the hits Rage Fist counts start again from a switch-in, unless passed by Baton Pass
         if side.volatile_status_durations.times_attacked != 0 && !baton_passing {
@@ -1640,6 +1854,7 @@ impl State {
             || self._state_contains_any_move(&[
                 Choices::DISABLE,
                 Choices::ENCORE,
+                Choices::TORMENT,
                 Choices::FAKEOUT,
                 Choices::FIRSTIMPRESSION,
                 Choices::BLOODMOON,
@@ -1656,6 +1871,7 @@ impl State {
         is important that they are enabled. Enabling them all the time would
         suffer about a 20% performance hit.
         */
+        self.use_exact_pp = true;
         self.set_damage_dealt_flag();
         self.set_last_used_move_flag();
     }
