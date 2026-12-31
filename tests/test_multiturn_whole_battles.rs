@@ -2448,6 +2448,34 @@ fn test_a_leech_seed_that_fails_beside_an_endure_has_failed() {
 }
 
 #[test]
+fn test_a_paralysed_users_move_has_failed_whatever_would_have_stopped_it() {
+    for (moves, guard) in [
+        (Choices::LEECHSEED, Choices::SPLASH),
+        (Choices::TACKLE, Choices::PROTECT),
+    ] {
+        let mut state = battle(&[moves, Choices::STOMPINGTANTRUM], &[guard]);
+        state.side_one.get_active().status = PokemonStatus::PARALYZE;
+        if guard == Choices::SPLASH {
+            state
+                .side_two
+                .volatile_statuses
+                .insert(PokemonVolatileStatus::SUBSTITUTE);
+            state.side_two.substitute_health = 250;
+        }
+        let all = outcomes(&mut state, M0, M0);
+        let failed = chance(&all, |s| {
+            has(&s.side_one, PokemonVolatileStatus::MOVEFAILED)
+        });
+        let missed = if moves == Choices::LEECHSEED {
+            8.75
+        } else {
+            0.0
+        };
+        assert!((failed - 12.5 - missed).abs() < 0.1, "{}", failed);
+    }
+}
+
+#[test]
 fn test_the_roll_comes_before_stab_and_the_type() {
     // 4 damage before the roll: only the highest of the 16 keeps it, the others leave 3
     let mut state = battle(&[Choices::PINMISSILE], &[Choices::SPLASH]);
@@ -3241,4 +3269,50 @@ fn test_a_struggle_stopped_by_protect_has_not_failed_and_a_move_missed_after_wak
         let failed = has(&after.side_one, PokemonVolatileStatus::MOVEFAILED);
         assert_eq!(failed, !seeded);
     }
+}
+
+#[test]
+fn test_a_facade_made_on_thawing_is_not_doubled() {
+    let mut state = battle(&[Choices::FACADE], &[Choices::SPLASH]);
+    let plain = 1000 - hp(&outcomes(&mut state, M0, M0)[0].1.side_two);
+    state.side_one.get_active().status = PokemonStatus::FREEZE;
+    for (_, after) in outcomes(&mut state, M0, M0) {
+        assert!([0, plain].contains(&(1000 - hp(&after.side_two))));
+    }
+}
+
+#[test]
+fn test_berserk_answers_the_hit_that_leaves_exactly_half() {
+    let mut state = battle(&[Choices::SUPERFANG], &[Choices::SPLASH]);
+    state.side_two.get_active().ability = Abilities::BERSERK;
+    play(&mut state, M0, M0);
+    assert_eq!(
+        (hp(&state.side_two), state.side_two.special_attack_boost),
+        (500, 1)
+    );
+    play(&mut state, M0, M0);
+    assert_eq!(state.side_two.special_attack_boost, 1);
+}
+
+#[test]
+fn test_last_respects_counts_one_that_came_back() {
+    let mut state = battle(
+        &[Choices::REVIVALBLESSING, Choices::LASTRESPECTS],
+        &[Choices::SPLASH],
+    );
+    state.side_two.get_active().types = (PokemonType::WATER, PokemonType::TYPELESS);
+    let fallen = &mut state.side_one.pokemon.pkmn[1];
+    fallen.id = PokemonName::PIKACHU;
+    fallen.hp = 0;
+    let power = |state: &State| {
+        let respects = MOVES.get(&Choices::LASTRESPECTS).unwrap();
+        expected_damage(state, &SideReference::SideOne, respects, true)
+    };
+    let before = power(&state);
+    play(&mut state, M0, M0);
+    play(&mut state, OUT, M0);
+    assert_eq!(state.side_one.pokemon.pkmn[1].hp, 500);
+    assert_eq!(power(&state), before);
+    let again = State::deserialize(&state.serialize());
+    assert_eq!(again.side_one.side_conditions.revived, 1);
 }

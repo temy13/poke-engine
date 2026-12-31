@@ -349,10 +349,7 @@ pub fn modify_choice(
             attacker_choice.base_power = 100.0 * (defender.hp as f32 / defender.maxhp as f32);
         }
         Choices::LASTRESPECTS => {
-            // Technically not correct because of reviving moves but good enough
-            let mut bp_boost = 1.0;
-            bp_boost += 1.0 * attacking_side.num_fainted_pkmn() as f32;
-            attacker_choice.base_power *= bp_boost
+            attacker_choice.base_power *= 1.0 + attacking_side.times_fainted() as f32;
         }
         Choices::CLANGOROUSSOUL => {
             let attacker = attacking_side.get_active_immutable();
@@ -798,10 +795,10 @@ pub fn modify_choice(
         }
 
         Choices::FACADE => {
-            // not asleep: it wakes up before it moves
+            // neither asleep nor frozen: it wakes up or thaws before it moves
             if !matches!(
                 attacking_side.get_active_immutable().status,
-                PokemonStatus::NONE | PokemonStatus::SLEEP
+                PokemonStatus::NONE | PokemonStatus::SLEEP | PokemonStatus::FREEZE
             ) {
                 attacker_choice.base_power *= 2.0;
             }

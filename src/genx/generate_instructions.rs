@@ -406,6 +406,11 @@ fn revive(
             pokemon_index,
             heal_amount: fallen.maxhp / 2 - fallen.hp,
         }),
+        Instruction::ChangeSideCondition(ChangeSideConditionInstruction {
+            side_ref: *side_ref,
+            side_condition: PokemonSideCondition::Revived,
+            amount: 1,
+        }),
     ];
     if fallen.status != PokemonStatus::NONE {
         list.push(Instruction::ChangeStatus(ChangeStatusInstruction {
@@ -3823,6 +3828,8 @@ fn hit_self_in_confusion(
 
 /// What can still stop the move once sleep and confusion have not: full paralysis, and the shrinking chance
 /// of a Protect after another. Returns how many of the branches it adds are ones in which the move is not made.
+const NONE_MADE: std::ops::Range<usize> = 0..0;
+
 fn paralysis_and_repeated_protect(
     state: &mut State,
     attacking_side_ref: &SideReference,
@@ -4018,7 +4025,7 @@ pub fn generate_instructions_from_move(
     state.reverse_instructions(&before);
 
     let mut made = Vec::with_capacity(4);
-    let first_made = make_move(
+    let ranges = make_move(
         state,
         choice,
         defender_choice,
@@ -4052,7 +4059,7 @@ pub fn generate_instructions_from_move(
         let mut reached = Vec::new();
         for (i, branch) in made.iter_mut().enumerate() {
             // from here on the move was made, though Struggle and one that goes on (Outrage) cost no PP
-            let spent_pp = i >= first_made;
+            let spent_pp = ranges.iter().any(|r| r.contains(&i));
             let done = &branch.instruction_list[before.len()..];
             let did_something = done.iter().any(|i| match i {
                 Instruction::Damage(i) | Instruction::DamageSubstitute(i) if deals_damage => {
@@ -4164,7 +4171,8 @@ fn turned_away_by_ability(choice: &Choice, user: &Pokemon, target_side: &Side) -
     choice.move_type == taken_in && targets_the_opposing_pokemon(choice)
 }
 
-/// Returns the index of the first outcome in which the move was made: sleep, paralysis and confusion come before it
+/// Returns which of the outcomes it adds are those in which the move was made: sleep, paralysis and confusion come before
+/// it, and one no longer confused gets there by a way of its own
 fn make_move(
     state: &mut State,
     choice: &mut Choice,
@@ -4173,7 +4181,7 @@ fn make_move(
     mut incoming_instructions: StateInstructions,
     final_instructions: &mut Vec<StateInstructions>,
     branch_on_damage: bool,
-) -> usize {
+) -> [std::ops::Range<usize>; 2] {
     // `state` is still as the decision found it: a side that only waits while the other one replaces a
     // fainted Pokemon or finishes a U-turn has not spent its recharge turn
     let opponent = state.get_side_immutable(&attacking_side.get_other_side());
@@ -4182,7 +4190,7 @@ fn make_move(
 
     if choice.category == MoveCategory::Switch {
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     let attacker_side = state.get_side(&attacking_side);
@@ -4203,7 +4211,7 @@ fn make_move(
                 ));
         }
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     if attacker_side
@@ -4219,13 +4227,13 @@ fn make_move(
                 },
             ));
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     if !choice.first_move && dragged_away(defender_choice, &attacking_side, &incoming_instructions)
     {
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     state.apply_instructions(&incoming_instructions.instruction_list);
@@ -4234,7 +4242,7 @@ fn make_move(
     if !choice.first_move && state.get_side_immutable(&attacking_side).force_switch {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     // the opponent pivoted: this move is made after its replacement is in
@@ -4248,7 +4256,7 @@ fn make_move(
             .switch_out_move_second_saved_move = choice.move_id;
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     let side = state.get_side(&attacking_side);
@@ -4293,7 +4301,7 @@ fn make_move(
     {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     // the PP of a move that goes on (Outrage, a charged Solar Beam) was spent when it began
@@ -4330,7 +4338,7 @@ fn make_move(
     {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     // Alluring Voice confuses and Burning Jealousy burns a target whose stats rose this turn
@@ -4406,7 +4414,7 @@ fn make_move(
             }
             if incoming_instructions.percentage == 0.0 {
                 state.reverse_instructions(&incoming_instructions.instruction_list);
-                return final_instructions.len();
+                return [NONE_MADE, NONE_MADE];
             }
         }
         let costs = aborted_move_costs(
@@ -4432,7 +4440,7 @@ fn make_move(
         incoming_instructions.instruction_list.extend(costs);
         incoming_instructions.instruction_list.extend(steadfast);
         final_instructions.push(incoming_instructions);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     let before_the_move = incoming_instructions.instruction_list.len();
@@ -4455,7 +4463,7 @@ fn make_move(
     }
     if incoming_instructions.percentage == 0.0 {
         state.reverse_instructions(&incoming_instructions.instruction_list);
-        return final_instructions.len();
+        return [NONE_MADE, NONE_MADE];
     }
 
     if state.use_last_used_move {
@@ -4514,9 +4522,8 @@ fn make_move(
             take_back_unmade_move(branch, before_the_move, &attacking_side);
         }
     }
-    let first_made = final_instructions.len();
     let choice_once_confusion_is_over = confusion_over.as_ref().map(|_| choice.clone());
-    make_the_move(
+    let first_made = make_the_move(
         state,
         choice,
         defender_choice,
@@ -4527,9 +4534,10 @@ fn make_move(
         before_the_move,
         no_target,
     );
+    let mut made = [first_made..final_instructions.len(), NONE_MADE];
     if let (Some(over), Some(mut choice)) = (confusion_over, choice_once_confusion_is_over) {
         state.apply_instructions(&over.instruction_list);
-        make_the_move(
+        let first_made = make_the_move(
             state,
             &mut choice,
             defender_choice,
@@ -4540,12 +4548,14 @@ fn make_move(
             before_the_move,
             no_target,
         );
+        made[1] = first_made..final_instructions.len();
     }
-    first_made
+    made
 }
 
 /// The move once sleep and confusion have let its user come to it, `incoming_instructions` applied to `state`, and
-/// what it means for a lock (Outrage) its user is in. Leaves `state` as it was before `incoming_instructions`.
+/// what it means for a lock (Outrage) its user is in. Leaves `state` as it was before `incoming_instructions`. Returns
+/// the index of the first outcome in which neither love, paralysis nor Rest kept the user from its move.
 fn make_the_move(
     state: &mut State,
     choice: &mut Choice,
@@ -4556,13 +4566,13 @@ fn make_the_move(
     branch_on_damage: bool,
     before_the_move: usize,
     no_target: bool,
-) {
+) -> usize {
     let turns_locked = state
         .get_side_immutable(&attacking_side)
         .volatile_status_durations
         .lockedmove;
     if turns_locked <= 0 {
-        carry_out_the_move(
+        return carry_out_the_move(
             state,
             choice,
             defender_choice,
@@ -4573,10 +4583,9 @@ fn make_the_move(
             before_the_move,
             no_target,
         );
-        return;
     }
     let mut made = Vec::with_capacity(4);
-    carry_out_the_move(
+    let first_made = carry_out_the_move(
         state,
         choice,
         defender_choice,
@@ -4587,7 +4596,8 @@ fn make_the_move(
         before_the_move,
         no_target,
     );
-    for branch in made {
+    let mut first_settled = final_instructions.len();
+    for (i, branch) in made.into_iter().enumerate() {
         settle_lock(
             state,
             &attacking_side,
@@ -4595,7 +4605,11 @@ fn make_the_move(
             branch,
             final_instructions,
         );
+        if i < first_made {
+            first_settled = final_instructions.len();
+        }
     }
+    first_settled
 }
 
 /// Outrage locks its user for 2 or 3 turns, each as likely, and confuses it as the last one is done. A turn
@@ -4696,9 +4710,10 @@ fn carry_out_the_move(
     branch_on_damage: bool,
     before_the_move: usize,
     no_target: bool,
-) {
+) -> usize {
+    let mut first_made = final_instructions.len();
     if !choice.sleep_talk_move {
-        let earlier_branches = final_instructions.len();
+        let earlier_branches = first_made;
         let stuck = paralysis_and_repeated_protect(
             state,
             &attacking_side,
@@ -4709,6 +4724,7 @@ fn carry_out_the_move(
         for branch in &mut final_instructions[earlier_branches..earlier_branches + stuck] {
             take_back_unmade_move(branch, before_the_move, &attacking_side);
         }
+        first_made += stuck;
     }
     let attacker = state
         .get_side_immutable(&attacking_side)
@@ -4731,7 +4747,7 @@ fn carry_out_the_move(
                 false,
             );
         }
-        return;
+        return first_made;
     } else if attacker.status == PokemonStatus::SLEEP && !choice.sleep_talk_move {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         if incoming_instructions.percentage > 0.0 {
@@ -4739,7 +4755,7 @@ fn carry_out_the_move(
             take_back_unmade_move(&mut incoming_instructions, before_the_move, &attacking_side);
             final_instructions.push(incoming_instructions);
         }
-        return;
+        return final_instructions.len();
     }
 
     if no_target {
@@ -4783,7 +4799,7 @@ fn carry_out_the_move(
             final_instructions.push(incoming_instructions);
         }
         combine_duplicate_instructions(&mut final_instructions);
-        return;
+        return first_made;
     }
 
     choice_hp_cost_on_use(state, choice, &attacking_side, &mut incoming_instructions);
@@ -4810,7 +4826,7 @@ fn carry_out_the_move(
         state.reverse_instructions(&incoming_instructions.instruction_list);
         incoming_instructions.instruction_list.extend(charge_lost);
         final_instructions.push(incoming_instructions);
-        return;
+        return first_made;
     }
     // these act before the roll for accuracy below, so a miss (Minimize) has to be told first
     if matches!(
@@ -4829,7 +4845,7 @@ fn carry_out_the_move(
         );
         if incoming_instructions.percentage == 0.0 {
             state.reverse_instructions(&incoming_instructions.instruction_list);
-            return;
+            return first_made;
         }
         choice.set_always_hits();
     }
@@ -4904,7 +4920,7 @@ fn carry_out_the_move(
 
     if incoming_instructions.percentage == 0.0 {
         state.reverse_instructions(&incoming_instructions.instruction_list);
-        return;
+        return first_made;
     }
     use_up_hit_items(state, choice, &attacking_side, &mut incoming_instructions);
 
@@ -4954,7 +4970,7 @@ fn carry_out_the_move(
     }
 
     combine_duplicate_instructions(&mut final_instructions);
-    return;
+    first_made
 }
 
 /// The move has hit: branch on how many times a multi-hit move hits, then deal `damage` per hit and
@@ -5853,7 +5869,7 @@ fn moves_first(
     let side_two_active = state.side_two.get_active_immutable();
     if side_one_choice.priority == side_two_choice.priority {
         if side_one_active.item == Items::CUSTAPBERRY
-            && side_one_active.hp < side_one_active.maxhp / 4
+            && side_one_active.hp <= side_one_active.maxhp / 4
             && !unnerves(side_two_active.ability)
         {
             incoming_instructions
@@ -5864,7 +5880,7 @@ fn moves_first(
                 }));
             return SideMovesFirst::SideOne;
         } else if side_two_active.item == Items::CUSTAPBERRY
-            && side_two_active.hp < side_two_active.maxhp / 4
+            && side_two_active.hp <= side_two_active.maxhp / 4
             && !unnerves(side_one_active.ability)
         {
             incoming_instructions
@@ -5936,7 +5952,7 @@ fn chance_side_one_moves_first(
     let side_one_active = state.side_one.get_active_immutable();
     let side_two_active = state.side_two.get_active_immutable();
     let custap_ready = |pkmn: &Pokemon, opponent: &Pokemon| {
-        pkmn.item == Items::CUSTAPBERRY && pkmn.hp < pkmn.maxhp / 4 && !unnerves(opponent.ability)
+        pkmn.item == Items::CUSTAPBERRY && pkmn.hp <= pkmn.maxhp / 4 && !unnerves(opponent.ability)
     };
     if side_one_choice.category == MoveCategory::Switch
         || side_two_choice.category == MoveCategory::Switch
@@ -7743,11 +7759,6 @@ fn run_move(
             },
         );
     }
-    // this is wrong, but I am deciding it is good enough for this engine (for now)
-    // each multi-hit move should trigger a chance for a secondary effect,
-    // but the way this engine was structured makes it difficult to implement
-    // without some performance hits.
-
     let bypasses_substitute = goes_past_substitute(state, choice, &attacking_side);
     if let Some(boost) = &choice.boost {
         if choice.protected_against && boost.target == MoveTarget::User {

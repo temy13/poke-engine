@@ -1268,8 +1268,8 @@ pub fn ability_after_damage_hit(
         }
         Abilities::BERSERK => {
             if damage_dealt > 0
-                && defending_pkmn.hp < defending_pkmn.maxhp / 2
-                && defending_pkmn.hp + damage_dealt >= defending_pkmn.maxhp / 2
+                && defending_pkmn.hp <= defending_pkmn.maxhp / 2
+                && defending_pkmn.hp + damage_dealt > defending_pkmn.maxhp / 2
             {
                 apply_boost_instruction(
                     defending_side,
@@ -2705,7 +2705,7 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::SUPREMEOVERLORD => {
             let mut boost_amount = 1.0;
-            boost_amount += 0.1 * attacking_side.num_fainted_pkmn() as f32;
+            boost_amount += 0.1 * attacking_side.times_fainted().min(5) as f32;
             attacker_choice.base_power *= boost_amount;
         }
         // in Champions it is part of the STAB (stab_modifier)

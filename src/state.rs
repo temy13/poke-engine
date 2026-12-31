@@ -50,6 +50,7 @@ pub enum PokemonSideCondition {
     ToxicSpikes,
     WideGuard,
     HazardOrder,
+    Revived,
 }
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
@@ -632,6 +633,8 @@ pub struct SideConditions {
     pub wide_guard: i8,
     /// Which hazards were laid before Toxic Spikes, and so are met before them: 1 Stealth Rock, 2 Spikes
     pub hazard_order: i8,
+    /// how many times Revival Blessing brought one back: Last Respects and Supreme Overlord count it as fallen still
+    pub revived: i8,
 }
 impl SideConditions {
     pub fn pprint(&self) -> String {
@@ -656,6 +659,7 @@ impl SideConditions {
             ("toxic_spikes", self.toxic_spikes),
             ("wide_guard", self.wide_guard),
             ("hazard_order", self.hazard_order),
+            ("revived", self.revived),
         ];
 
         let mut output = String::new();
@@ -671,7 +675,7 @@ impl SideConditions {
     }
     pub fn serialize(&self) -> String {
         format!(
-            "{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{}",
+            "{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{};{}",
             self.aurora_veil,
             self.crafty_shield,
             self.healing_wish,
@@ -692,6 +696,7 @@ impl SideConditions {
             self.toxic_spikes,
             self.wide_guard,
             self.hazard_order,
+            self.revived,
         )
     }
     pub fn deserialize(serialized: &str) -> SideConditions {
@@ -716,8 +721,9 @@ impl SideConditions {
             toxic_count: split[16].parse::<i8>().unwrap(),
             toxic_spikes: split[17].parse::<i8>().unwrap(),
             wide_guard: split[18].parse::<i8>().unwrap(),
-            // a state written before it was kept knows of no order
+            // a state written before these were kept knows of neither
             hazard_order: split.get(19).and_then(|o| o.parse().ok()).unwrap_or(0),
+            revived: split.get(20).and_then(|o| o.parse().ok()).unwrap_or(0),
         }
     }
 }
@@ -744,6 +750,7 @@ impl Default for SideConditions {
             toxic_spikes: 0,
             wide_guard: 0,
             hazard_order: 0,
+            revived: 0,
         }
     }
 }
@@ -1360,6 +1367,7 @@ impl Side {
             PokemonSideCondition::ToxicSpikes => self.side_conditions.toxic_spikes,
             PokemonSideCondition::WideGuard => self.side_conditions.wide_guard,
             PokemonSideCondition::HazardOrder => self.side_conditions.hazard_order,
+            PokemonSideCondition::Revived => self.side_conditions.revived,
         }
     }
     pub fn update_side_condition(&mut self, side_condition: PokemonSideCondition, amount: i8) {
@@ -1384,6 +1392,7 @@ impl Side {
             PokemonSideCondition::ToxicSpikes => self.side_conditions.toxic_spikes += amount,
             PokemonSideCondition::WideGuard => self.side_conditions.wide_guard += amount,
             PokemonSideCondition::HazardOrder => self.side_conditions.hazard_order += amount,
+            PokemonSideCondition::Revived => self.side_conditions.revived += amount,
         }
     }
     pub fn get_alive_pkmn_indices(&self) -> Vec<PokemonIndex> {
@@ -1721,6 +1730,7 @@ impl State {
             PokemonSideCondition::ToxicSpikes => side.side_conditions.toxic_spikes += amount,
             PokemonSideCondition::WideGuard => side.side_conditions.wide_guard += amount,
             PokemonSideCondition::HazardOrder => side.side_conditions.hazard_order += amount,
+            PokemonSideCondition::Revived => side.side_conditions.revived += amount,
         }
     }
 

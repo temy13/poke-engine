@@ -1345,6 +1345,11 @@ impl Side {
         false
     }
 
+    /// How often one of its Pokemon has fallen: those that have since come back count too
+    pub fn times_fainted(&self) -> i8 {
+        self.num_fainted_pkmn() + self.side_conditions.revived
+    }
+
     pub fn num_fainted_pkmn(&self) -> i8 {
         let mut count = 0;
         for p in self.pokemon.into_iter() {
