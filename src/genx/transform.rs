@@ -3,9 +3,10 @@ use super::state::PokemonVolatileStatus;
 use crate::choices::Choices;
 use crate::instruction::{
     ApplyVolatileStatusInstruction, BoostInstruction, ChangeAbilityInstruction,
-    ChangeMoveInstruction, ChangeStatInstruction, ChangeType, ChangeWeightInstruction,
-    DecrementPPInstruction, DisableMoveInstruction, EnableMoveInstruction, FormeChangeInstruction, Instruction, RemoveVolatileStatusInstruction,
-    StateInstructions,
+    ChangeMoveInstruction, ChangeStatInstruction, ChangeType,
+    ChangeVolatileStatusDurationInstruction, ChangeWeightInstruction, DecrementPPInstruction,
+    DisableMoveInstruction, EnableMoveInstruction, FormeChangeInstruction, Instruction,
+    RemoveVolatileStatusInstruction, StateInstructions,
 };
 use crate::pokemon::PokemonName;
 use crate::state::{Pokemon, PokemonBoostableStat, PokemonMoveIndex, SideReference, State};
@@ -170,6 +171,18 @@ pub fn transform_into(
             side_ref,
             change_hg: weight_hg(target.weight_kg) - weight_hg(pkmn.weight_kg),
         }));
+    }
+    // the hits its Rage Fist counts come too
+    let hits = target_side.volatile_status_durations.times_attacked
+        - side.volatile_status_durations.times_attacked;
+    if hits != 0 {
+        list.push(Instruction::ChangeVolatileStatusDuration(
+            ChangeVolatileStatusDurationInstruction {
+                side_ref,
+                volatile_status: PokemonVolatileStatus::TIMESATTACKED,
+                amount: hits,
+            },
+        ));
     }
     let focus_energy = &PokemonVolatileStatus::FOCUSENERGY;
     match (

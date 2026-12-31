@@ -2671,3 +2671,47 @@ fn test_the_rolls_that_leave_too_little_for_the_poison_are_told_apart() {
         .sum();
     assert!((20.0..80.0).contains(&fallen), "{}", fallen);
 }
+
+#[test]
+fn test_a_transformed_ditto_takes_the_hits_rage_fist_counts() {
+    let mut state = battle(&[Choices::SPLASH], &[Choices::RAGEFIST]);
+    let ditto = &mut state.side_one.pokemon.pkmn[1];
+    ditto.id = PokemonName::DITTO;
+    ditto.ability = Abilities::IMPOSTER;
+    ditto.base_ability = Abilities::IMPOSTER;
+    state.side_two.volatile_status_durations.times_attacked = 3;
+    play(&mut state, MoveChoice::Switch(PokemonIndex::P1), WAIT);
+    let copied = |state: &State| state.side_one.volatile_status_durations.times_attacked;
+    assert_eq!(copied(&state), 3);
+    play(&mut state, MoveChoice::Switch(PokemonIndex::P0), WAIT);
+    assert_eq!(copied(&state), 0);
+}
+
+#[test]
+fn test_pain_split_sets_off_an_emergency_exit_only_on_one_hurt_this_turn() {
+    // (what the holder does first, whether it has a cost, whether it leaves)
+    for (first_move, helmet, leaves) in [
+        (Choices::SPLASH, false, false),
+        (Choices::TACKLE, false, false),
+        (Choices::TACKLE, true, true),
+    ] {
+        let mut state = battle(&[Choices::PAINSPLIT], &[first_move]);
+        let holder = state.side_two.get_active();
+        holder.ability = Abilities::EMERGENCYEXIT;
+        holder.speed = 500;
+        holder.hp = holder.maxhp * 3 / 4;
+        let splitter = state.side_one.get_active();
+        splitter.hp = splitter.maxhp / 10;
+        splitter.defense = 2000;
+        if helmet {
+            splitter.item = Items::ROCKYHELMET;
+        }
+        play(&mut state, M0, M0);
+        let holder = state.side_two.get_active_immutable();
+        assert!(holder.hp > 0 && holder.hp <= holder.maxhp / 2);
+        assert_eq!(
+            state.side_two.force_switch, leaves,
+            "{first_move:?} {helmet}"
+        );
+    }
+}

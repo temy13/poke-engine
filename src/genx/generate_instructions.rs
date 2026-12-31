@@ -43,7 +43,9 @@ use super::items::{
     item_modify_attack_being_used, item_on_switch_in, item_scales_damage, power_with_gem_and_berry,
     sitrus_berry, unnerves, use_up_hit_items, Items, BIG_ROOT_MULTIPLIER,
 };
-use super::state::{keep_switch, multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather};
+use super::state::{
+    keep_switch, multiply_boost, MoveChoice, PokemonVolatileStatus, Terrain, Weather,
+};
 use crate::choices::{Choice, MoveCategory};
 use crate::instruction::{
     ChangeStatusInstruction, DamageInstruction, Instruction, StateInstructions, SwitchInstruction,
@@ -2491,7 +2493,8 @@ fn count_hit_for_rage_fist(
     let side = state.get_side(hit_side_ref);
     if damage <= 0
         || !knows_rage_fist(side.get_active_immutable())
-        || side.volatile_status_durations.times_attacked >= 6 {
+        || side.volatile_status_durations.times_attacked >= 6
+    {
         return;
     }
     instructions
@@ -4879,11 +4882,7 @@ fn hit_with_damage(
 }
 
 /// How many times `choice` hits once it has hit, and the chance of each
-fn hit_counts(
-    state: &State,
-    choice: &Choice,
-    attacking_side: &SideReference,
-) -> Vec<(i8, f32)> {
+fn hit_counts(state: &State, choice: &Choice, attacking_side: &SideReference) -> Vec<(i8, f32)> {
     let attacker = state
         .get_side_immutable(attacking_side)
         .get_active_immutable();
@@ -4980,21 +4979,17 @@ fn hit_with_damage_times(
         let sitrus = sitrus_between_hits(state, &attacking_side, hit_count);
         // what a Substitute takes splits the rolls where it breaks
         let hits_substitute = hit_count == 1
-            && substitute_stops(
-                choice,
-                attacker_side.get_active_immutable(),
-                defender_side,
-            );
+            && substitute_stops(choice, attacker_side.get_active_immutable(), defender_side);
         let kill_damage_per_hit = if hits_substitute {
             defender_side.substitute_health
         } else {
             kill_damage_per_hit(
-            defender_active.hp,
-            hit_count,
-            choice.hits_twice && fixed_damage.is_none(),
-            defense_change_per_hit(state, choice, &attacking_side),
-            halved_at_full_hp(state, choice, &attacking_side),
-            sitrus,
+                defender_active.hp,
+                hit_count,
+                choice.hits_twice && fixed_damage.is_none(),
+                defense_change_per_hit(state, choice, &attacking_side),
+                halved_at_full_hp(state, choice, &attacking_side),
+                sitrus,
             )
         };
         if fixed_damage.is_some() {
@@ -5976,7 +5971,11 @@ fn end_the_turn(
         let before = branch.instruction_list.len();
         for (mut outcome, cured) in outcomes {
             state.apply_instructions(&outcome.instruction_list[before..].to_vec());
+            let hp_before = [&state.side_one, &state.side_two].map(|s| s.get_active_immutable().hp);
             add_end_of_turn_instructions(state, &mut outcome, first_move_side, &cured);
+            if cfg!(feature = "champions") {
+                emergency_exit_at_end_of_turn(state, hp_before, &mut outcome);
+            }
             state.reverse_instructions(&outcome.instruction_list[before..].to_vec());
             ended.push(outcome);
         }
@@ -7091,6 +7090,22 @@ fn emergency_exit_after_hit(
     force_switch_after_hit(state, side_ref, opponent_next_move, instructions);
 }
 
+/// The HP of a Pain Split's target before it, for Emergency Exit. The split is no damage, and Showdown goes by the HP
+/// that the last damage of the turn left: 0 where there was none. `list` ends with the split.
+fn hp_the_split_took_from(state: &State, side_ref: &SideReference, list: &[Instruction]) -> i16 {
+    let mut losses = list.iter().rev().filter_map(|i| match i {
+        Instruction::Damage(d) if d.side_ref == *side_ref => Some(d.damage_amount),
+        Instruction::Heal(h) if h.side_ref == *side_ref => Some(-h.heal_amount),
+        _ => None,
+    });
+    let split = losses.next().unwrap_or(0);
+    if losses.any(|lost| lost > 0) {
+        state.get_side_immutable(side_ref).get_active_immutable().hp + split
+    } else {
+        0
+    }
+}
+
 /// Eject Button sends its holder out after a damaging hit it survives, and is used up: true when
 /// it does
 fn eject_button_after_hit(
@@ -7605,10 +7620,16 @@ fn run_move(
             defender_hp_before_move,
             &mut instructions,
         );
+    let defender_ref = attacking_side.get_other_side();
+    let exit_from = if choice.move_id == Choices::PAINSPLIT {
+        hp_the_split_took_from(state, &defender_ref, &instructions.instruction_list)
+    } else {
+        defender_hp_before_move
+    };
     emergency_exit_after_hit(
         state,
-        &attacking_side.get_other_side(),
-        defender_hp_before_move,
+        &defender_ref,
+        exit_from,
         Choices::NONE,
         &mut instructions,
     );
@@ -8415,9 +8436,6 @@ pub fn generate_instructions_from_move_pair(
         if anyone_has(state, Abilities::MOODY) {
             moody_at_end_of_turn(state, &mut branches);
         }
-        if cfg!(feature = "champions") && anyone_has(state, Abilities::EMERGENCYEXIT) {
-            emergency_exit_at_end_of_turn(state, &mut branches);
-        }
     }
     unburden_after_item_loss(state, &mut branches);
     attract_ends_with_a_faint(state, &mut branches);
@@ -8584,54 +8602,37 @@ fn turn_has_ended(side: &Side) -> bool {
             .contains(&PokemonVolatileStatus::LEAVESAFTERTURN)
 }
 
-/// Poison, a trap, sand and the like can take the holder of Emergency Exit to half its HP too: it
-/// switches out once the turn is over
-fn emergency_exit_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructions>) {
-    for side_ref in [SideReference::SideOne, SideReference::SideTwo] {
-        for branch in branches.iter_mut() {
-            state.apply_instructions(&branch.instruction_list);
-            let side = state.get_side_immutable(&side_ref);
-            let pkmn = side.get_active_immutable();
-            let may_leave = pkmn.ability == Abilities::EMERGENCYEXIT
-                && pkmn.hp > 0
-                && pkmn.hp <= pkmn.maxhp / 2
-                && !side.force_switch
-                && side.visible_alive_pkmn() > 1
-                && state.battle_is_over() == 0.0;
-            // back from its HP now to when it came in or the turn began
-            let half = pkmn.maxhp / 2;
-            let mut hp = pkmn.hp;
-            let mut crossed = false;
-            if may_leave {
-                for instruction in branch.instruction_list.iter().rev() {
-                    match instruction {
-                        Instruction::Switch(i) if i.side_ref == side_ref => break,
-                        Instruction::Heal(i) if i.side_ref == side_ref => hp -= i.heal_amount,
-                        Instruction::Damage(i) if i.side_ref == side_ref => {
-                            crossed |= hp <= half && hp + i.damage_amount > half;
-                            hp += i.damage_amount;
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            if crossed {
-                let before = branch.instruction_list.len();
-                force_switch_after_hit(state, &side_ref, Choices::NONE, branch);
-                state.reverse_instructions(&branch.instruction_list[before..].to_vec());
-                branch
-                    .instruction_list
-                    .push(Instruction::ApplyVolatileStatus(
-                        ApplyVolatileStatusInstruction {
-                            side_ref,
-                            volatile_status: PokemonVolatileStatus::LEAVESAFTERTURN,
-                        },
-                    ));
-                state.reverse_instructions(&branch.instruction_list[..before].to_vec());
-            } else {
-                state.reverse_instructions(&branch.instruction_list);
-            }
+/// Poison, a trap, sand and the like can take the holder of Emergency Exit from above half its HP, as the end of the
+/// turn found it (`hp_before`), to half too: it switches out once the turn is over
+fn emergency_exit_at_end_of_turn(
+    state: &mut State,
+    hp_before: [i16; 2],
+    instructions: &mut StateInstructions,
+) {
+    for (side_ref, hp_before) in [
+        (SideReference::SideOne, hp_before[0]),
+        (SideReference::SideTwo, hp_before[1]),
+    ] {
+        let side = state.get_side_immutable(&side_ref);
+        let pkmn = side.get_active_immutable();
+        let half = pkmn.maxhp / 2;
+        if pkmn.ability != Abilities::EMERGENCYEXIT
+            || pkmn.hp <= 0
+            || pkmn.hp > half
+            || hp_before <= half
+            || side.force_switch
+            || side.visible_alive_pkmn() <= 1
+            || state.battle_is_over() != 0.0
+        {
+            continue;
         }
+        force_switch_after_hit(state, &side_ref, Choices::NONE, instructions);
+        let leaves = Instruction::ApplyVolatileStatus(ApplyVolatileStatusInstruction {
+            side_ref,
+            volatile_status: PokemonVolatileStatus::LEAVESAFTERTURN,
+        });
+        state.apply_one_instruction(&leaves);
+        instructions.instruction_list.push(leaves);
     }
 }
 
@@ -8929,12 +8930,12 @@ fn forget_used_items(state: &mut State, branches: &mut [StateInstructions]) {
                 ));
             // only a Berry is remembered beyond the turn
             if used != Items::NONE && !is_berry(used) {
-                branch
-                    .instruction_list
-                    .push(Instruction::ChangeEatenBerry(ChangeItemInstruction {
+                branch.instruction_list.push(Instruction::ChangeEatenBerry(
+                    ChangeItemInstruction {
                         side_ref,
                         item_change: Items::NONE as i16 - used as i16,
-                    }));
+                    },
+                ));
             }
         }
     }
@@ -9585,16 +9586,16 @@ pub fn expected_damage(
         return 0.0;
     }
     hit_counts(state, &choice, attacking_side_ref)
-    .into_iter()
-    .map(|(hits, chance)| {
-        let each = if choice.multi_hit() == MultiHitMove::TripleAxel {
-            damage * (hits as f32 + 1.0) / 4.0
-        } else {
-            damage
-        };
-        chance * hits as f32 * each
-    })
-    .sum()
+        .into_iter()
+        .map(|(hits, chance)| {
+            let each = if choice.multi_hit() == MultiHitMove::TripleAxel {
+                damage * (hits as f32 + 1.0) / 4.0
+            } else {
+                damage
+            };
+            chance * hits as f32 * each
+        })
+        .sum()
 }
 
 /// Which active Pokemon moves first at equal priority, Trick Room included: 1.0 side one's, -1.0 side
