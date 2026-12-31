@@ -1,7 +1,7 @@
 use super::abilities::{
     ability_on_switch_in, ignores_target_ability, types_by_mimicry, Abilities, CANNOT_SKILL_SWAP,
 };
-use super::damage_calc::type_effectiveness_modifier;
+use super::damage_calc::{type_effectiveness_modifier, THIRTY_PERCENT_MORE};
 use super::generate_instructions::{
     add_remove_status_instructions, apply_boost_instruction, end_volatile, free_locked_moves,
     PROTECT_VOLATILES,
@@ -831,7 +831,11 @@ pub fn modify_choice(
                 .get_active_immutable()
                 .has_type(&PokemonType::WATER)
             {
-                attacker_choice.base_power *= 4.0; // 2x for being super effective, 2x for nullifying water resistance
+                // 2x for being super effective, 2x for nullifying water resistance; Champions rounds in between, so
+                // there it is part of the type's effectiveness (stepwise_damage)
+                if cfg!(not(feature = "champions")) {
+                    attacker_choice.base_power *= 4.0;
+                }
             }
         }
         Choices::ERUPTION | Choices::WATERSPOUT | Choices::DRAGONENERGY => {
@@ -852,7 +856,7 @@ pub fn modify_choice(
         Choices::COLLISIONCOURSE | Choices::ELECTRODRIFT => {
             let defender_active = defending_side.get_active_immutable();
             if type_effectiveness_modifier(&attacker_choice.move_type, &defender_active) > 1.0 {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Choices::GRASSKNOT | Choices::LOWKICK => {
@@ -1602,7 +1606,14 @@ pub fn counter_damage(choice: &Choice, defending_side: &Side) -> Option<i16> {
         Choices::COUNTER | Choices::MIRRORCOAT | Choices::METALBURST | Choices::COMEUPPANCE => 0,
         _ => return None,
     };
-    Some(cmp::min(damage, defending_side.get_active_immutable().hp))
+    // a Substitute may have more HP left than the one behind it
+    let behind = defending_side
+        .volatile_statuses
+        .contains(&PokemonVolatileStatus::SUBSTITUTE)
+        .then_some(defending_side.substitute_health)
+        .unwrap_or(0);
+    let left = cmp::max(defending_side.get_active_immutable().hp, behind);
+    Some(cmp::min(damage, left))
 }
 
 /// Each Pokemon's new ability then starts, the target's first: an Intimidate it is given lowers

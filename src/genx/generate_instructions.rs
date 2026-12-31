@@ -36,7 +36,9 @@ use crate::instruction::{DecrementPPInstruction, SetLastUsedMoveInstruction};
 use crate::instruction::{DisableMoveInstruction, EnableMoveInstruction};
 
 use super::damage_calc::calculate_futuresight_damage;
-use super::damage_calc::{calculate_damage, type_effectiveness_modifier, DamageRolls};
+use super::damage_calc::{
+    calculate_damage, target_is_grounded, type_effectiveness_modifier, DamageRolls,
+};
 use super::items::{
     eat_berry_again, get_choice_move_disable_instructions, is_berry, item_before_move,
     item_end_of_turn, item_late_end_of_turn, item_modify_attack_against,
@@ -2911,7 +2913,7 @@ fn take_recoil(
 }
 
 fn move_has_no_effect(state: &State, choice: &Choice, attacking_side_ref: &SideReference) -> bool {
-    let (_attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
+    let (attacking_side, defending_side) = state.get_both_sides_immutable(attacking_side_ref);
     let defender = defending_side.get_active_immutable();
 
     #[cfg(not(any(feature = "gen4", feature = "gen5")))]
@@ -2930,18 +2932,7 @@ fn move_has_no_effect(state: &State, choice: &Choice, attacking_side_ref: &SideR
     {
         return true;
     } else if state.terrain_is_active(&Terrain::PSYCHICTERRAIN)
-        && (defending_side.active_is_grounded()
-            // what floats by an ability the move ignores is on the ground for it
-            || (matches!(defender.ability, Abilities::LEVITATE | Abilities::EELEVATE)
-                && !defender.has_type(&PokemonType::FLYING)
-                && defender.item != Items::AIRBALLOON
-                && ignores_target_ability(
-                    state
-                        .get_side_immutable(attacking_side_ref)
-                        .get_active_immutable(),
-                    choice,
-                    &defender.ability,
-                )))
+        && target_is_grounded(attacking_side.get_active_immutable(), defending_side, choice)
         && choice.target == MoveTarget::Opponent
         && choice.priority > 0
         // hazards aim at the side, not the Pokemon the terrain protects
@@ -4021,6 +4012,7 @@ pub fn generate_instructions_from_move(
         .moves
         .into_iter()
         .any(|m| matches!(m.id, Choices::TEMPERFLARE | Choices::STOMPINGTANTRUM));
+    let protean = matches!(active.ability, Abilities::PROTEAN | Abilities::LIBERO);
     if !minds_failures
         || choice.move_id == Choices::NONE
         || choice.category == MoveCategory::Switch
@@ -4059,7 +4051,7 @@ pub fn generate_instructions_from_move(
     state.reverse_instructions(&before);
 
     let mut made = Vec::with_capacity(4);
-    make_move(
+    let first_made = make_move(
         state,
         choice,
         defender_choice,
@@ -4091,11 +4083,10 @@ pub fn generate_instructions_from_move(
     state.reverse_instructions(&before);
     if !does_not_move {
         let mut reached = Vec::new();
-        for branch in made.iter_mut() {
+        for (i, branch) in made.iter_mut().enumerate() {
+            // from here on the move was made, though Struggle and one that goes on (Outrage) cost no PP
+            let spent_pp = i >= first_made;
             let done = &branch.instruction_list[before.len()..];
-            let spent_pp = done
-                .iter()
-                .any(|i| matches!(i, Instruction::DecrementPP(i) if i.side_ref == attacking_side));
             let did_something = done.iter().any(|i| match i {
                 Instruction::Damage(i) | Instruction::DamageSubstitute(i) if deals_damage => {
                     i.side_ref != attacking_side
@@ -4105,6 +4096,33 @@ pub fn generate_instructions_from_move(
                 | Instruction::SetSleepTurns(_)
                 | Instruction::DecrementRestTurns(_)
                 | Instruction::DisableMove(_) => false,
+                // waking up, the turns of its confusion and Protean's type come before the move
+                Instruction::ChangeStatus(i)
+                    if i.side_ref == attacking_side
+                        && matches!(i.old_status, PokemonStatus::SLEEP | PokemonStatus::FREEZE) =>
+                {
+                    false
+                }
+                Instruction::ChangeVolatileStatusDuration(i)
+                    if i.side_ref == attacking_side
+                        && i.volatile_status == PokemonVolatileStatus::CONFUSION =>
+                {
+                    false
+                }
+                Instruction::RemoveVolatileStatus(i)
+                    if i.side_ref == attacking_side
+                        && i.volatile_status == PokemonVolatileStatus::CONFUSION =>
+                {
+                    false
+                }
+                Instruction::ChangeType(i) if protean && i.side_ref == attacking_side => false,
+                Instruction::ApplyVolatileStatus(i)
+                    if protean
+                        && i.side_ref == attacking_side
+                        && i.volatile_status == PokemonVolatileStatus::TYPECHANGE =>
+                {
+                    false
+                }
                 // a Protect that failed only loses its count
                 Instruction::ChangeSideCondition(i)
                     if i.side_condition == PokemonSideCondition::Protect && i.amount < 0 =>
@@ -4179,6 +4197,7 @@ fn turned_away_by_ability(choice: &Choice, user: &Pokemon, target_side: &Side) -
     choice.move_type == taken_in && targets_the_opposing_pokemon(choice)
 }
 
+/// Returns the index of the first outcome in which the move was made: sleep, paralysis and confusion come before it
 fn make_move(
     state: &mut State,
     choice: &mut Choice,
@@ -4187,7 +4206,7 @@ fn make_move(
     mut incoming_instructions: StateInstructions,
     final_instructions: &mut Vec<StateInstructions>,
     branch_on_damage: bool,
-) {
+) -> usize {
     // `state` is still as the decision found it: a side that only waits while the other one replaces a
     // fainted Pokemon or finishes a U-turn has not spent its recharge turn
     let opponent = state.get_side_immutable(&attacking_side.get_other_side());
@@ -4196,7 +4215,7 @@ fn make_move(
 
     if choice.category == MoveCategory::Switch {
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     let attacker_side = state.get_side(&attacking_side);
@@ -4217,7 +4236,7 @@ fn make_move(
                 ));
         }
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     if attacker_side
@@ -4233,13 +4252,13 @@ fn make_move(
                 },
             ));
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     if !choice.first_move && dragged_away(defender_choice, &attacking_side, &incoming_instructions)
     {
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     state.apply_instructions(&incoming_instructions.instruction_list);
@@ -4248,7 +4267,7 @@ fn make_move(
     if !choice.first_move && state.get_side_immutable(&attacking_side).force_switch {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     // the opponent pivoted: this move is made after its replacement is in
@@ -4262,7 +4281,7 @@ fn make_move(
             .switch_out_move_second_saved_move = choice.move_id;
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     let side = state.get_side(&attacking_side);
@@ -4307,7 +4326,7 @@ fn make_move(
     {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     // the PP of a move that goes on (Outrage, a charged Solar Beam) was spent when it began
@@ -4344,7 +4363,7 @@ fn make_move(
     {
         state.reverse_instructions(&incoming_instructions.instruction_list);
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     // Alluring Voice confuses and Burning Jealousy burns a target whose stats rose this turn
@@ -4420,7 +4439,7 @@ fn make_move(
             }
             if incoming_instructions.percentage == 0.0 {
                 state.reverse_instructions(&incoming_instructions.instruction_list);
-                return;
+                return final_instructions.len();
             }
         }
         let costs = aborted_move_costs(
@@ -4446,7 +4465,7 @@ fn make_move(
         incoming_instructions.instruction_list.extend(costs);
         incoming_instructions.instruction_list.extend(steadfast);
         final_instructions.push(incoming_instructions);
-        return;
+        return final_instructions.len();
     }
 
     let before_the_move = incoming_instructions.instruction_list.len();
@@ -4469,7 +4488,7 @@ fn make_move(
     }
     if incoming_instructions.percentage == 0.0 {
         state.reverse_instructions(&incoming_instructions.instruction_list);
-        return;
+        return final_instructions.len();
     }
 
     if state.use_last_used_move {
@@ -4528,6 +4547,7 @@ fn make_move(
             take_back_unmade_move(branch, before_the_move, &attacking_side);
         }
     }
+    let first_made = final_instructions.len();
     let choice_once_confusion_is_over = confusion_over.as_ref().map(|_| choice.clone());
     make_the_move(
         state,
@@ -4554,6 +4574,7 @@ fn make_move(
             no_target,
         );
     }
+    first_made
 }
 
 /// The move once sleep and confusion have let its user come to it, `incoming_instructions` applied to `state`, and
@@ -8928,6 +8949,16 @@ fn cud_chew_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructio
     }
 }
 
+/// A switch out in the middle of the turn, before its end. Emergency Exit at the turn's end comes after all of that
+fn turn_is_interrupted(state: &State) -> bool {
+    [&state.side_one, &state.side_two].iter().any(|side| {
+        side.force_switch
+            && !side
+                .volatile_statuses
+                .contains(&PokemonVolatileStatus::LEAVESAFTERTURN)
+    })
+}
+
 /// Moody raises one stat by two stages and lowers another by one, each of the
 /// twenty pairs as likely.
 fn moody_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructions>) {
@@ -8946,8 +8977,7 @@ fn moody_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstructions>
             let holder = side.get_active_immutable();
             let acts = holder.ability == Abilities::MOODY
                 && holder.hp > 0
-                && !state.side_one.force_switch
-                && !state.side_two.force_switch
+                && !turn_is_interrupted(state)
                 && state.battle_is_over() == 0.0;
             let stage = STATS.map(|stat| side.get_boost_from_boost_enum(&stat));
             state.reverse_instructions(&branch.instruction_list);
@@ -8998,8 +9028,7 @@ fn harvest_at_end_of_turn(state: &mut State, branches: &mut Vec<StateInstruction
         for mut branch in branches.drain(..) {
             state.apply_instructions(&branch.instruction_list);
             let pkmn = state.get_side_immutable(&side_ref).get_active_immutable();
-            let regrows = !state.side_one.force_switch
-                && !state.side_two.force_switch
+            let regrows = !turn_is_interrupted(state)
                 && pkmn.ability == Abilities::HARVEST
                 && pkmn.hp > 0
                 && pkmn.item == Items::NONE
@@ -9069,8 +9098,7 @@ fn pickup_at_end_of_turn(
                 && holder.item == Items::NONE
                 && foe.hp > 0
                 && goes_first == before_harvest
-                && !state.side_one.force_switch
-                && !state.side_two.force_switch;
+                && !turn_is_interrupted(state);
             let used = if acts {
                 item_used_up(&branch.instruction_list, &foe_ref, foe).or_else(|| {
                     let used_before = state

@@ -1,4 +1,5 @@
 use super::abilities::{ignores_target_ability, Abilities, PARENTAL_BOND_MULTIPLIER};
+use super::items::Items;
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{Choice, MoveCategory};
 use crate::choices::{Choices, MOVES};
@@ -56,6 +57,9 @@ const TYPE_MATCHUP_DAMAGE_MULTIPICATION: [[f32; 19]; 19] = [
 /* 17 */ [1.0, 0.5, 1.0, 1.0, 1.0, 1.0, 2.0, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 0.5, 1.0, 1.0],
 /* 18 */ [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 ];
+
+/// 1.3 as the games keep it, in 4096ths: just enough to round a half up
+pub const THIRTY_PERCENT_MORE: f32 = 5325.0 / 4096.0;
 
 #[cfg(any(feature = "gen4", feature = "gen5"))]
 pub const CRIT_MULTIPLIER: f32 = 2.0;
@@ -220,7 +224,7 @@ fn terrain_modifier(
     choice: &Choice,
 ) -> f32 {
     #[cfg(any(feature = "champions", feature = "gen9", feature = "gen8"))]
-    let terrain_boost = 1.3;
+    let terrain_boost = THIRTY_PERCENT_MORE;
 
     #[cfg(not(any(feature = "champions", feature = "gen9", feature = "gen8")))]
     let terrain_boost = 1.5;
@@ -341,7 +345,16 @@ pub fn effectiveness_of_hit(
     _type_effectiveness_modifier(
         &choice.move_type,
         &get_defending_types(defending_side, defender, attacker, choice),
-    )
+    ) * freeze_dry_on_water(choice, defender)
+}
+
+/// Freeze-Dry is strong against Water, which resists Ice
+fn freeze_dry_on_water(choice: &Choice, defender: &Pokemon) -> f32 {
+    if choice.move_id == Choices::FREEZEDRY && defender.has_type(&PokemonType::WATER) {
+        4.0
+    } else {
+        1.0
+    }
 }
 
 fn get_defending_types(
@@ -569,6 +582,119 @@ fn get_attacking_and_defending_stats(
     )
 }
 
+/// Whether the target is on the ground for `choice`, whose user may ignore the Levitate that keeps it up
+pub fn target_is_grounded(attacker: &Pokemon, defending_side: &Side, choice: &Choice) -> bool {
+    let defender = defending_side.get_active_immutable();
+    defending_side.active_is_grounded()
+        || (matches!(defender.ability, Abilities::LEVITATE | Abilities::EELEVATE)
+            && !defender.has_type(&PokemonType::FLYING)
+            && defender.item != Items::AIRBALLOON
+            && ignores_target_ability(attacker, choice, &defender.ability))
+}
+
+fn screens_modifier(attacker: &Pokemon, defending_side: &Side, choice: &Choice) -> f32 {
+    // these two shatter the screens before they hit
+    let breaks_screens = matches!(choice.move_id, Choices::PSYCHICFANGS | Choices::BRICKBREAK);
+    let conditions = &defending_side.side_conditions;
+    let screened = conditions.aurora_veil > 0
+        || match choice.category {
+            MoveCategory::Physical => conditions.reflect > 0,
+            MoveCategory::Special => conditions.light_screen > 0,
+            _ => false,
+        };
+    if screened && attacker.ability != Abilities::INFILTRATOR && !breaks_screens {
+        0.5
+    } else {
+        1.0
+    }
+}
+
+/// Rounds as the games do when they apply a modifier: to the nearest whole, a half down
+fn round_half_down(value: f32) -> f32 {
+    (value - 0.501).ceil()
+}
+
+/// The highest roll of a hit, rounded at each step as Showdown does (getDamage and modifyDamage in
+/// battle-actions.ts). Without the steps in between, a hit on a weakness comes out up to 6% too strong.
+fn stepwise_damage(
+    (attacking_side, attacker, attack): (&Side, &Pokemon, i16),
+    (defending_side, defender, defense): (&Side, &Pokemon, i16),
+    weather: &Weather,
+    terrain: &Terrain,
+    choice: &Choice,
+    crit: bool,
+) -> f32 {
+    // Charge doubles the power, Flash Fire the user's attack
+    let volatile = power_from_volatile_statuses(choice, attacking_side);
+    let flash_fire = choice.move_type == PokemonType::FIRE;
+    let mut power = choice.base_power * if flash_fire { 1.0 } else { volatile };
+    let attack = attack as f32 * choice.attack_modifier * if flash_fire { volatile } else { 1.0 };
+    let attack = round_half_down(attack).max(1.0);
+    let defense = round_half_down(defense as f32 * choice.defense_modifier).max(1.0);
+    if *terrain != Terrain::NONE {
+        power *= terrain_modifier(
+            terrain,
+            attacking_side.active_is_grounded(),
+            target_is_grounded(attacker, defending_side, choice),
+            choice,
+        );
+    }
+    let power = round_half_down(power).max(1.0);
+    let level = (2.0 * attacker.level as f32 / 5.0).floor() + 2.0;
+    let mut damage = ((level * power * attack / defense).floor() / 50.0).floor() + 2.0;
+
+    let without_weather =
+        |p: &Pokemon| matches!(p.ability, Abilities::CLOUDNINE | Abilities::AIRLOCK);
+    if !without_weather(attacker) && !without_weather(defender) {
+        damage = round_half_down(damage * weather_modifier(&choice.move_type, weather));
+    }
+    if crit {
+        damage = (damage * CRIT_MULTIPLIER).floor();
+    }
+    let mut stab = stab_modifier(&choice.move_type, attacker);
+    if attacker.ability == Abilities::ADAPTABILITY && stab > 1.0 {
+        stab = if stab == 2.0 { 2.25 } else { 2.0 };
+    }
+    damage = round_half_down(damage * stab);
+    let mut effectiveness = if defender.terastallized && choice.move_type == PokemonType::STELLAR {
+        2.0
+    } else {
+        let types = get_defending_types(defending_side, defender, attacker, choice);
+        if *weather == Weather::DELTASTREAM {
+            strong_winds_type_effectiveness_modifier(&choice.move_type, &types)
+        } else {
+            _type_effectiveness_modifier(&choice.move_type, &types)
+        }
+    };
+    effectiveness *= freeze_dry_on_water(choice, defender);
+    while effectiveness > 0.0 && effectiveness < 1.0 {
+        damage = (damage / 2.0).floor();
+        effectiveness *= 2.0;
+    }
+    damage = round_half_down(damage * effectiveness * burn_modifier(choice, attacker));
+
+    let mut last = volatile_status_modifier(choice, attacking_side, defending_side)
+        * defender_ability_damage_modifier(attacker, defender, choice)
+        * choice.damage_modifier;
+    if crit {
+        if attacker.ability == Abilities::SNIPER {
+            last *= 1.5;
+        }
+    } else {
+        last *= screens_modifier(attacker, defending_side, choice);
+    }
+    // Parental Bond scales the damage after the base formula's +2, not the base power
+    if choice.hits_twice {
+        last *= PARENTAL_BOND_MULTIPLIER / 2.0;
+    }
+    let whole = round_half_down(damage * last);
+    if damage > 0.0 && last > 0.0 {
+        whole.max(1.0)
+    } else {
+        whole.max(0.0)
+    }
+}
+
 fn common_pkmn_damage_calc(
     attacking_side: &Side,
     attacker: &Pokemon,
@@ -626,7 +752,7 @@ fn common_pkmn_damage_calc(
         damage_modifier *= terrain_modifier(
             terrain,
             attacking_side.active_is_grounded(),
-            defending_side.active_is_grounded(),
+            target_is_grounded(attacker, defending_side, choice),
             &choice,
         );
     }
@@ -651,7 +777,9 @@ fn defender_ability_damage_modifier(
     if ignores_target_ability(attacker, choice, &defender.ability) {
         return 1.0;
     }
-    let super_effective = type_effectiveness_modifier(&choice.move_type, defender) > 1.0;
+    let super_effective = type_effectiveness_modifier(&choice.move_type, defender)
+        * freeze_dry_on_water(choice, defender)
+        > 1.0;
     match defender.ability {
         Abilities::MULTISCALE | Abilities::SHADOWSHIELD if defender.hp == defender.maxhp => 0.5,
         Abilities::FILTER | Abilities::SOLIDROCK | Abilities::PRISMARMOR if super_effective => 0.75,
@@ -707,6 +835,28 @@ pub fn calculate_damage(
             effective_weather,
         );
 
+    if cfg!(feature = "champions") {
+        let hit = |attack: i16, defense: i16, crit: bool| {
+            let max = stepwise_damage(
+                (attacking_side, attacker, attack),
+                (defending_side, defender, defense),
+                &effective_weather,
+                &state.terrain.terrain_type,
+                choice,
+                crit,
+            );
+            match _damage_rolls {
+                DamageRolls::Average => (max * 0.925) as i16,
+                DamageRolls::Min => (max * 0.85) as i16,
+                DamageRolls::Max => max as i16,
+            }
+        };
+        return Some((
+            hit(attacking_stat, defending_stat, false),
+            hit(crit_attacking_stat, crit_defending_stat, true),
+        ));
+    }
+
     let (mut damage, mut crit_damage) = common_pkmn_damage_calc(
         attacking_side,
         attacker,
@@ -720,21 +870,7 @@ pub fn calculate_damage(
         &state.terrain.terrain_type,
         choice,
     );
-    // these two shatter the screens before they hit
-    let breaks_screens = matches!(choice.move_id, Choices::PSYCHICFANGS | Choices::BRICKBREAK);
-    if attacker.ability != Abilities::INFILTRATOR && !breaks_screens {
-        if defending_side.side_conditions.aurora_veil > 0 {
-            damage *= 0.5
-        } else if defending_side.side_conditions.reflect > 0
-            && choice.category == MoveCategory::Physical
-        {
-            damage *= 0.5
-        } else if defending_side.side_conditions.light_screen > 0
-            && choice.category == MoveCategory::Special
-        {
-            damage *= 0.5
-        }
-    }
+    damage *= screens_modifier(attacker, defending_side, choice);
 
     let defender_modifier = defender_ability_damage_modifier(attacker, defender, choice);
     damage *= defender_modifier;
@@ -1527,7 +1663,7 @@ mod tests {
             vec![PokemonVolatileStatus::GLAIVERUSH],
             PokemonType::NORMAL,
             Choices::NONE,
-            97
+            if cfg!(feature = "champions") { 96 } else { 97 }
         ),
         test_phantomforce_on_defender_causes_0_damage: (
             vec![],

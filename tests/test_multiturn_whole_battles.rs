@@ -3097,3 +3097,67 @@ fn test_what_counts_as_a_failed_status_move() {
     assert_eq!(failed(Choices::LEECHSEED, Abilities::NONE, true), 10.0);
     assert_eq!(failed(Choices::TOXIC, Abilities::GOODASGOLD, true), 100.0);
 }
+
+#[test]
+fn test_what_an_ability_or_a_substitute_keeps_up_is_hit_as_it_stands() {
+    // Mold Breaker brings a Levitate holder down to the Grassy Terrain
+    let damage = |terrain| {
+        let mut state = battle(&[Choices::EARTHQUAKE], &[Choices::SPLASH]);
+        state.side_one.get_active().ability = Abilities::MOLDBREAKER;
+        state.side_two.get_active().ability = Abilities::LEVITATE;
+        state.side_two.get_active().hp = 999;
+        state.terrain.terrain_type = terrain;
+        state.terrain.turns_remaining = 5;
+        let after = outcomes(&mut state, M0, M0);
+        after.iter().map(|o| 999 - hp(&o.1.side_two)).min().unwrap()
+    };
+    let (plain, halved) = (damage(Terrain::NONE), damage(Terrain::GRASSYTERRAIN));
+    assert!(plain > 0 && halved <= plain / 2 + 1, "{plain} {halved}");
+
+    // Mirror Coat breaks a Substitute that has more HP than the one behind it
+    let mut state = battle(&[Choices::MIRRORCOAT], &[Choices::SURF]);
+    let foe = &mut state.side_two;
+    foe.get_active().hp = 5;
+    foe.substitute_health = 25;
+    foe.volatile_statuses
+        .insert(PokemonVolatileStatus::SUBSTITUTE);
+    foe.get_active().speed = 500;
+    for (_, after) in outcomes(&mut state, M0, M0) {
+        assert!(!has(&after.side_two, PokemonVolatileStatus::SUBSTITUTE));
+        assert_eq!(hp(&after.side_two), 5);
+    }
+}
+
+#[test]
+fn test_moody_acts_before_emergency_exit_leaves_at_the_turns_end() {
+    let mut state = battle(&[Choices::SPLASH], &[Choices::SPLASH]);
+    let exits = state.side_one.get_active();
+    exits.ability = Abilities::EMERGENCYEXIT;
+    exits.hp = exits.maxhp / 2 + 1;
+    exits.status = PokemonStatus::BURN;
+    state.side_two.get_active().ability = Abilities::MOODY;
+    let all = outcomes(&mut state, M0, M0);
+    assert_eq!(all.len(), 20);
+    assert!(all.iter().all(|o| o.1.side_one.force_switch));
+}
+
+#[test]
+fn test_a_struggle_stopped_by_protect_has_not_failed_and_a_move_missed_after_waking_has() {
+    let mut state = battle(&[Choices::STOMPINGTANTRUM], &[Choices::PROTECT]);
+    state.side_one.get_active().moves.m0.pp = 0;
+    let struggle = MoveChoice::Struggle;
+    for (_, after) in outcomes(&mut state, struggle, M0) {
+        assert!(!has(&after.side_one, PokemonVolatileStatus::MOVEFAILED));
+    }
+    let mut state = battle(
+        &[Choices::LEECHSEED, Choices::STOMPINGTANTRUM],
+        &[Choices::SPLASH],
+    );
+    state.side_one.get_active().status = PokemonStatus::SLEEP;
+    state.side_one.get_active().sleep_turns = 2;
+    for (_, after) in outcomes(&mut state, M0, M0) {
+        let seeded = has(&after.side_two, PokemonVolatileStatus::LEECHSEED);
+        let failed = has(&after.side_one, PokemonVolatileStatus::MOVEFAILED);
+        assert_eq!(failed, !seeded);
+    }
+}

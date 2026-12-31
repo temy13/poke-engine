@@ -5200,7 +5200,7 @@ fn test_chopleberry_damage_reduction() {
             }),
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 33, // 64 damage normally
+                damage_amount: if cfg!(feature = "champions") { 32 } else { 33 }, // 64 damage normally
             }),
             Instruction::Boost(BoostInstruction {
                 side_ref: SideReference::SideOne,
@@ -6140,7 +6140,11 @@ fn test_expert_belt_boost() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 142,
+            damage_amount: if cfg!(feature = "champions") {
+                144
+            } else {
+                142
+            },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -17527,7 +17531,7 @@ fn test_lifeorb_boost_and_recoil() {
         instruction_list: vec![
             Instruction::Damage(DamageInstruction {
                 side_ref: SideReference::SideTwo,
-                damage_amount: 61,
+                damage_amount: if cfg!(feature = "champions") { 62 } else { 61 },
             }),
             Instruction::Heal(HealInstruction {
                 side_ref: SideReference::SideOne,
@@ -17554,7 +17558,7 @@ fn test_no_lifeorb_recoil_with_magicguard() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 61,
+            damage_amount: if cfg!(feature = "champions") { 62 } else { 61 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);
@@ -21621,7 +21625,7 @@ fn test_adaptability() {
         percentage: 100.0,
         instruction_list: vec![Instruction::Damage(DamageInstruction {
             side_ref: SideReference::SideTwo,
-            damage_amount: 63,
+            damage_amount: if cfg!(feature = "champions") { 64 } else { 63 },
         })],
     }];
     assert_eq!(expected_instructions, vec_of_instructions);

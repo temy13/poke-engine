@@ -3,7 +3,7 @@ use super::choice_effects::{
     counter_damage, release_choice_lock, strength_sap_heal, substitute_stops,
 };
 use super::damage_calc::effectiveness_of_hit;
-use super::damage_calc::type_effectiveness_modifier;
+use super::damage_calc::{type_effectiveness_modifier, THIRTY_PERCENT_MORE};
 use super::generate_instructions::{add_remove_status_instructions, apply_boost_instruction};
 use super::generate_instructions::{
     end_volatile, generate_instructions_from_increment_side_condition,
@@ -2607,12 +2607,12 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::WATERBUBBLE => {
             if attacker_choice.move_type == PokemonType::WATER {
-                attacker_choice.base_power *= 2.0;
+                attacker_choice.scale_attack(2.0);
             }
         }
         Abilities::DRAGONSMAW => {
             if attacker_choice.move_type == PokemonType::DRAGON {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::HADRONENGINE => {
@@ -2653,7 +2653,7 @@ pub fn ability_modify_attack_being_used(
         Abilities::AERILATE => {
             if attacker_choice.move_type == PokemonType::NORMAL {
                 attacker_choice.move_type = PokemonType::FLYING;
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::NEUROFORCE => {
@@ -2664,12 +2664,12 @@ pub fn ability_modify_attack_being_used(
                 attacker_choice,
             ) > 1.0
             {
-                attacker_choice.base_power *= 1.25;
+                attacker_choice.scale_damage(1.25);
             }
         }
         Abilities::STAKEOUT => {
             if defender_choice.category == MoveCategory::Switch {
-                attacker_choice.base_power *= 2.0;
+                attacker_choice.scale_attack(2.0);
             }
         }
         // The two hits (the second at a quarter of the first, half in gen 6) are calculated as two
@@ -2699,7 +2699,7 @@ pub fn ability_modify_attack_being_used(
         Abilities::REFRIGERATE => {
             if attacker_choice.move_type == PokemonType::NORMAL {
                 attacker_choice.move_type = PokemonType::ICE;
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::SUPREMEOVERLORD => {
@@ -2707,7 +2707,8 @@ pub fn ability_modify_attack_being_used(
             boost_amount += 0.1 * attacking_side.num_fainted_pkmn() as f32;
             attacker_choice.base_power *= boost_amount;
         }
-        Abilities::ADAPTABILITY => {
+        // in Champions it is part of the STAB (stab_modifier)
+        Abilities::ADAPTABILITY if cfg!(not(feature = "champions")) => {
             if attacking_pkmn.has_type(&attacker_choice.move_type) {
                 if attacking_pkmn.terastallized
                     && attacker_choice.move_type == attacking_pkmn.tera_type
@@ -2725,7 +2726,7 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::PUREPOWER => {
             if attacker_choice.category == MoveCategory::Physical {
-                attacker_choice.base_power *= 2.0;
+                attacker_choice.scale_attack(2.0);
             }
         }
         Abilities::TINTEDLENS => {
@@ -2736,7 +2737,7 @@ pub fn ability_modify_attack_being_used(
                 attacker_choice,
             ) < 1.0
             {
-                attacker_choice.base_power *= 2.0;
+                attacker_choice.scale_damage(2.0);
             }
         }
         Abilities::FLAREBOOST => {
@@ -2756,7 +2757,7 @@ pub fn ability_modify_attack_being_used(
             if attacker_choice.move_type == PokemonType::WATER
                 && attacking_pkmn.hp <= attacking_pkmn.maxhp / 3
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::SERENEGRACE => {
@@ -2768,7 +2769,7 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::TOUGHCLAWS => {
             if attacker_choice.flags.contact {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::RECKLESS => {
@@ -2778,7 +2779,7 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::HUGEPOWER => {
             if attacker_choice.category == MoveCategory::Physical {
-                attacker_choice.base_power *= 2.0;
+                attacker_choice.scale_attack(2.0);
             }
         }
         Abilities::SOLARPOWER => {
@@ -2786,7 +2787,7 @@ pub fn ability_modify_attack_being_used(
                 && (state.weather_is_active(&Weather::SUN)
                     || state.weather_is_active(&Weather::HARSHSUN))
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::FAIRYAURA => {
@@ -2814,13 +2815,13 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::STEELWORKER | Abilities::STEELYSPIRIT => {
             if attacker_choice.move_type == PokemonType::STEEL {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         #[cfg(any(feature = "gen9", feature = "champions"))]
         Abilities::TRANSISTOR => {
             if attacker_choice.move_type == PokemonType::ELECTRIC {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.scale_attack(THIRTY_PERCENT_MORE);
             }
         }
         #[cfg(any(
@@ -2832,7 +2833,7 @@ pub fn ability_modify_attack_being_used(
         ))]
         Abilities::TRANSISTOR => {
             if attacker_choice.move_type == PokemonType::ELECTRIC {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::FIREMANE => {
@@ -2861,31 +2862,31 @@ pub fn ability_modify_attack_being_used(
             if attacker_choice.move_type == PokemonType::BUG
                 && attacking_pkmn.hp <= attacking_pkmn.maxhp / 3
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::GORILLATACTICS => {
             if attacker_choice.category == MoveCategory::Physical {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::BLAZE => {
             if attacker_choice.move_type == PokemonType::FIRE
                 && attacking_pkmn.hp <= attacking_pkmn.maxhp / 3
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::OVERGROW => {
             if attacker_choice.move_type == PokemonType::GRASS
                 && attacking_pkmn.hp <= attacking_pkmn.maxhp / 3
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::ANALYTIC => {
             if !attacker_choice.first_move {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::MEGALAUNCHER => {
@@ -2909,7 +2910,7 @@ pub fn ability_modify_attack_being_used(
         Abilities::PIXILATE => {
             if attacker_choice.move_type == PokemonType::NORMAL {
                 attacker_choice.move_type = PokemonType::FAIRY;
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::DRAGONIZE => {
@@ -2920,17 +2921,17 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::DEFEATIST => {
             if attacking_pkmn.hp <= attacking_pkmn.maxhp / 2 {
-                attacker_choice.base_power *= 0.5;
+                attacker_choice.scale_attack(0.5);
             }
         }
         Abilities::ROCKYPAYLOAD => {
             if attacker_choice.move_type == PokemonType::ROCK {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::PUNKROCK => {
             if attacker_choice.flags.sound {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::STRONGJAW => {
@@ -2940,12 +2941,12 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::BATTERY => {
             if attacker_choice.category == MoveCategory::Special {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::SHEERFORCE => {
             if sheer_force_applies(attacker_choice) {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
                 attacker_choice.secondaries = None;
                 attacker_choice.volatile_status = None
             }
@@ -2981,7 +2982,7 @@ pub fn ability_modify_attack_being_used(
         }
         Abilities::HUSTLE => {
             if attacker_choice.category == MoveCategory::Physical {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
                 attacker_choice.accuracy *= 0.80
             }
         }
@@ -3015,7 +3016,7 @@ pub fn ability_modify_attack_being_used(
                 && attacking_pkmn.status != PokemonStatus::NONE
                 && !gone_by_then
             {
-                attacker_choice.base_power *= 1.5;
+                attacker_choice.scale_attack(1.5);
             }
         }
         Abilities::SANDFORCE => {
@@ -3024,7 +3025,7 @@ pub fn ability_modify_attack_being_used(
                     || attacker_choice.move_type == PokemonType::GROUND
                     || attacker_choice.move_type == PokemonType::STEEL)
             {
-                attacker_choice.base_power *= 1.3;
+                attacker_choice.base_power *= THIRTY_PERCENT_MORE;
             }
         }
         Abilities::TOXICBOOST => {
@@ -3320,7 +3321,7 @@ pub fn ability_modify_attack_against(
             // on the hits taken with Defense: Psyshock and the like are Special but count
             let takes_with_defense = !attacker_choice.targets_special_defense();
             if target_pkmn.status != PokemonStatus::NONE && takes_with_defense {
-                attacker_choice.base_power /= 1.5;
+                attacker_choice.scale_defense(1.5);
             }
         }
         Abilities::EFFECTSPORE => {
@@ -3473,7 +3474,7 @@ pub fn ability_modify_attack_against(
             if attacker_choice.move_type == PokemonType::FIRE
                 || attacker_choice.move_type == PokemonType::ICE
             {
-                attacker_choice.base_power /= 2.0;
+                attacker_choice.scale_attack(0.5);
             }
         }
         Abilities::FLASHFIRE => {
@@ -3514,7 +3515,7 @@ pub fn ability_modify_attack_against(
         }
         Abilities::HEATPROOF => {
             if attacker_choice.move_type == PokemonType::FIRE {
-                attacker_choice.base_power *= 0.5;
+                attacker_choice.scale_attack(0.5);
             }
         }
         Abilities::SHIELDDUST => {
@@ -3530,12 +3531,12 @@ pub fn ability_modify_attack_against(
             if state.terrain_is_active(&Terrain::GRASSYTERRAIN)
                 && !attacker_choice.targets_special_defense()
             {
-                attacker_choice.base_power /= 1.5;
+                attacker_choice.scale_defense(1.5);
             }
         }
         Abilities::FURCOAT => {
             if !attacker_choice.targets_special_defense() {
-                attacker_choice.base_power *= 0.5;
+                attacker_choice.scale_defense(2.0);
             }
         }
         Abilities::TANGLINGHAIR => {
@@ -3771,12 +3772,12 @@ pub fn ability_modify_attack_against(
         }
         Abilities::WATERBUBBLE => {
             if attacker_choice.move_type == PokemonType::FIRE {
-                attacker_choice.base_power /= 2.0;
+                attacker_choice.scale_attack(0.5);
             }
         }
         Abilities::PURIFYINGSALT => {
             if attacker_choice.move_type == PokemonType::GHOST {
-                attacker_choice.base_power /= 2.0;
+                attacker_choice.scale_attack(0.5);
             }
         }
         _ => {}

@@ -1,6 +1,6 @@
 #![allow(unused_variables)]
 use super::abilities::{sheer_force_applies, Abilities};
-use super::damage_calc::effectiveness_of_hit;
+use super::damage_calc::{effectiveness_of_hit, THIRTY_PERCENT_MORE};
 use super::generate_instructions::{apply_boost_instruction, immune_to_status};
 use super::state::{PokemonVolatileStatus, Terrain, Weather};
 use crate::choices::{
@@ -416,10 +416,14 @@ fn power_up_gem(choice: &mut Choice, gem_type: PokemonType) {
 /// it (Low Kick, Gyro Ball)
 pub fn power_with_gem_and_berry(choice: &mut Choice) {
     if choice.uses_gem {
-        choice.base_power *= if cfg!(feature = "gen5") { 1.5 } else { 1.3 };
+        choice.base_power *= if cfg!(feature = "gen5") {
+            1.5
+        } else {
+            THIRTY_PERCENT_MORE
+        };
     }
     if choice.uses_target_berry {
-        choice.base_power /= 2.0;
+        choice.scale_damage(0.5);
     }
 }
 
@@ -1303,7 +1307,7 @@ pub fn item_modify_attack_against(
         }
         Items::ASSAULTVEST => {
             if attacking_choice.targets_special_defense() {
-                attacking_choice.base_power /= 1.5;
+                attacking_choice.scale_defense(1.5);
             }
         }
         Items::METALPOWDER if attacking_side.get_active_immutable().id == PokemonName::DITTO => {
@@ -1332,7 +1336,7 @@ pub fn item_modify_attack_against(
             }
         }
         Items::EVIOLITE => {
-            attacking_choice.base_power /= 1.5;
+            attacking_choice.scale_defense(1.5);
         }
         Items::WEAKNESSPOLICY => {
             if attacking_choice.category != MoveCategory::Status
@@ -1438,12 +1442,12 @@ pub fn item_modify_attack_being_used(
         }
         Items::CHOICEBAND => {
             if attacking_choice.category == MoveCategory::Physical {
-                attacking_choice.base_power *= 1.5;
+                attacking_choice.scale_attack(1.5);
             }
         }
         Items::CHOICESPECS => {
             if attacking_choice.category == MoveCategory::Special {
-                attacking_choice.base_power *= 1.5;
+                attacking_choice.scale_attack(1.5);
             }
         }
         Items::DRAGONFANG | Items::DRAGONSCALE => {
@@ -1459,7 +1463,7 @@ pub fn item_modify_attack_being_used(
                 attacking_choice,
             ) > 1.0
             {
-                attacking_choice.base_power *= 1.2;
+                attacking_choice.scale_damage(1.2);
             }
         }
         Items::FAIRYFEATHER => {
@@ -1469,7 +1473,7 @@ pub fn item_modify_attack_being_used(
         }
         Items::LIFEORB => {
             if attacking_choice.category != MoveCategory::Status {
-                attacking_choice.base_power *= 1.3;
+                attacking_choice.scale_damage(5324.0 / 4096.0);
                 // Sheer Force has already stripped the effects; the move's data still shows them
                 let sheer_force = attacking_side.get_active_immutable().ability
                     == Abilities::SHEERFORCE
@@ -1830,7 +1834,7 @@ pub fn item_modify_attack_being_used(
                 .id
                 .is_pikachu_variant()
             {
-                attacking_choice.base_power *= 2.0;
+                attacking_choice.scale_attack(2.0);
             }
         }
         _ => {}
